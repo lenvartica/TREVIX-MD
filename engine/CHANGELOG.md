@@ -3,8 +3,8 @@
 ## VERSION 1.2.0 — Super update
 
 - Admin panel
-- Live tap-to-play games: Sudoku, Tic-Tac-Toe (also online with a friend), Snake, 2048, Memory, Minesweeper
-- Change the bot's font with .botfont (Bold Fraktur by default)
+- Games inside WhatsApp, played by reacting to one board (.tap)
+- Change the bot's font with .botfont (Bold Fraktur for the name, Serif Bold titles)
 - New square menu artwork
 - More accurate song search and a cleaner .music card
 - .pair now links the new number to this server

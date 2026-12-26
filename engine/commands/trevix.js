@@ -10,14 +10,6 @@ const { UserError, bold } = U;
 
 const PACK_SIZE = 20;
 const VCF_SIZE = 50;
-const GAMES = [
-  ["sudoku", "🔢 Sudoku"],
-  ["tictactoe", "⭕ Tic-Tac-Toe (solo or with a friend)"],
-  ["snake", "🐍 Snake"],
-  ["2048", "🧮 2048"],
-  ["memory", "🧠 Memory"],
-  ["mines", "💣 Minesweeper"],
-];
 
 const phoneJid = (e) => {
   const k = e.msg.key;
@@ -176,18 +168,6 @@ module.exports = ({ def, hooks }) => {
         vars.BOT_FONT_SCOPE = scope === "all" ? "all" : "headings";
       });
       return e.reply(`✅ ${bold("Bot font")}: ${font ? font.fn(font.label) : "plain"}${scope === "all" ? " (all words)" : ""}`);
-    },
-  );
-
-  def(
-    ["arcade", "games", "livegames"],
-    { since: "1.2.0", cat: "game", public: true, usage: "arcade [game]", desc: "Live games you play by tapping — no commands to type while playing." },
-    async (e) => {
-      const base = `${(process.env.RENDER_EXTERNAL_URL || links.SITE_URL).replace(/\/$/, "")}/games`;
-      const want = (e.argv[0] || "").toLowerCase();
-      const one = GAMES.find(([id]) => id === want || (want === "minesweeper" && id === "mines") || (want === "ttt" && id === "tictactoe"));
-      if (one) return e.reply(`${one[1]}\n\nTap to play 👉 ${base}#${one[0]}`);
-      return e.reply(`🎮 ${bold("Trevix Arcade")}\n\n${GAMES.map(([id, label]) => `${label}\n${base}#${id}`).join("\n\n")}`);
     },
   );
 

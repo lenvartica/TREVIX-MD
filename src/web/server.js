@@ -5,14 +5,12 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { PairingError } from './pairing-service.js';
 import { createAdmin } from './admin.js';
-import { createRooms } from './arcade-rooms.js';
 
 const require = createRequire(import.meta.url);
 const { CHANNEL_URL, GROUP_URL } = require('../../engine/lib/links.js');
 
 const [RELEASE] = require('../../engine/lib/changelog.js');
 const read = (name) => readFileSync(new URL(name, import.meta.url), 'utf8');
-const GAMES = read('./games.html');
 const ADMIN = read('./admin.html');
 const PAGE = read('./page.html')
     .replaceAll('{{VERSION}}', RELEASE.version)
@@ -24,7 +22,6 @@ const BANNER = readFileSync(new URL('../../engine/assets/bot.jpg', import.meta.u
 export async function startWebServer({ port, logger, host = '0.0.0.0' }) {
     let app = null;
     const admin = createAdmin();
-    const rooms = createRooms();
 
     const send = (res, status, body, type = 'application/json') => {
         res.writeHead(status, {
@@ -57,16 +54,7 @@ export async function startWebServer({ port, logger, host = '0.0.0.0' }) {
         const path = (req.url ?? '/').split('?')[0];
         if (path === '/healthz') return send(res, 200, 'ok\n', 'text/plain');
         if (path === '/') return send(res, 200, PAGE, 'text/html');
-        if (path === '/games') return send(res, 200, GAMES, 'text/html');
         if (path === '/trevixmd' || path === '/trevixmd/') return send(res, 200, ADMIN, 'text/html');
-        const ttt = /^\/api\/ttt(?:\/([0-9a-f]{10})(?:\/(join|move))?)?$/.exec(path);
-        if (ttt) {
-            const [, id, verb] = ttt;
-            if (req.method === 'POST' && !id) return send(res, 201, rooms.create());
-            if (req.method === 'POST' && verb === 'join') return send(res, 200, rooms.join(id));
-            if (req.method === 'POST' && verb === 'move') return send(res, 200, rooms.move(id, await readJson(req)));
-            if (req.method === 'GET' && id && !verb) return send(res, 200, rooms.state(id));
-        }
         if (path.startsWith('/api/admin/')) {
             if (!app) throw new PairingError('Bot is still starting. Try again shortly.', 503);
             if (req.method === 'POST' && path === '/api/admin/login') {

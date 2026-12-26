@@ -23,7 +23,7 @@ test('font conversion leaves links, commands and the owner name alone', () => {
     const out = applyFont(text, 'boldfraktur', { all: true, protect: ['♛ 𝔖𝐢𝐫 𝔇𝐞𝐜𝐚𝐧 ♛'] });
     assert.match(out, /\.menu https:\/\/example\.com\/a ♛ 𝔖𝐢𝐫 𝔇𝐞𝐜𝐚𝐧 ♛$/);
     assert.ok(out.startsWith('𝕳𝖊𝖑𝖑𝖔 𝕭𝖔𝖑𝖉'));
-    assert.equal(applyFont(text, 'off'), text);
+    assert.equal(applyFont(text, 'off'), text.replace('𝗕𝗼𝗹𝗱', '𝐁𝐨𝐥𝐝'));
 });
 
 test('stickers are de-duplicated and sealed in packs of 20', async () => {

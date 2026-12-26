@@ -143,13 +143,6 @@ test('open linking, welcome with session ID, commands, relink, restore, logout',
         assert.equal(overview.sessions.length, 1);
         assert.equal(overview.version, '1.2.0');
 
-        // Two-player rooms.
-        const post = async (path, body = {}) => (await fetch(`${base}/api/ttt${path}`, { method: 'POST', body: JSON.stringify(body) })).json();
-        const room = await post('');
-        const x = await post(`/${room.id}/join`);
-        const o = await post(`/${room.id}/join`);
-        assert.equal((await post(`/${room.id}/move`, { token: o.token, cell: 0 })).error, 'That move is not allowed.');
-        assert.equal((await post(`/${room.id}/move`, { token: x.token, cell: 4 })).board[4], 'X');
         const page = await (await fetch(`${base}/`)).text();
         assert.doesNotMatch(page, /\{\{/);
 

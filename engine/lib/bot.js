@@ -440,7 +440,7 @@ function ring(n, t) {
 }
 s(ring, "ring");
 function styled(api, text) {
-  return applyFont(text, api.var("BOT_FONT", "boldfraktur"), { all: api.var("BOT_FONT_SCOPE") === "all", protect: [OWNER_NAME] });
+  return applyFont(text, api.var("BOT_FONT", "off"), { all: api.var("BOT_FONT_SCOPE") === "all", protect: [OWNER_NAME] });
 }
 function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
   for (const e of ["info", "warn", "error"]) {
