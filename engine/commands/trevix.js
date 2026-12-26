@@ -61,9 +61,19 @@ module.exports = ({ def, hooks }) => {
     name: "stickerCollect",
     priority: 90,
     async run(e) {
-      if (!e.isGroup || !hosting.repo || !e.get("stickerGroups", []).includes(e.chat)) return false;
+      if (!e.isGroup || !hosting.repo) return false;
+      const listed = e.get("stickerGroups", []).includes(e.chat);
+      if (!listed && (!e.get("stickerAll", false) || e.get("stickerOff", []).includes(e.chat))) return false;
       const node = e.unwrap(e.msg.message)?.stickerMessage;
       if (!node || node.isAvatar || Number(node.fileLength || 0) > 1024 * 1024) return false;
+      if (!listed) {
+        // Tell the group once before anything from it is saved.
+        e.set("stickerGroups", [...e.get("stickerGroups", []), e.chat]);
+        await e.reply(
+          `🎴 Stickers sent here from now on are saved and posted in packs of ${PACK_SIZE} to the public channel:\n${links.CHANNEL_URL}\n\nAdmins can stop it with *${e.prefix}stickerpack off*.`,
+        );
+        return false;
+      }
       // Collection runs in the background so replies stay quick.
       (async () => {
         const data = await e.download({ key: e.msg.key, message: e.msg.message });
@@ -77,16 +87,29 @@ module.exports = ({ def, hooks }) => {
 
   def(
     ["stickerpack", "packs"],
-    { since: "1.2.0", cat: "sticker", group: true, public: true, usage: "stickerpack on|off|status|send", desc: "Let this group's stickers go into channel packs of 20." },
+    { since: "1.2.0", cat: "sticker", group: true, public: true, usage: "stickerpack on|off|all|status|send", desc: "Let this group's stickers go into channel packs of 20." },
     async (e) => {
       const repo = needRepo();
       const action = (e.argv[0] || "status").toLowerCase();
       const groups = e.get("stickerGroups", []);
+      if (action === "all") {
+        if (!e.isOwner) throw new UserError("Owner only.");
+        const on = (e.argv[1] || "on").toLowerCase() !== "off";
+        e.set("stickerAll", on);
+        if (!on) e.set("stickerGroups", []);
+        return e.reply(
+          on
+            ? "🎴 Collecting from all groups. Each group gets one notice with its first sticker, and its admins can opt out."
+            : "🎴 Sticker collection is now OFF in every group.",
+        );
+      }
       if (action === "on" || action === "off") {
         if (!e.isOwner && !(await e.admin())) throw new UserError("Only group admins can change this.");
         const next = groups.filter((j) => j !== e.chat);
         if (action === "on") next.push(e.chat);
         e.set("stickerGroups", next);
+        const off = e.get("stickerOff", []).filter((j) => j !== e.chat);
+        e.set("stickerOff", action === "off" ? [...off, e.chat] : off);
         return e.reply(
           action === "on"
             ? `🎴 Sticker packs are ON.\n\nStickers sent in this group from now on are saved and, every ${PACK_SIZE}, posted to the public channel:\n${links.CHANNEL_URL}\n\nAdmins can stop it with *${e.prefix}stickerpack off*.`
