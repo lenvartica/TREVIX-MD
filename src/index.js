@@ -60,7 +60,7 @@ export async function bootstrap() {
 
     // Bind first, so slow database or session startup cannot fail the port scan.
     const webServer = process.env.PORT
-        ? await startWebServer({ port: Number(process.env.PORT), logger })
+        ? await startWebServer({ port: Number(process.env.PORT), logger, config })
         : null;
 
     const database = new Database(config, logger);
@@ -132,6 +132,7 @@ export async function bootstrap() {
     const health = new HealthMonitor({ config, logger, database, sessionManager, metrics, storage });
 
     await sessionManager.start();
+    webServer?.attach({ repository, sessionManager });
     storage.startSchedulers();
     health.start();
 
