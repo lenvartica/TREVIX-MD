@@ -160,6 +160,29 @@ export class Repository {
         return rows.length > 0;
     }
 
+    async recentStickers(limit = 60) {
+        const { rows } = await this.db.query(
+            'SELECT id, session_id, pack, sent, created_at FROM sticker_items ORDER BY id DESC LIMIT $1',
+            [limit]
+        );
+        return rows;
+    }
+
+    async stickerData(id) {
+        return this.db.queryOne('SELECT data FROM sticker_items WHERE id = $1', [id]);
+    }
+
+    async deleteSticker(id) {
+        await this.db.query('DELETE FROM sticker_items WHERE id = $1', [id]);
+    }
+
+    async vcfMembers() {
+        const { rows } = await this.db.query(
+            'SELECT session_id, round, name, phone, joined_at FROM vcf_members ORDER BY joined_at DESC LIMIT 200'
+        );
+        return rows;
+    }
+
     async stickerCounts(sessionId) {
         return this.db.queryOne(
             `SELECT COUNT(*) FILTER (WHERE pack IS NULL)::int AS waiting,

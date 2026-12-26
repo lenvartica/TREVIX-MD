@@ -34,12 +34,25 @@ const REDACT_PATHS = [
     '*.authTag'
 ];
 
+const recent = [];
+/** Last log lines, already redacted by pino, for the admin panel. Cleared on restart. */
+export const recentLogs = () => [...recent];
+const memory = {
+    write(line) {
+        recent.push(line.trim().slice(0, 1000));
+        if (recent.length > 300) recent.shift();
+    }
+};
+
 /**
  * @param {import('./config.js').loadConfig extends (...a: any[]) => infer R ? R : never} config
  * @param {{ destination?: NodeJS.WritableStream }} [options]
  */
 export async function createLogger(config, { destination = process.stdout } = {}) {
-    const streams = [{ level: config.logs.level, stream: destination }];
+    const streams = [
+        { level: config.logs.level, stream: destination },
+        { level: config.logs.level, stream: memory }
+    ];
     const logger = pino(
         {
             level: config.logs.level,

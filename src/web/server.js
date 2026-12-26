@@ -62,6 +62,12 @@ export async function startWebServer({ port, logger, host = '0.0.0.0' }) {
             }
             admin.check(req.headers.authorization);
             if (req.method === 'GET' && path === '/api/admin/overview') return send(res, 200, await admin.overview(app));
+            if (req.method === 'GET') {
+                const sticker = /^\/api\/admin\/sticker\/(\d{1,15})$/.exec(path);
+                if (sticker) return send(res, 200, await admin.sticker(app, sticker[1]), 'image/webp');
+                const kind = /^\/api\/admin\/(logs|stickers|contacts)$/.exec(path);
+                if (kind) return send(res, 200, await admin.data(app, kind[1]));
+            }
             if (req.method === 'POST' && path === '/api/admin/action') return send(res, 200, await admin.action(app, await readJson(req)));
         }
         if (path === '/banner.jpg') return send(res, 200, BANNER, 'image/jpeg');

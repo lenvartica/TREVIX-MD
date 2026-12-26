@@ -16,6 +16,10 @@ input{width:100%;margin-bottom:8px}
 .row{display:flex;gap:8px;margin-top:8px}
 #msg{margin:10px 0;color:#ffd36f}
 [hidden]{display:none}
+#stickers{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+#stickers img{width:100%;aspect-ratio:1;object-fit:contain}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
 </style>
 </head>
 <body>
@@ -28,7 +32,8 @@ input{width:100%;margin-bottom:8px}
 <div id="msg" role="status"></div>
 <div id="panel" hidden>
 <div class="card" id="summary"></div>
-<div id="bots"></div>
+<div class="tabs"><button type="button" data-tab="bots">Sessions</button><button type="button" data-tab="stickers">Stickers</button><button type="button" data-tab="contacts">VCF contacts</button><button type="button" data-tab="logs">Logs</button></div>
+<div id="bots"></div><div id="stickers" hidden></div><div id="contacts" hidden></div><div id="logs" hidden></div>
 <div class="row"><button type="button" id="reload">Refresh</button><button type="button" id="out">Sign out</button></div>
 </div>
 </main>
@@ -47,14 +52,46 @@ async function call(path, body) {
   return data;
 }
 function add(parent, tag, text) { const el = document.createElement(tag); el.textContent = text; parent.append(el); return el; }
+const when = (t) => (t ? new Date(t).toLocaleString() : 'never');
+let tab = 'bots';
+async function showTab() {
+  for (const name of ['bots', 'stickers', 'contacts', 'logs']) $(name).hidden = name !== tab;
+  if (tab === 'bots') return;
+  const d = await call(tab);
+  const box = $(tab);
+  box.replaceChildren();
+  if (tab === 'logs') return void add(box, 'pre', d.logs.join('\n\n') || 'No logs yet.');
+  if (!d[tab].length) return void add(box, 'div', 'Nothing yet.');
+  if (tab === 'contacts') {
+    for (const c of d.contacts) add(box, 'div', `#${c.round} ${c.name} +${c.phone} · ${when(c.joined_at)}`).className = 'card';
+    return;
+  }
+  for (const s of d.stickers) {
+    const card = add(box, 'div', ''); card.className = 'card';
+    const img = add(card, 'img', '');
+    fetch('/api/admin/sticker/' + s.id, { headers: { authorization: 'Bearer ' + token } })
+      .then((r) => r.blob()).then((b) => { img.src = URL.createObjectURL(b); });
+    add(card, 'small', `${s.pack ? 'Pack ' + s.pack : 'Waiting'}${s.sent ? ' · posted' : ''} · ${when(s.created_at)}`);
+    const del = add(card, 'button', 'Delete'); del.type = 'button';
+    del.onclick = async () => {
+      if (!confirm('Delete this sticker?')) return;
+      await call('action', { action: 'deleteSticker', id: s.id });
+      card.remove();
+    };
+  }
+}
+for (const b of document.querySelectorAll('[data-tab]')) {
+  b.onclick = () => { tab = b.dataset.tab; showTab().catch((error) => { $('msg').textContent = error.message; }); };
+}
 async function load() {
   const d = await call('overview');
-  $('summary').textContent = `v${d.version} · ${d.connected}/${d.sessions.length} connected · limit ${d.limit} · ${d.commands} commands · up ${Math.floor(d.uptime / 3600)}h ${Math.floor(d.uptime / 60) % 60}m · ${d.memoryMb} MB`;
+  $('summary').textContent = `v${d.version} · ${d.connected}/${d.sessions.length} connected · limit ${d.limit} · ${d.commands} commands · up ${Math.floor(d.uptime / 3600)}h ${Math.floor(d.uptime / 60) % 60}m · ${d.memoryMb} MB · ${new Date().toLocaleString()}`;
   $('bots').replaceChildren();
   for (const s of d.sessions) {
     const card = add($('bots'), 'div', ''); card.className = 'card';
     add(card, 'div', `${s.phone ? '+' + s.phone : 'linking…'} — ${s.status}`);
     add(card, 'small', `${s.id}${s.lastError ? ' · ' + s.lastError : ''}`);
+    add(card, 'div', `Added ${when(s.created)} · last seen ${when(s.lastSeen)}`);
     const row = add(card, 'div', ''); row.className = 'row';
     for (const action of ['restart', 'remove']) {
       const b = add(row, 'button', action === 'restart' ? 'Restart' : 'Remove');
@@ -77,7 +114,7 @@ $('login').onsubmit = async (event) => {
     await load();
   } catch (error) { $('msg').textContent = error.message; }
 };
-$('reload').onclick = () => load().catch((error) => { $('msg').textContent = error.message; });
+$('reload').onclick = () => load().then(showTab).catch((error) => { $('msg').textContent = error.message; });
 $('out').onclick = signOut;
 </script>
 </body>

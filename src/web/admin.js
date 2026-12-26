@@ -2,6 +2,7 @@
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createRequire } from 'node:module';
+import { recentLogs } from '../logger.js';
 import { createLimiter, PairingError } from './pairing-service.js';
 
 const require = createRequire(import.meta.url);
@@ -41,11 +42,29 @@ export function createAdmin({ password = () => process.env.ADMIN_PASSWORD || pro
                 memoryMb: Math.round(process.memoryUsage().rss / 1024 / 1024),
                 limit: app.maxSessions,
                 connected: rows.filter((row) => row.status === 'connected').length,
-                sessions: rows.map((row) => ({ id: row.id, phone: row.phone, status: row.status, lastError: row.last_error ?? '' }))
+                sessions: rows.map((row) => ({ id: row.id, phone: row.phone, status: row.status, lastError: row.last_error ?? '', created: row.created_at, lastSeen: row.last_seen_at }))
             };
         },
 
+        async data(app, kind) {
+            if (kind === 'logs') return { logs: recentLogs().reverse() };
+            if (kind === 'stickers') return { stickers: await app.repository.recentStickers() };
+            if (kind === 'contacts') return { contacts: await app.repository.vcfMembers() };
+            throw new PairingError('Not found', 404);
+        },
+
+        async sticker(app, id) {
+            const row = await app.repository.stickerData(id);
+            if (!row?.data) throw new PairingError('No such sticker.', 404);
+            return row.data;
+        },
+
         async action(app, { action, id }) {
+            if (action === 'deleteSticker') {
+                if (!/^\d+$/.test(String(id))) throw new PairingError('No such sticker.', 404);
+                await app.repository.deleteSticker(id);
+                return { ok: true };
+            }
             if (!(await app.repository.getSession(String(id)))) throw new PairingError('No such bot.', 404);
             if (action === 'restart') await app.sessionManager.restartSession(id, { reason: 'admin' });
             else if (action === 'remove') await app.sessionManager.removeSession(id, { reason: 'admin' });
