@@ -8,7 +8,7 @@
 *{box-sizing:border-box;margin:0}
 body{min-height:100vh;font:16px/1.5 system-ui,sans-serif;color:#eaf2ff;background:radial-gradient(circle at 50% 0,#0b2a6b,#03040c 60%);padding:24px 16px}
 main{max-width:440px;margin:auto}
-img.banner{width:100%;height:230px;object-fit:cover;object-position:center 45%;border-radius:18px;border:1px solid #2f7bff55}
+img.banner{width:100%;aspect-ratio:1;max-width:300px;margin:auto;display:block;object-fit:cover;border-radius:18px;border:1px solid #2f7bff55}
 h1{margin-top:14px;font-size:2.4rem;letter-spacing:.1em;text-align:center;color:#6fd0ff;text-shadow:0 0 22px #1e6bff}
 p{color:#a9b6d3;text-align:center}
 section{margin-top:16px;padding:18px;border:1px solid #2f7bff40;border-radius:16px;background:#ffffff0a}
@@ -26,33 +26,37 @@ button:disabled{opacity:.5}
 #out img{margin:8px auto;display:block;width:260px;max-width:100%;border-radius:12px}
 a{color:#6fd0ff}
 [hidden]{display:none}
+h2{font-size:1.1rem;color:#6fd0ff}
+ul{margin:8px 0 0 18px;color:#c3cee8}
 </style>
 </head>
 <body>
 <main>
 <img class="banner" src="/banner.jpg" alt="">
-<h1>TREVIX XD</h1>
-<p>Intelligent Automation. Unlimited Possibilities.</p>
+<h1>𝕿𝖗𝖊𝖛𝖎𝖝 𝖃𝕯</h1>
+<p>𝕴𝖓𝖙𝖊𝖑𝖑𝖎𝖌𝖊𝖓𝖙 𝕬𝖚𝖙𝖔𝖒𝖆𝖙𝖎𝖔𝖓. 𝖀𝖓𝖑𝖎𝖒𝖎𝖙𝖊𝖉 𝕻𝖔𝖘𝖘𝖎𝖇𝖎𝖑𝖎𝖙𝖎𝖊𝖘.</p>
 <section class="stats">
-<div><b id="state">…</b>Bot</div>
-<div><b id="conn">–</b>Connected</div>
-<div><b id="cmds">–</b>Commands</div>
+<div><b id="state">…</b>𝕭𝖔𝖙</div>
+<div><b id="conn">–</b>𝕮𝖔𝖓𝖓𝖊𝖈𝖙𝖊𝖉</div>
+<div><b id="cmds">–</b>𝕮𝖔𝖒𝖒𝖆𝖓𝖉𝖘</div>
 </section>
 <section>
 <div class="tabs">
-<button type="button" id="t-pair" class="on">Pairing code</button>
-<button type="button" id="t-qr">QR code</button>
+<button type="button" id="t-pair" class="on">𝕻𝖆𝖎𝖗𝖎𝖓𝖌 𝖈𝖔𝖉𝖊</button>
+<button type="button" id="t-qr">𝕼𝕽 𝖈𝖔𝖉𝖊</button>
 </div>
 <form id="f">
 <div id="phonebox">
-<label for="phone">Phone number with country code</label>
+<label for="phone">𝕻𝖍𝖔𝖓𝖊 𝖓𝖚𝖒𝖇𝖊𝖗 𝖜𝖎𝖙𝖍 𝖈𝖔𝖚𝖓𝖙𝖗𝖞 𝖈𝖔𝖉𝖊</label>
 <input id="phone" inputmode="numeric" placeholder="2547XXXXXXXX">
 </div>
-<button id="go">Get pairing code</button>
+<button id="go">𝕲𝖊𝖙 𝖕𝖆𝖎𝖗𝖎𝖓𝖌 𝖈𝖔𝖉𝖊</button>
 </form>
 <div id="out" role="status"></div>
 </section>
-<p style="margin-top:18px"><a href="{{CHANNEL_URL}}" rel="noopener">WhatsApp channel</a> · <a href="{{GROUP_URL}}" rel="noopener">WhatsApp group</a></p>
+<section id="news"><h2>𝖂𝖍𝖆𝖙𝖘 𝖓𝖊𝖜 — v{{VERSION}}</h2><ul>{{CHANGES}}</ul></section>
+<p style="margin-top:14px"><a href="/games">🎮 𝕷𝖎𝖛𝖊 𝖌𝖆𝖒𝖊𝖘</a></p>
+<p style="margin-top:8px"><a href="{{CHANNEL_URL}}" rel="noopener">WhatsApp channel</a> · <a href="{{GROUP_URL}}" rel="noopener">WhatsApp group</a></p>
 <p style="margin-top:8px">Powered by DECAN KONNECT</p>
 </main>
 <script>
@@ -63,7 +67,7 @@ function choose(next) {
   $('t-pair').className = next === 'pair' ? 'on' : '';
   $('t-qr').className = next === 'qr' ? 'on' : '';
   $('phonebox').hidden = next === 'qr';
-  $('go').textContent = next === 'qr' ? 'Show QR code' : 'Get pairing code';
+  $('go').textContent = next === 'qr' ? '𝕾𝖍𝖔𝖜 𝕼𝕽 𝖈𝖔𝖉𝖊' : '𝕲𝖊𝖙 𝖕𝖆𝖎𝖗𝖎𝖓𝖌 𝖈𝖔𝖉𝖊';
   $('go').disabled = false;
   $('out').replaceChildren();
 }

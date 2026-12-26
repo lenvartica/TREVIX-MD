@@ -1,4 +1,5 @@
 import './setup-env.js';
+import { createRequire } from 'node:module';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initAuthCreds } from '@whiskeysockets/baileys';
@@ -23,7 +24,7 @@ const message = (text, from = PHONE, fromMe = true) => ({
 
 async function setup() {
     const { config, database, repository } = await createTestDatabase();
-    await database.query('TRUNCATE bot_sessions, engine_data CASCADE');
+    await database.query('TRUNCATE bot_sessions, engine_data, sticker_items, vcf_members CASCADE');
     const sockets = [];
     const engine = createEngine({ repository, logger: silentLogger });
     const manager = new SessionManager({
@@ -62,7 +63,7 @@ test('open linking, welcome with session ID, commands, relink, restore, logout',
     await manager.start();
     const pairing = createPairingService({ config, logger: silentLogger, repository, sessionManager: manager, engine, authFlow: fakeAuthFlow(PHONE) });
     const server = await startWebServer({ port: 0, logger: silentLogger, host: '127.0.0.1' });
-    server.attach({ repository, pairing, commandCount: engine.commandCount });
+    server.attach({ repository, pairing, sessionManager: manager, commandCount: engine.commandCount, maxSessions: config.maxActiveSessions });
     const base = `http://127.0.0.1:${server.address().port}`;
     try {
         for (const method of ['pair', 'qr']) {
@@ -88,7 +89,8 @@ test('open linking, welcome with session ID, commands, relink, restore, logout',
         assert.ok(id, 'session ID sent');
         assert.equal(engine.decodeSession(id).phone, PHONE);
         const welcome = texts().find((text) => text.includes('Welcome'));
-        assert.match(welcome, /𝐓𝐑𝐄𝐕𝐈𝐗 𝐗𝐃/);
+        assert.match(welcome, /𝕿𝕽𝕰𝖁𝕴𝖃 𝖃𝕯/, 'bold fraktur is the default');
+        assert.match(welcome, /♛ 𝔖𝐢𝐫 𝔇𝐞𝐜𝐚𝐧 ♛/);
         assert.match(welcome, /chat\.whatsapp\.com\/GEIVBf7Mx21EBqZn2FOaHF/);
         assert.match(welcome, /Prefix: !/, 'settings survive a relink');
 
@@ -106,6 +108,51 @@ test('open linking, welcome with session ID, commands, relink, restore, logout',
             assert.doesNotMatch(result.out, /DECAN ?XMD/i, `${command} is renamed`);
             console.log(command, `${result.ms}ms`, result.out.slice(0, 110));
         }
+        // v1.2.0
+        assert.match((await run('!menu')).out, /"image"/, 'menu is an image with a caption');
+        for (const command of ['!arcade', '!updates', '!botfont', '!daysuntil 2027-01-01', '!fuelcost 120 12 180', '!vcf join Tester', '!vcf', '!botfont fraktur all', '!ping', '!botfont off', '!version']) {
+            const result = await run(command);
+            assert.doesNotMatch(result.out, /failed/, `${command}: ${result.out.slice(0, 200)}`);
+            console.log(command, result.out.slice(0, 160));
+        }
+        const [{ count }] = (await database.query('SELECT COUNT(*)::int AS count FROM vcf_members')).rows;
+        assert.equal(count, 1);
+
+        // .music shows the matched track with tap buttons.
+        const U = createRequire(import.meta.url)('../engine/lib/util.js');
+        const { ytSearch, http } = U;
+        U.ytSearch = async () => [{ id: 'abc', title: 'Rema - Calm Down (Official Video)', channel: 'Rema', duration: '3:59', url: 'https://youtu.be/abc', thumb: 'x' }];
+        U.http = async () => Buffer.from('img');
+        const music = await run('!music calm down');
+        U.ytSearch = ytSearch;
+        U.http = http;
+        assert.match(music.out, /quick_reply/);
+        assert.match(music.out, /Calm Down \(Official Video\)/);
+        assert.doesNotMatch(music.out, /externalAdReply/);
+
+        // Panel: closed without a password, open with the right one.
+        const login = (password) => fetch(`${base}/api/admin/login`, { method: 'POST', body: JSON.stringify({ password }) });
+        delete process.env.ADMIN_PASSWORD;
+        delete process.env.ADMIN_TOKEN;
+        assert.equal((await login('')).status, 503);
+        process.env.ADMIN_PASSWORD = 'test-password';
+        assert.equal((await login('nope')).status, 401);
+        assert.equal((await fetch(`${base}/api/admin/overview`)).status, 401);
+        const { token } = await (await login('test-password')).json();
+        const overview = await (await fetch(`${base}/api/admin/overview`, { headers: { authorization: `Bearer ${token}` } })).json();
+        assert.equal(overview.sessions.length, 1);
+        assert.equal(overview.version, '1.2.0');
+
+        // Two-player rooms.
+        const post = async (path, body = {}) => (await fetch(`${base}/api/ttt${path}`, { method: 'POST', body: JSON.stringify(body) })).json();
+        const room = await post('');
+        const x = await post(`/${room.id}/join`);
+        const o = await post(`/${room.id}/join`);
+        assert.equal((await post(`/${room.id}/move`, { token: o.token, cell: 0 })).error, 'That move is not allowed.');
+        assert.equal((await post(`/${room.id}/move`, { token: x.token, cell: 4 })).board[4], 'X');
+        const page = await (await fetch(`${base}/`)).text();
+        assert.doesNotMatch(page, /\{\{/);
+
         // A paired user is owner of their own bot, never operator of the server.
         for (const command of ['!exec id', '!logs', '!envcheck', '!restart', '!reboot', '!database', '!limits download 9', '!update now']) {
             const result = await run(command);

@@ -1,5 +1,6 @@
 /* (c) DECAN KONNECT - Lenny. All rights reserved. */
 "use strict";
+const { applyFont } = require("./textstyle");
 var ie = Object.defineProperty;
 var s = (n, t) => ie(n, "name", { value: t, configurable: !0 });
 const U = require("./util"),
@@ -11,7 +12,7 @@ const U = require("./util"),
   commandEvents = toList(commands?.events),
   commandTickers = toList(commands?.tickers),
   BOT_NAME = process.env.BOT_NAME || "TREVIX XD",
-  OWNER_NAME = process.env.OWNER_NAME || "",
+  OWNER_NAME = process.env.OWNER_NAME || "♛ 𝔖𝐢𝐫 𝔇𝐞𝐜𝐚𝐧 ♛",
   COMPANY_NAME = process.env.COMPANY_NAME || "TREVIX XD",
   CHANNEL_URL = process.env.CHANNEL_URL || "https://whatsapp.com/channel/0029VbDqBjyFnSzHeIHAzH3m",
   SOURCE_URL = CHANNEL_URL,
@@ -438,6 +439,9 @@ function ring(n, t) {
   } catch {}
 }
 s(ring, "ring");
+function styled(api, text) {
+  return applyFont(text, api.var("BOT_FONT", "boldfraktur"), { all: api.var("BOT_FONT_SCOPE") === "all", protect: [OWNER_NAME] });
+}
 function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
   for (const e of ["info", "warn", "error"]) {
     const a = o[e]?.bind(o);
@@ -446,7 +450,7 @@ function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
   const $ = n.downloadMediaMessage,
     E = o.child({ module: "media" }, { level: "silent" }),
     F = s((e, a) => (e.api?.var ? e.api.var(a) : void 0), "api_var");
-  async function x(e, a, { body: l, title: i, footer: c, buttons: r }) {
+  async function x(e, a, { body: l, title: i, footer: c, buttons: r, image }) {
     const { generateWAMessageFromContent: f, proto: m } = n;
     if (typeof f != "function" || !m?.Message)
       throw new Error(
@@ -455,21 +459,11 @@ function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
     const g = e.socket;
     if (typeof g?.relayMessage != "function")
       throw new Error("No active WhatsApp socket to relay the interactive message through.");
-    let d = { ...(adContext(!1) || {}) };
-    if (F(e, "CHANNEL_FORWARD") !== "off") {
-      const w = await e.api?.channelInfo?.().catch(() => null);
-      w?.jid &&
-        (d = {
-          ...d,
-          isForwarded: !0,
-          forwardingScore: 999,
-          forwardedNewsletterMessageInfo: {
-            newsletterJid: w.jid,
-            newsletterName: w.name || BOT_NAME,
-            serverMessageId: w.msgId || 143,
-          },
-        });
-    }
+    let d = {};
+    // Link cards and forward headers stop many phones from drawing buttons, so none are added here.
+    let media = null;
+    if (image && typeof n.generateWAMessageContent == "function" && g.waUploadToServer)
+      media = await n.generateWAMessageContent({ image }, { upload: g.waUploadToServer }).then((v) => v.imageMessage).catch(() => null);
     const y = {
         viewOnceMessage: {
           message: {
@@ -477,7 +471,7 @@ function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
             interactiveMessage: m.Message.InteractiveMessage.create({
               body: m.Message.InteractiveMessage.Body.create({ text: String(l || "") }),
               footer: c ? m.Message.InteractiveMessage.Footer.create({ text: String(c) }) : void 0,
-              header: m.Message.InteractiveMessage.Header.create({ title: String(i || ""), hasMediaAttachment: !1 }),
+              header: m.Message.InteractiveMessage.Header.create({ title: String(i || ""), hasMediaAttachment: !!media, ...(media ? { imageMessage: media } : {}) }),
               nativeFlowMessage: m.Message.InteractiveMessage.NativeFlowMessage.create({ buttons: r }),
               ...(Object.keys(d).length ? { contextInfo: d } : {}),
             }),
@@ -655,8 +649,10 @@ function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
           (l.channelCache = null), (l.channelLookup = null);
         },
         async sendTo(c, r, f) {
-          const { noAd: m, ...g } = r && typeof r == "object" ? r : {};
+          const { noAd: m, noFont, ...g } = r && typeof r == "object" ? r : {};
           let d = decorateOutgoing(r && typeof r == "object" ? g : r);
+          if (!noFont && typeof d?.text == "string") d = { ...d, text: styled(i, d.text) };
+          if (!noFont && typeof d?.caption == "string") d = { ...d, caption: styled(i, d.caption) };
           if (String(c).endsWith("@newsletter")) {
             const { contextInfo: M, templateButtons: C, mentions: w, ...v } = d;
             d = v;
@@ -769,8 +765,8 @@ function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
         );
       }, "send"),
       sendInteractive: s(
-        ({ body: p, title: u, footer: h, buttons: N }) =>
-          x(e, m, { body: p, title: u, footer: h || FOOTER, buttons: N }),
+        ({ body: p, title: u, footer: h, buttons: N, image }) =>
+          x(e, m, { body: styled(i, p), title: u, footer: h || FOOTER, buttons: N, image }),
         "sendInteractive",
       ),
       reply: s(

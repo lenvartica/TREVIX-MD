@@ -23,6 +23,9 @@ services:
         value: "true"
       - key: AUTH_ENCRYPTION_KEY   # created by Render once; do not change it later
         generateValue: true
+      # Password for /trevixmd
+      - key: ADMIN_PASSWORD
+        sync: false
       - key: OWNER_JIDS            # your number, e.g. 2547XXXXXXXX (server commands)
         sync: false
       - key: MAX_ACTIVE_SESSIONS

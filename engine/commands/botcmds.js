@@ -24,7 +24,7 @@ module.exports = ({ def: d, tickers: w }) => {
       public: !0,
       heavy: !0,
       usage: "pair <number with country code>",
-      desc: "Get a pairing code and a SESSION_ID to run the bot on your own host.",
+      desc: "Get a pairing code that links a number to this bot.",
     },
     async (e) => {
       const t = e.args.replace(/\D/g, "");
@@ -35,7 +35,8 @@ module.exports = ({ def: d, tickers: w }) => {
       if (!e.isOwner && !e.cooldown(300, "pair")) throw new UserError("Wait a few minutes before pairing again.");
       let n;
       try {
-        n = await e.pairNumber(t);
+        const hosting = require("../lib/hosting");
+        n = hosting.link ? { code: await hosting.link(t, e.senderNum), done: Promise.resolve() } : await e.pairNumber(t);
       } catch (i) {
         throw new UserError(i.message);
       }
@@ -51,7 +52,7 @@ module.exports = ({ def: d, tickers: w }) => {
           "3️⃣ Choose *Link with phone number instead*",
           "4️⃣ Enter the code I am sending in the next message",
           "",
-          "5️⃣ Your SESSION_ID arrives in your own WhatsApp chat. Paste it on your own host.",
+          "5️⃣ The bot starts on that number and sends it a welcome message with its SESSION ID.",
           "",
           "⏱ The code expires in about a minute, so be quick.",
           "🔐 Only enter a code you asked for yourself.",

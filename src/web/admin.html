@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Trevix Admin</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{background:#050816;color:#eaf2ff;font:15px/1.5 system-ui,sans-serif;padding:20px 14px}
+main{max-width:640px;margin:auto}
+h1{color:#6fd0ff;margin-bottom:12px}
+input,button{font:inherit;color:#fff;background:#14213f;border:1px solid #2f7bff66;border-radius:9px;padding:9px 13px}
+input{width:100%;margin-bottom:8px}
+.card{border:1px solid #2f7bff40;border-radius:12px;padding:12px;margin:10px 0;overflow-wrap:anywhere}
+.row{display:flex;gap:8px;margin-top:8px}
+#msg{margin:10px 0;color:#ffd36f}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>𝕬𝖉𝖒𝖎𝖓 𝕻𝖆𝖓𝖊𝖑</h1>
+<form id="login">
+<input id="pw" type="password" autocomplete="current-password" placeholder="Admin password" required>
+<button>Sign in</button>
+</form>
+<div id="msg" role="status"></div>
+<div id="panel" hidden>
+<div class="card" id="summary"></div>
+<div id="bots"></div>
+<div class="row"><button type="button" id="reload">Refresh</button><button type="button" id="out">Sign out</button></div>
+</div>
+</main>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+let token = '';
+async function call(path, body) {
+  const res = await fetch('/api/admin/' + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+    body: body && JSON.stringify(body)
+  });
+  const data = await res.json();
+  if (!res.ok) { if (res.status === 401 && path !== 'login') signOut(); throw new Error(data.error); }
+  return data;
+}
+function add(parent, tag, text) { const el = document.createElement(tag); el.textContent = text; parent.append(el); return el; }
+async function load() {
+  const d = await call('overview');
+  $('summary').textContent = `v${d.version} · ${d.connected}/${d.sessions.length} connected · limit ${d.limit} · ${d.commands} commands · up ${Math.floor(d.uptime / 3600)}h ${Math.floor(d.uptime / 60) % 60}m · ${d.memoryMb} MB`;
+  $('bots').replaceChildren();
+  for (const s of d.sessions) {
+    const card = add($('bots'), 'div', ''); card.className = 'card';
+    add(card, 'div', `${s.phone ? '+' + s.phone : 'linking…'} — ${s.status}`);
+    add(card, 'small', `${s.id}${s.lastError ? ' · ' + s.lastError : ''}`);
+    const row = add(card, 'div', ''); row.className = 'row';
+    for (const action of ['restart', 'remove']) {
+      const b = add(row, 'button', action === 'restart' ? 'Restart' : 'Remove');
+      b.type = 'button';
+      b.onclick = async () => {
+        if (action === 'remove' && !confirm('Remove this bot and its data?')) return;
+        b.disabled = true;
+        try { await call('action', { action, id: s.id }); $('msg').textContent = 'Done.'; await load(); }
+        catch (error) { $('msg').textContent = error.message; b.disabled = false; }
+      };
+    }
+  }
+}
+function signOut() { token = ''; $('panel').hidden = true; $('login').hidden = false; }
+$('login').onsubmit = async (event) => {
+  event.preventDefault();
+  try {
+    token = (await call('login', { password: $('pw').value })).token;
+    $('pw').value = ''; $('msg').textContent = ''; $('login').hidden = true; $('panel').hidden = false;
+    await load();
+  } catch (error) { $('msg').textContent = error.message; }
+};
+$('reload').onclick = () => load().catch((error) => { $('msg').textContent = error.message; });
+$('out').onclick = signOut;
+</script>
+</body>
+</html>

@@ -149,6 +149,84 @@ export class Repository {
         );
     }
 
+    // ---- sticker packs ----
+
+    async addSticker(sessionId, hash, data) {
+        const { rows } = await this.db.query(
+            `INSERT INTO sticker_items (session_id, hash, data) VALUES ($1, $2, $3)
+             ON CONFLICT (session_id, hash) DO NOTHING RETURNING id`,
+            [sessionId, hash, data]
+        );
+        return rows.length > 0;
+    }
+
+    async stickerCounts(sessionId) {
+        return this.db.queryOne(
+            `SELECT COUNT(*) FILTER (WHERE pack IS NULL)::int AS waiting,
+                    COALESCE(MAX(pack), 0)::int AS packs,
+                    (COUNT(DISTINCT pack) FILTER (WHERE pack IS NOT NULL AND NOT sent))::int AS unsent
+             FROM sticker_items WHERE session_id = $1`,
+            [sessionId]
+        );
+    }
+
+    /** Puts the oldest `size` loose stickers into the next numbered pack. */
+    async sealStickerPack(sessionId, size) {
+        const { waiting, packs } = await this.stickerCounts(sessionId);
+        if (waiting < size) return null;
+        const pack = packs + 1;
+        await this.db.query(
+            `UPDATE sticker_items SET pack = $2 WHERE id IN
+             (SELECT id FROM sticker_items WHERE session_id = $1 AND pack IS NULL ORDER BY id LIMIT $3)`,
+            [sessionId, pack, size]
+        );
+        return pack;
+    }
+
+    async unsentStickers(sessionId) {
+        const { rows } = await this.db.query(
+            `SELECT id, pack, data FROM sticker_items
+             WHERE session_id = $1 AND pack IS NOT NULL AND NOT sent ORDER BY pack, id LIMIT 40`,
+            [sessionId]
+        );
+        return rows;
+    }
+
+    /** The bytes are dropped once sent; the hash stays so it is never collected twice. */
+    async markStickerSent(id) {
+        await this.db.query('UPDATE sticker_items SET sent = TRUE, data = NULL WHERE id = $1', [id]);
+    }
+
+    // ---- join-in VCF ----
+
+    async vcfRound(sessionId) {
+        const { round } = await this.db.queryOne(
+            'SELECT COALESCE(MAX(round), 1)::int AS round FROM vcf_members WHERE session_id = $1',
+            [sessionId]
+        );
+        const { rows } = await this.db.query(
+            'SELECT phone, name FROM vcf_members WHERE session_id = $1 AND round = $2 ORDER BY joined_at, phone',
+            [sessionId, round]
+        );
+        return { round, members: rows };
+    }
+
+    async vcfAdd(sessionId, round, phone, name) {
+        await this.db.query(
+            `INSERT INTO vcf_members (session_id, round, phone, name) VALUES ($1, $2, $3, $4)
+             ON CONFLICT (session_id, round, phone) DO UPDATE SET name = EXCLUDED.name`,
+            [sessionId, round, phone, name]
+        );
+    }
+
+    async vcfRemove(sessionId, round, phone) {
+        const { rows } = await this.db.query(
+            'DELETE FROM vcf_members WHERE session_id = $1 AND round = $2 AND phone = $3 RETURNING phone',
+            [sessionId, round, phone]
+        );
+        return rows.length > 0;
+    }
+
     async listEnabledSessions() {
         const { rows } = await this.db.query(
             'SELECT * FROM bot_sessions WHERE enabled = TRUE ORDER BY id'

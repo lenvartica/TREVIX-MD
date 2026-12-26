@@ -40,7 +40,7 @@ const digits = (jid) => String(jid ?? '').split(/[:@]/)[0];
 export function createEngine({ repository, logger, waVersion = async () => undefined }) {
     // Branding must be set before the engine modules read it.
     process.env.BOT_NAME ||= 'TREVIX XD';
-    process.env.OWNER_NAME ||= 'Lenny Muriuki';
+    process.env.OWNER_NAME ||= '♛ 𝔖𝐢𝐫 𝔇𝐞𝐜𝐚𝐧 ♛';
     process.env.COMPANY_NAME ||= 'DECAN KONNECT';
 
     const { createBot, adContext } = require('../../engine/lib/bot.js');
@@ -50,7 +50,9 @@ export function createEngine({ repository, logger, waVersion = async () => undef
     const { CHANNEL_URL, GROUP_URL } = require('../../engine/lib/links.js');
     const commands = require('../../engine/commands/index.js');
     const engineVersion = require('../../engine/package.json').version;
-    require('../../engine/lib/hosting.js').stats = () => repository.engineStats();
+    const hosting = require('../../engine/lib/hosting.js');
+    hosting.stats = () => repository.engineStats();
+    hosting.repo = repository;
 
     const baileys = loadBaileys();
     const store = new Store(createStoreRequest(repository), logger);
@@ -93,7 +95,7 @@ export function createEngine({ repository, logger, waVersion = async () => undef
 ┃ has it controls this WhatsApp.
 ┃
 ╭━━〔 ⚜️ A MESSAGE FROM THE FOUNDER 〕
-│ Lenny Decan welcomes you
+│ ${process.env.OWNER_NAME} welcomes you
 │ to the TREVIX XD community.
 │ Thank you for choosing our bot.
 ╰━━━━━━━━━━━━━━━━━━
@@ -111,6 +113,9 @@ export function createEngine({ repository, logger, waVersion = async () => undef
         store,
         entries,
         pairNumber,
+        setLinker(link) {
+            hosting.link = link;
+        },
         decodeSession: (value) => decodeSession(baileys, value),
 
         async prepare(sessionId) {

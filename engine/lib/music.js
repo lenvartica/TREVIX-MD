@@ -5,6 +5,7 @@ var a = (n, r) => l(n, "name", { value: r, configurable: !0 });
 const U = require("./util"),
   SC = require("./searchcache"),
   { UserError } = U,
+  { pickSong } = require("./songrank"),
   blocked = a((n) => /bot check|login|sign in|not a bot|403|unavailable|HTTP/i.test(String(n?.message)), "blocked");
 async function getAudio(n, { cookies: r, onInfo: c } = {}) {
   const o = String(n || "").trim();
@@ -25,7 +26,7 @@ async function getAudio(n, { cookies: r, onInfo: c } = {}) {
   if (e === void 0) {
     e = null;
     try {
-      [e] = await U.ytSearch(o, 1);
+      e = pickSong(o, await U.ytSearch(o, 8));
     } catch {}
     e && SC.set(o, e);
   }

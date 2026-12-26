@@ -1,5 +1,7 @@
 /* (c) DECAN KONNECT - Lenny. All rights reserved. */
 "use strict";
+const path = require("path");
+const fs = require("fs");
 var D = Object.defineProperty;
 var m = (p, g) => D(p, "name", { value: g, configurable: !0 });
 const os = require("os"),
@@ -644,8 +646,8 @@ ${w}`)
         N = `┏❒ 👑 ✦ 𝐓𝐑𝐄𝐕𝐈𝐗 𝐗𝐃 ✦ 👑 ❒
 _Building a smarter WhatsApp experience._
 ┃
-┃ *Usᴇʀ:* Decan Konnect Tech Services
-┃ *Oᴡɴᴇʀ:* Sir Lenny Muriuki
+┃ *Usᴇʀ:* ${e.name || e.senderNum}
+┃ *Oᴡɴᴇʀ:* ${e.OWNER_NAME}
 ┃ *Mᴏᴅᴇ:* ${String(e.var("MODE") || "PUBLIC").toUpperCase()}
 ┃ *Hᴏsᴛ:* ${M}
 ┃ *Pʀᴇғɪx:* [ ${t} ]
@@ -665,7 +667,8 @@ _Building a smarter WhatsApp experience._
 ${c.map(([o, i]) => b(t, r, o, i)).join(`
 `)}
 ${w}`;
-      await $(N);
+      const art = path.join(__dirname, "..", "assets", "menu.jpg");
+      await e.send({ image: fs.readFileSync(art), caption: N, noFrame: !0 }, { quoted: e.msg });
     },
   ),
     p(

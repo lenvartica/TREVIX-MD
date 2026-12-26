@@ -31,3 +31,10 @@ Multi-session WhatsApp bot by DECAN KONNECT. Link with a pairing code or QR code
 - `src/` hosting: PostgreSQL, encrypted logins, sessions, linking page
 
 Settings are listed in `.env.example`. Run tests with `npm test` (needs a local PostgreSQL).
+
+## v1.2.0
+- **Admin panel:** `/trevixmd`. Set `ADMIN_PASSWORD` in Render → Environment (the panel stays off without it; an existing `ADMIN_TOKEN` also works).
+- **Live games:** `/games`, or `.arcade` in chat.
+- **Sticker packs:** a group admin runs `.stickerpack on`. The linked WhatsApp must be an admin of the channel to post there.
+- **VCF:** members run `.vcf join YourName`; the file is sent to them at 50.
+- **Font:** `.botfont <name|off> [all]`.

@@ -3,47 +3,24 @@
 var d = Object.defineProperty;
 var o = (e, t) => d(e, "name", { value: t, configurable: !0 });
 const MAX_ROWS = 10;
-async function sendMenu(e, { body: t, title: s, buttonText: l, rows: n }) {
+async function sendMenu(e, { body: t, title: s, rows: n, image }) {
   if (!Array.isArray(n) || !n.length) throw new Error("sendMenu needs at least one row.");
   if (n.length > 10) throw new Error("sendMenu supports at most 10 rows.");
-  const r = n.map((i, u) => `*${u + 1}.* ${i.title}${i.description ? ` — _${i.description}_` : ""}`).join(`
-`),
-    c = `${t}
-
-${r}
-
-💡 _Tap an option below or reply with its number (1-${n.length})_`,
-    a = n.map((i) => ({
-      name: "quick_reply",
-      buttonParamsJson: JSON.stringify({ display_text: String(i.title).slice(0, 24), id: i.id }),
-    }));
-  if (String(e.var?.("BUTTON_MENUS") ?? "on").toLowerCase() === "off") return sendFallback(e, { body: t, rows: n });
-  if (typeof e.sendInteractive != "function")
-    return (
-      e.logger?.warn?.(
-        { command: "music", event: "interactive_unavailable" },
-        "ctx.sendInteractive is missing — falling back to a numbered menu.",
-      ),
-      sendFallback(e, { body: t, rows: n })
-    );
+  if (String(e.var?.("BUTTON_MENUS") ?? "on").toLowerCase() === "off" || typeof e.sendInteractive != "function")
+    return sendFallback(e, { body: t, rows: n });
+  // Numbers stay as a fallback for WhatsApp versions that do not draw buttons.
+  const hint = n.map((row, i) => `${i + 1} ${row.title}`).join("  •  ");
+  const buttons = n.map((row) => ({
+    name: "quick_reply",
+    buttonParamsJson: JSON.stringify({ display_text: String(row.title).slice(0, 24), id: row.id }),
+  }));
   try {
-    if (!(await e.sendInteractive({ body: c, title: s, buttons: a }))?.key?.id)
-      throw new Error("Interactive menu was not accepted by this session.");
-    return (
-      e.logger?.info?.(
-        { command: "music", event: "interactive_sent", sessionId: e.sid },
-        "Native-flow interactive menu sent.",
-      ),
-      "interactive"
-    );
-  } catch (i) {
-    return (
-      e.logger?.warn?.(
-        { command: "music", event: "interactive_fallback", sessionId: e.sid, error: i?.message },
-        "Native-flow menu failed — falling back to a numbered menu.",
-      ),
-      sendFallback(e, { body: t, rows: n })
-    );
+    const sent = await e.sendInteractive({ body: `${t}\n\n_Tap a button, or reply with a number:_\n${hint}`, title: s, buttons, image });
+    if (!sent?.key?.id) throw new Error("Interactive menu was not accepted by this session.");
+    return "interactive";
+  } catch (error) {
+    e.logger?.warn?.({ command: "music", error: error?.message }, "Buttons failed; using a numbered menu.");
+    return sendFallback(e, { body: t, rows: n });
   }
 }
 o(sendMenu, "sendMenu");

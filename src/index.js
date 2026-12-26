@@ -74,7 +74,9 @@ export async function bootstrap() {
 
     await sessionManager.start();
     const pairing = createPairingService({ config, logger, repository, sessionManager, engine });
-    webServer.attach({ repository, pairing, commandCount: engine.commandCount });
+    webServer.attach({ repository, pairing, sessionManager, commandCount: engine.commandCount, maxSessions: config.maxActiveSessions });
+    // Lets the .pair command link a number to this server.
+    engine.setLinker((phone, requester) => pairing.codeFor(phone, requester));
 
     // Free Render web services sleep without traffic, which would silence the bot.
     const publicUrl = process.env.RENDER_EXTERNAL_URL;

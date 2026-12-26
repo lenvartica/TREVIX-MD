@@ -7,7 +7,8 @@ const crypto = require("crypto"),
   music = require("../lib/music"),
   interactive = require("../lib/interactive"),
   { UserError, bold } = U,
-  bm = require("../lib/bigmedia");
+  bm = require("../lib/bigmedia"),
+  { pickSong } = require("../lib/songrank");
 function parseMediaOpts(r) {
   let c = String(r || ""),
     l = null,
@@ -220,30 +221,39 @@ u(parseMediaOpts, "parseMediaOpts"),
           const a = e.rt;
           b(a);
           for (const i of a.musicMenus.values())
-            if (i.chat === e.chat && v(i, e) && i.query === t && !i.used && Date.now() < i.expiresAt)
+            if (i.chat === e.chat && v(i, e) && i.asked === t && !i.used && Date.now() < i.expiresAt)
               return e.reply(
                 "⏳ You already have a menu open for that song — pick an option above, or wait for it to expire and try again.",
               );
+          await e.react("🔎");
+          let found = null;
+          if (!U.isUrl(t)) {
+            found = pickSong(t, await U.ytSearch(t, 8).catch(() => []));
+            if (!found) throw new UserError("I could not find that song. Add the artist name and try again.");
+          }
+          const image = found ? await U.http(found.thumb, { timeout: 6e3, maxBytes: 2e6 }).catch(() => null) : null;
           const o = T(),
             n = [
-              { id: `mm:${o}:play`, title: "▶ Play Audio", description: "Send the song as audio" },
-              { id: `mm:${o}:doc`, title: "📄 Send as Document", description: "Send the MP3 as a file" },
-              { id: `mm:${o}:video`, title: "🎬 Download Video", description: "Send the matching video" },
-              { id: `mm:${o}:cancel`, title: "❌ Cancel", description: "Dismiss this menu" },
+              { id: `mm:${o}:play`, title: "🎧 Audio" },
+              { id: `mm:${o}:doc`, title: "📄 Document" },
+              { id: `mm:${o}:video`, title: "🎬 Video" },
+              { id: `mm:${o}:cancel`, title: "❌ Cancel" },
             ],
             s = await interactive.sendMenu(e, {
-              body: `🎵 *${t}*
-Choose how you want it:`,
-              title: "Music options",
-              buttonText: "Choose",
+              body: found
+                ? `🎵 *${found.title}*\n👤 ${found.channel || "Unknown artist"}\n⏱️ ${found.duration}${found.views ? `   👁️ ${found.views}` : ""}`
+                : `🎵 *${t}*`,
+              title: found ? "" : "Music",
               rows: n,
+              image,
             });
           a.musicMenus.set(o, {
             id: o,
             chat: e.chat,
             userId: e.senderNum,
             userIds: [...new Set([e.senderNum, ...(e.senderIds || [])].filter(Boolean))],
-            query: t,
+            query: found ? found.url : t,
+            asked: t,
             mode: s,
             used: !1,
             createdAt: Date.now(),

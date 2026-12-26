@@ -134,7 +134,20 @@ export function createPairingService({ config, logger, repository, sessionManage
         return ticket;
     }
 
+    /** Starts a link and waits for the code (used by the .pair command). */
+    async function codeFor(phone, requester) {
+        const ticket = await start({ method: 'pair', phone, client: `chat:${requester}` });
+        for (let waited = 0; waited < 40_000; waited += 250) {
+            const state = tickets.get(ticket);
+            if (state?.code) return state.code;
+            if (state?.state === 'failed') throw new PairingError(state.error);
+            await new Promise((resolve) => setTimeout(resolve, 250));
+        }
+        throw new PairingError('No code arrived in time. Try again.');
+    }
+
     return {
+        codeFor,
         start,
         status(ticket) {
             const found = tickets.get(ticket);

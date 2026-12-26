@@ -3,9 +3,9 @@
 var $ = Object.defineProperty;
 var n = (e, o) => $(e, "name", { value: o, configurable: !0 });
 const BOT_NAME = process.env.BOT_NAME || "TREVIX XD",
-  OWNER_NAME = process.env.OWNER_NAME || "Sir Lenny Muriuki",
+  OWNER_NAME = process.env.OWNER_NAME || "♛ 𝔖𝐢𝐫 𝔇𝐞𝐜𝐚𝐧 ♛",
   COMPANY = process.env.COMPANY_NAME || "DECAN KONNECT",
-  VERSION = "1.1.0",
+  VERSION = "1.2.0",
   header = n(() => "┏❒ 👑 ✦ 𝐓𝐑𝐄𝐕𝐈𝐗 𝐗𝐃 ✦ 👑 ❒", "header"),
   footer = n(() => `┗❒ ❤️ POWERED BY ${COMPANY}`, "footer"),
   section = n(
@@ -64,7 +64,7 @@ function welcome({ pushName: e = "there", userNumber: o = "", channelUrl: s = ""
 ┃ 📌 Version: ${VERSION}
 ┃ 🤖 Mode: PUBLIC
 ┃
-${channel}
+┃ 📢 Channel: ${s || require("./links").CHANNEL_URL}
 ┃
 ┃ Type .menu to explore commands.
 ┃
