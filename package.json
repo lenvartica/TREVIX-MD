@@ -1,0 +1,35 @@
+{
+  "name": "trevix-xd",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TREVIX XD — multi-session WhatsApp automation platform for DECAN KONNECT. Intelligent Automation. Unlimited Possibilities.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "check": "node scripts/check.mjs",
+    "test": "node --test tests/*.test.js",
+    "migrate": "node scripts/migrate.js",
+    "maintenance": "node scripts/maintenance.js",
+    "backup": "node scripts/backup.js",
+    "health": "node src/cli/index.js health",
+    "session:add": "node src/cli/index.js session:add",
+    "session:list": "node src/cli/index.js session:list",
+    "session:remove": "node src/cli/index.js session:remove",
+    "session:start": "node src/cli/index.js session:start",
+    "session:stop": "node src/cli/index.js session:stop",
+    "session:info": "node src/cli/index.js session:info"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "7.3.1",
+    "dotenv": "16.6.1",
+    "pino": "9.13.1",
+    "pg": "8.23.1",
+    "qrcode": "1.5.4",
+    "sharp": "0.35.6"
+  }
+}

@@ -1,0 +1,79 @@
+# TREVIX XD — Render Blueprint
+# Deploy: push this repository, then create a Blueprint in Render and point it
+# at this repository. Render provisions the PostgreSQL database, the background
+# worker and the persistent disk below.
+#
+# Secrets that must be supplied manually (sync: false):
+#   ADMIN_TOKEN, AUTH_ENCRYPTION_KEY, OWNER_JIDS
+# Generate keys locally with:
+#   openssl rand -hex 24   # ADMIN_TOKEN
+#   openssl rand -hex 32   # AUTH_ENCRYPTION_KEY
+
+services:
+  - type: worker
+    name: trevix-xd
+    runtime: node
+    plan: starter
+    region: frankfurt
+    branch: main
+    buildCommand: npm ci
+    startCommand: npm start
+    numInstances: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "22.24.0"
+      - key: NODE_ENV
+        value: production
+      - key: APP_NAME
+        value: TREVIX XD
+      - key: LOG_LEVEL
+        value: info
+      - key: DATABASE_URL
+        fromDatabase:
+          name: trevix-xd-db
+          property: connectionString
+      - key: DATABASE_SSL
+        value: "true"
+      - key: ADMIN_TOKEN
+        sync: false
+      - key: AUTH_ENCRYPTION_KEY
+        sync: false
+      - key: OWNER_JIDS
+        sync: false
+      - key: MAX_ACTIVE_SESSIONS
+        value: "5"
+      - key: AUTO_START_SESSIONS
+        value: "true"
+      - key: DEFAULT_PREFIX
+        value: "."
+      - key: MESSAGE_DEDUPE_TTL_SECONDS
+        value: "86400"
+      - key: MEDIA_MAX_AGE_DAYS
+        value: "3"
+      - key: MEDIA_MAX_SIZE_MB
+        value: "25"
+      - key: LOG_RETENTION_DAYS
+        value: "14"
+      - key: BACKUP_RETENTION_COUNT
+        value: "7"
+      - key: BACKUP_INTERVAL_HOURS
+        value: "24"
+      - key: CLEANUP_INTERVAL_HOURS
+        value: "6"
+      - key: MAX_MESSAGE_LENGTH
+        value: "4096"
+      - key: MEMORY_LIMIT_MB
+        value: "512"
+      - key: STORAGE_DIR
+        value: /var/data
+    disk:
+      name: trevix-data
+      mountPath: /var/data
+      sizeGB: 1
+
+databases:
+  - name: trevix-xd-db
+    plan: basic
+    databaseName: trevix_xd
+    user: trevix
+    region: frankfurt

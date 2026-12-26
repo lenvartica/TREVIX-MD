@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+.npm/
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+
+# Runtime storage (never commit media, logs, backups or temporary files)
+storage/media/
+storage/logs/
+storage/backups/
+storage/tmp/
+storage/**/*.json
+
+# Local databases / test artefacts
+/tmp/
+*.log
+*.sqlite
+*.sqlite3
+coverage/
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
