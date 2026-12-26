@@ -1,4 +1,4 @@
-/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+/* (c) 𝔇𝔢𝔠𝔞𝔫 𝔎𝔬𝔫𝔫𝔢𝔠𝔱 - Lenny. All rights reserved. */
 "use strict";
 // Tap games: one board message, edited in place, controlled by reacting to it.
 

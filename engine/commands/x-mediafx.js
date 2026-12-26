@@ -1,4 +1,4 @@
-/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+/* (c) 𝔇𝔢𝔠𝔞𝔫 𝔎𝔬𝔫𝔫𝔢𝔠𝔱 - Lenny. All rights reserved. */
 "use strict";
 var S = Object.defineProperty;
 var u = (p, b) => S(p, "name", { value: b, configurable: !0 });

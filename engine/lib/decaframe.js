@@ -1,10 +1,10 @@
-/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+/* (c) 𝔇𝔢𝔠𝔞𝔫 𝔎𝔬𝔫𝔫𝔢𝔠𝔱 - Lenny. All rights reserved. */
 "use strict";
 var $ = Object.defineProperty;
 var n = (e, o) => $(e, "name", { value: o, configurable: !0 });
 const BOT_NAME = process.env.BOT_NAME || "꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂",
   OWNER_NAME = process.env.OWNER_NAME || "♛ 𝔖𝐢𝐫 𝔇𝐞𝐜𝐚𝐧 ♛",
-  COMPANY = process.env.COMPANY_NAME || "DECAN KONNECT",
+  COMPANY = process.env.COMPANY_NAME || "𝔇𝔢𝔠𝔞𝔫 𝔎𝔬𝔫𝔫𝔢𝔠𝔱",
   VERSION = "1.2.0",
   header = n(() => "┏❒ 👑 ✦ 𝐓𝐑𝐄𝐕𝐈𝐗 𝐗𝐃 ✦ 👑 ❒", "header"),
   footer = n(() => `┗❒ ❤️ POWERED BY ${COMPANY}`, "footer"),

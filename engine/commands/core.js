@@ -1,4 +1,4 @@
-/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+/* (c) 𝔇𝔢𝔠𝔞𝔫 𝔎𝔬𝔫𝔫𝔢𝔠𝔱 - Lenny. All rights reserved. */
 "use strict";
 const path = require("path");
 const fs = require("fs");
@@ -40,7 +40,7 @@ module.exports = ({ def: p }) => {
       r("Uptime", fmtDur((Date.now() - e.rt.started) / 1e3)),
       r("Mode", e.var("MODE")),
       r("Platform", getHostingPlatform()),
-      "┗❒ ❤️ POWERED BY DECAN KONNECT",
+      "┗❒ ❤️ POWERED BY 𝔇𝔢𝔠𝔞𝔫 𝔎𝔬𝔫𝔫𝔢𝔠𝔱",
     ].join(`
 `);
   }

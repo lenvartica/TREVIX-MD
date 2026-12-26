@@ -1,4 +1,4 @@
-/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+/* (c) 𝔇𝔢𝔠𝔞𝔫 𝔎𝔬𝔫𝔫𝔢𝔠𝔱 - Lenny. All rights reserved. */
 "use strict";
 var d = Object.defineProperty;
 var t = (e, r) => d(e, "name", { value: r, configurable: !0 });
@@ -27,7 +27,7 @@ const fs = require("fs"),
     OWNER_NAME: "",
     CHANNEL_URL: "https://whatsapp.com/channel/0029VbDqBjyFnSzHeIHAzH3m",
     TIMEZONE: "Africa/Nairobi",
-    FOOTER_TEXT: "decan konnect",
+    FOOTER_TEXT: "𝔇𝔢𝔠𝔞𝔫 𝔎𝔬𝔫𝔫𝔢𝔠𝔱",
     HOST_ADMINS: "",
     LOG_LEVEL: "info",
     MAX_DOWNLOAD_MB: "150",

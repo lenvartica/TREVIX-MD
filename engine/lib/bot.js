@@ -1,4 +1,4 @@
-/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+/* (c) 𝔇𝔢𝔠𝔞𝔫 𝔎𝔬𝔫𝔫𝔢𝔠𝔱 - Lenny. All rights reserved. */
 "use strict";
 const { applyFont } = require("./textstyle");
 var ie = Object.defineProperty;
@@ -16,7 +16,7 @@ const U = require("./util"),
   COMPANY_NAME = process.env.COMPANY_NAME || "꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂",
   CHANNEL_URL = process.env.CHANNEL_URL || "https://whatsapp.com/channel/0029VbDqBjyFnSzHeIHAzH3m",
   SOURCE_URL = CHANNEL_URL,
-  FOOTER = `> *${process.env.FOOTER_TEXT || "decan konnect"}*`,
+  FOOTER = `> *${process.env.FOOTER_TEXT || "𝔇𝔢𝔠𝔞𝔫 𝔎𝔬𝔫𝔫𝔢𝔠𝔱"}*`,
   FRAMED_RE = /^(?:╔═══|━━━━━━━━|▰▰▰▰|👑 ═══|• • •|🔥━━|📢 ━━━|╭━━|✦ ═══|╭─|┏❒|✦ \*)/,
   frameCaption = s((n, t) => {
     const o = String(n ?? "").trim();
@@ -211,7 +211,7 @@ ${
 }${k.join(`
 `)}
 ┃
-┗❒ ❤️ POWERED BY DECAN KONNECT`;
+┗❒ ❤️ POWERED BY 𝔇𝔢𝔠𝔞𝔫 𝔎𝔬𝔫𝔫𝔢𝔠𝔱`;
 }
 s(decanWrap, "decanWrap");
 const FRAME_STYLES = {

@@ -10,7 +10,7 @@ export class HttpError extends Error {
 }
 
 const DEFAULT_HEADERS = {
-    'user-agent': 'TREVIX-XD/1.0 (+DECAN KONNECT)',
+    'user-agent': 'TREVIX-XD/1.0 (+𝔇𝔢𝔠𝔞𝔫 𝔎𝔬𝔫𝔫𝔢𝔠𝔱)',
     accept: 'application/json'
 };
 

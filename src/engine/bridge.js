@@ -41,7 +41,7 @@ export function createEngine({ repository, logger, waVersion = async () => undef
     // Branding must be set before the engine modules read it.
     process.env.BOT_NAME ||= '꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂';
     process.env.OWNER_NAME ||= '♛ 𝔖𝐢𝐫 𝔇𝐞𝐜𝐚𝐧 ♛';
-    process.env.COMPANY_NAME ||= 'DECAN KONNECT';
+    process.env.COMPANY_NAME ||= '𝔇𝔢𝔠𝔞𝔫 𝔎𝔬𝔫𝔫𝔢𝔠𝔱';
 
     const { createBot, adContext } = require('../../engine/lib/bot.js');
     const { Store } = require('../../engine/lib/store.js');
@@ -99,7 +99,7 @@ export function createEngine({ repository, logger, waVersion = async () => undef
 │ to the ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ community.
 │ Thank you for choosing our bot.
 ╰━━━━━━━━━━━━━━━━━━
-┗❒ ❤️ POWERED BY DECAN KONNECT`;
+┗❒ ❤️ POWERED BY 𝔇𝔢𝔠𝔞𝔫 𝔎𝔬𝔫𝔫𝔢𝔠𝔱`;
         await api.sendTo(to, { text, contextInfo: adContext(true) });
         // Sent raw: the engine's footer would corrupt the copied ID.
         const sent = await entry.socket.sendMessage(to, { text: sessionId });
