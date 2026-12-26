@@ -7,40 +7,88 @@
 <title>Trevix Admin</title>
 <style>
 *{box-sizing:border-box;margin:0}
-body{background:#050816;color:#eaf2ff;font:15px/1.5 system-ui,sans-serif;padding:20px 14px}
-main{max-width:640px;margin:auto}
-h1{color:#6fd0ff;margin-bottom:12px}
-input,button{font:inherit;color:#fff;background:#14213f;border:1px solid #2f7bff66;border-radius:9px;padding:9px 13px}
-input{width:100%;margin-bottom:8px}
-.card{border:1px solid #2f7bff40;border-radius:12px;padding:12px;margin:10px 0;overflow-wrap:anywhere}
-.row{display:flex;gap:8px;margin-top:8px}
-#msg{margin:10px 0;color:#ffd36f}
-[hidden]{display:none}
-#stickers{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
-#stickers img{width:100%;aspect-ratio:1;object-fit:contain}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
-.tabs{display:flex;flex-wrap:wrap;gap:6px}
+body{min-height:100vh;color:#f1f5ff;font:15px/1.5 "Segoe UI",system-ui,sans-serif;background:#0f172a}
+body::before,body::after{content:"";position:fixed;z-index:-1;width:60vmax;height:60vmax;border-radius:50%;filter:blur(90px);opacity:.45;animation:drift 18s ease-in-out infinite alternate}
+body::before{background:#2563eb;top:-20vmax;left:-10vmax}
+body::after{background:#7c3aed;bottom:-25vmax;right:-10vmax;animation-delay:-9s}
+@keyframes drift{to{transform:translate(12vw,9vh) scale(1.15)}}
+.glass{background:linear-gradient(135deg,#ffffff1c,#ffffff08);border:1px solid #ffffff26;border-radius:18px;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 12px 36px #0005}
+.lift{transition:transform .2s,box-shadow .2s,border-color .2s}
+.lift:hover{transform:translateY(-4px);border-color:#93c5fd;box-shadow:0 18px 44px #2563eb55}
+button,input{font:inherit;color:#fff;border-radius:11px;border:1px solid #ffffff2a;background:#ffffff12;padding:10px 14px}
+button{cursor:pointer;transition:background .2s,transform .15s}
+button:hover{background:#3b82f6}
+button:active{transform:scale(.95)}
+button:focus-visible,input:focus-visible{outline:2px solid #93c5fd;outline-offset:2px}
+.danger:hover{background:#dc2626}
+[hidden]{display:none!important}
+.logo{width:84px;height:84px;border-radius:50%;object-fit:cover;box-shadow:0 0 28px #3b82f6}
+#login{width:min(360px,92%);margin:14vh auto;padding:30px;display:grid;gap:14px;text-align:center;justify-items:center}
+#login input,#login button{width:100%}
+#panel{display:grid;grid-template-columns:230px 1fr;gap:18px;padding:18px;max-width:1200px;margin:auto}
+nav{padding:18px;display:flex;flex-direction:column;gap:8px;align-self:start;position:sticky;top:18px;text-align:center;align-items:stretch}
+nav .logo{align-self:center}
+nav button{text-align:left;border-color:transparent;background:none}
+nav button:hover{background:#ffffff1f}
+nav button.on{background:linear-gradient(90deg,#2563eb,#7c3aed)}
+main{min-width:0}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:18px}
+.stat{padding:16px;border-top:3px solid var(--c)}
+.stat b{display:block;font-size:1.9rem;color:var(--c)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+#stickers.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.card{padding:16px;overflow-wrap:anywhere}
+.card img{width:100%;aspect-ratio:1;object-fit:contain;transition:transform .25s}
+.card:hover img{transform:scale(1.1) rotate(-3deg)}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;background:#f59e0b33;color:#fcd34d;font-size:.8rem}
+.pill.connected{background:#22c55e33;color:#86efac}
+.row{display:flex;gap:8px;margin-top:12px}
+.bar{height:8px;border-radius:9px;background:#ffffff1a;overflow:hidden;margin-bottom:18px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#38bdf8);transition:width .8s}
+#logs{padding:12px;max-height:65vh;overflow:auto;font:12px/1.6 ui-monospace,monospace}
+.line{padding:4px 8px;border-radius:6px;overflow-wrap:anywhere}
+.line:hover{background:#ffffff14}
+.warn{color:#fcd34d}.error{color:#fca5a5}
+#filter{width:100%;margin-bottom:12px}
+#msg{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);padding:10px 18px;z-index:5}
+#msg:empty{display:none}
+@media(max-width:760px){#panel{grid-template-columns:1fr;padding:10px}nav{position:static;flex-direction:row;flex-wrap:wrap;justify-content:center}nav .logo{display:none}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<main>
-<h1>𝕬𝖉𝖒𝖎𝖓 𝕻𝖆𝖓𝖊𝖑</h1>
-<form id="login">
+<form id="login" class="glass">
+<img class="logo" src="/logo.jpg" alt="">
+<h2>Trevix Admin</h2>
 <input id="pw" type="password" autocomplete="current-password" placeholder="Admin password" required>
 <button>Sign in</button>
 </form>
-<div id="msg" role="status"></div>
+<div id="msg" class="glass" role="status"></div>
 <div id="panel" hidden>
-<div class="card" id="summary"></div>
-<div class="tabs"><button type="button" data-tab="bots">Sessions</button><button type="button" data-tab="stickers">Stickers</button><button type="button" data-tab="contacts">VCF contacts</button><button type="button" data-tab="logs">Logs</button></div>
-<div id="bots"></div><div id="stickers" hidden></div><div id="contacts" hidden></div><div id="logs" hidden></div>
-<div class="row"><button type="button" id="reload">Refresh</button><button type="button" id="out">Sign out</button></div>
-</div>
+<nav class="glass">
+<img class="logo" src="/logo.jpg" alt="">
+<h3>𝕿𝖗𝖊𝖛𝖎𝖝 𝖃𝕯</h3>
+<button type="button" data-tab="bots" class="on">📱 Sessions</button>
+<button type="button" data-tab="stickers">🎴 Stickers</button>
+<button type="button" data-tab="contacts">📇 Contacts</button>
+<button type="button" data-tab="logs">🧾 Logs</button>
+<button type="button" id="out" class="danger">🚪 Sign out</button>
+</nav>
+<main>
+<header><div><h1 id="title">Sessions</h1><small id="clock"></small></div><button type="button" id="reload">🔄 Refresh</button></header>
+<div class="stats" id="stats"></div>
+<small id="capacity"></small><div class="bar"><i id="fill"></i></div>
+<input id="filter" placeholder="Search this page" aria-label="Search this page">
+<div id="bots" class="grid"></div><div id="stickers" class="grid" hidden></div><div id="contacts" class="grid" hidden></div><div id="logs" class="glass" hidden></div>
 </main>
+</div>
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
-let token = '';
+const tabs = { bots: 'Sessions', stickers: 'Stickers', contacts: 'Contacts', logs: 'Logs' };
+let token = '', tab = 'bots', sessions = [], toastTimer;
+function toast(text) { $('msg').textContent = text; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('msg').textContent = ''; }, 4000); }
 async function call(path, body) {
   const res = await fetch('/api/admin/' + path, {
     method: body ? 'POST' : 'GET',
@@ -51,71 +99,100 @@ async function call(path, body) {
   if (!res.ok) { if (res.status === 401 && path !== 'login') signOut(); throw new Error(data.error); }
   return data;
 }
-function add(parent, tag, text) { const el = document.createElement(tag); el.textContent = text; parent.append(el); return el; }
+function add(parent, tag, text, cls) { const el = document.createElement(tag); el.textContent = text; if (cls) el.className = cls; parent.append(el); return el; }
 const when = (t) => (t ? new Date(t).toLocaleString() : 'never');
-let tab = 'bots';
-async function showTab() {
-  for (const name of ['bots', 'stickers', 'contacts', 'logs']) $(name).hidden = name !== tab;
-  if (tab === 'bots') return;
-  const d = await call(tab);
-  const box = $(tab);
-  box.replaceChildren();
-  if (tab === 'logs') return void add(box, 'pre', d.logs.join('\n\n') || 'No logs yet.');
-  if (!d[tab].length) return void add(box, 'div', 'Nothing yet.');
-  if (tab === 'contacts') {
-    for (const c of d.contacts) add(box, 'div', `#${c.round} ${c.name} +${c.phone} · ${when(c.joined_at)}`).className = 'card';
-    return;
-  }
-  for (const s of d.stickers) {
-    const card = add(box, 'div', ''); card.className = 'card';
-    const img = add(card, 'img', '');
-    fetch('/api/admin/sticker/' + s.id, { headers: { authorization: 'Bearer ' + token } })
-      .then((r) => r.blob()).then((b) => { img.src = URL.createObjectURL(b); });
-    add(card, 'small', `${s.pack ? 'Pack ' + s.pack : 'Waiting'}${s.sent ? ' · posted' : ''} · ${when(s.created_at)}`);
-    const del = add(card, 'button', 'Delete'); del.type = 'button';
-    del.onclick = async () => {
-      if (!confirm('Delete this sticker?')) return;
-      await call('action', { action: 'deleteSticker', id: s.id });
-      card.remove();
-    };
+function filter() {
+  const q = $('filter').value.toLowerCase();
+  for (const el of $(tab).children) el.hidden = !el.textContent.toLowerCase().includes(q);
+}
+function button(parent, label, onclick, cls) {
+  const b = add(parent, 'button', label, cls); b.type = 'button';
+  b.onclick = async () => { b.disabled = true; try { await onclick(); } catch (error) { toast(error.message); } b.disabled = false; };
+}
+function drawBots() {
+  const box = $('bots'); box.replaceChildren();
+  if (!sessions.length) return void add(box, 'div', 'No numbers linked yet. Link one on the home page.', 'card glass');
+  for (const s of sessions) {
+    const card = add(box, 'div', '', 'card glass lift');
+    add(card, 'h3', s.phone ? '+' + s.phone : 'Linking…');
+    add(card, 'span', s.status, 'pill ' + s.status);
+    add(card, 'div', `Added ${when(s.created)}`);
+    add(card, 'div', `Last seen ${when(s.lastSeen)}`);
+    add(card, 'small', `${s.id}${s.lastError ? ' · ' + s.lastError : ''}`);
+    const row = add(card, 'div', '', 'row');
+    button(row, 'Restart', async () => { await call('action', { action: 'restart', id: s.id }); toast('Restarted.'); await load(); });
+    button(row, 'Remove', async () => {
+      if (!confirm('Remove this bot and its data?')) return;
+      await call('action', { action: 'remove', id: s.id }); toast('Removed.'); await load();
+    }, 'danger');
   }
 }
-for (const b of document.querySelectorAll('[data-tab]')) {
-  b.onclick = () => { tab = b.dataset.tab; showTab().catch((error) => { $('msg').textContent = error.message; }); };
+async function show() {
+  for (const name in tabs) $(name).hidden = name !== tab;
+  for (const b of document.querySelectorAll('[data-tab]')) b.classList.toggle('on', b.dataset.tab === tab);
+  $('title').textContent = tabs[tab];
+  if (tab === 'bots') { drawBots(); return filter(); }
+  const name = tab, d = await call(name), box = $(name);
+  box.replaceChildren();
+  if (!d[name].length) return void add(box, 'div', 'Nothing here yet.', name === 'logs' ? '' : 'card glass');
+  if (name === 'logs') {
+    for (const raw of d.logs) {
+      let entry = {};
+      try { entry = JSON.parse(raw); } catch {}
+      add(box, 'div', entry.msg ? `${new Date(entry.time).toLocaleTimeString()}  ${entry.level}  ${entry.msg}` : raw, 'line ' + entry.level).title = raw;
+    }
+  } else if (name === 'contacts') {
+    for (const c of d.contacts) {
+      const card = add(box, 'div', '', 'card glass lift');
+      add(card, 'h3', c.name); add(card, 'div', '+' + c.phone); add(card, 'small', `VCF #${c.round} · ${when(c.joined_at)}`);
+    }
+  } else {
+    for (const s of d.stickers) {
+      const card = add(box, 'div', '', 'card glass lift');
+      const img = add(card, 'img', ''); img.alt = 'Sticker';
+      fetch('/api/admin/sticker/' + s.id, { headers: { authorization: 'Bearer ' + token } })
+        .then((r) => r.blob()).then((b) => { img.src = URL.createObjectURL(b); });
+      add(card, 'small', `${s.pack ? 'Pack ' + s.pack : 'Waiting'}${s.sent ? ' · posted' : ''} · ${when(s.created_at)}`);
+      button(add(card, 'div', '', 'row'), 'Delete', async () => {
+        if (!confirm('Delete this sticker?')) return;
+        await call('action', { action: 'deleteSticker', id: s.id }); card.remove(); toast('Deleted.');
+      }, 'danger');
+    }
+  }
+  filter();
 }
 async function load() {
   const d = await call('overview');
-  $('summary').textContent = `v${d.version} · ${d.connected}/${d.sessions.length} connected · limit ${d.limit} · ${d.commands} commands · up ${Math.floor(d.uptime / 3600)}h ${Math.floor(d.uptime / 60) % 60}m · ${d.memoryMb} MB · ${new Date().toLocaleString()}`;
-  $('bots').replaceChildren();
-  for (const s of d.sessions) {
-    const card = add($('bots'), 'div', ''); card.className = 'card';
-    add(card, 'div', `${s.phone ? '+' + s.phone : 'linking…'} — ${s.status}`);
-    add(card, 'small', `${s.id}${s.lastError ? ' · ' + s.lastError : ''}`);
-    add(card, 'div', `Added ${when(s.created)} · last seen ${when(s.lastSeen)}`);
-    const row = add(card, 'div', ''); row.className = 'row';
-    for (const action of ['restart', 'remove']) {
-      const b = add(row, 'button', action === 'restart' ? 'Restart' : 'Remove');
-      b.type = 'button';
-      b.onclick = async () => {
-        if (action === 'remove' && !confirm('Remove this bot and its data?')) return;
-        b.disabled = true;
-        try { await call('action', { action, id: s.id }); $('msg').textContent = 'Done.'; await load(); }
-        catch (error) { $('msg').textContent = error.message; b.disabled = false; }
-      };
-    }
+  sessions = d.sessions;
+  $('stats').replaceChildren();
+  for (const [label, value, color] of [
+    ['Connected', d.connected, '#4ade80'],
+    ['Sessions', d.sessions.length, '#60a5fa'],
+    ['Commands', d.commands, '#c084fc'],
+    ['Uptime', `${Math.floor(d.uptime / 3600)}h ${Math.floor(d.uptime / 60) % 60}m`, '#fbbf24'],
+    ['Memory', `${d.memoryMb} MB`, '#f472b6']
+  ]) {
+    const card = add($('stats'), 'div', '', 'stat glass lift'); card.style.setProperty('--c', color);
+    add(card, 'b', value); add(card, 'span', label);
   }
+  $('capacity').textContent = `${d.sessions.length} of ${d.limit} session slots used (v${d.version})`;
+  $('fill').style.width = Math.min(100, (d.sessions.length / d.limit) * 100) + '%';
+  await show();
 }
 function signOut() { token = ''; $('panel').hidden = true; $('login').hidden = false; }
 $('login').onsubmit = async (event) => {
   event.preventDefault();
   try {
     token = (await call('login', { password: $('pw').value })).token;
-    $('pw').value = ''; $('msg').textContent = ''; $('login').hidden = true; $('panel').hidden = false;
+    $('pw').value = ''; $('login').hidden = true; $('panel').hidden = false;
     await load();
-  } catch (error) { $('msg').textContent = error.message; }
+  } catch (error) { toast(error.message); }
 };
-$('reload').onclick = () => load().then(showTab).catch((error) => { $('msg').textContent = error.message; });
+for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => { tab = b.dataset.tab; $('filter').value = ''; show().catch((error) => toast(error.message)); };
+$('filter').oninput = filter;
+$('reload').onclick = () => load().catch((error) => toast(error.message));
 $('out').onclick = signOut;
+setInterval(() => { $('clock').textContent = new Date().toLocaleString(); }, 1000);
 </script>
 </body>
 </html>
