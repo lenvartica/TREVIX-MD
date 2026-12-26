@@ -1,0 +1,90 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+const { base, svg, out, rnd, vignette } = require("../lib/img"),
+  FX = {
+    ope: [
+      'Ope Ope: a blue "Room" dome with a grid over the image',
+      async ({ s: l, b: c, w: e, h: r }) => {
+        const t = Math.min(e, r) * 0.46,
+          i = e / 2,
+          o = r / 2;
+        let s = "";
+        for (let a = -8; a <= 8; a++)
+          (s += `<line x1="${i + (a * t) / 8}" y1="${o - t}" x2="${i + (a * t) / 8}" y2="${o + t}" stroke="#7ee8ff" stroke-opacity="0.35"/>`),
+            (s += `<line x1="${i - t}" y1="${o + (a * t) / 8}" x2="${i + t}" y2="${o + (a * t) / 8}" stroke="#7ee8ff" stroke-opacity="0.35"/>`);
+        const f = svg(
+          e,
+          r,
+          `<defs><clipPath id="c"><circle cx="${i}" cy="${o}" r="${t}"/></clipPath>
+      <radialGradient id="d" cx="50%" cy="50%" r="50%"><stop offset="60%" stop-color="#00c8ff" stop-opacity="0.12"/><stop offset="100%" stop-color="#00c8ff" stop-opacity="0.42"/></radialGradient></defs>
+      <circle cx="${i}" cy="${o}" r="${t}" fill="url(#d)"/><g clip-path="url(#c)">${s}</g>
+      <circle cx="${i}" cy="${o}" r="${t}" fill="none" stroke="#9ff1ff" stroke-width="${Math.max(3, e * 0.006)}"/>
+      <circle cx="${i}" cy="${o}" r="${t * 1.04}" fill="none" stroke="#00c8ff" stroke-opacity="0.5" stroke-width="2"/>`,
+        );
+        return out(
+          l(c)
+            .modulate({ saturation: 1.1, brightness: 0.95 })
+            .composite([{ input: f }]),
+        );
+      },
+    ],
+    yami: [
+      "Yami Yami: darkness swallowing the image in a vortex",
+      async ({ s: l, b: c, w: e, h: r }) => {
+        const t = e / 2,
+          i = r / 2,
+          o = Math.min(e, r) * 0.012;
+        let s = "";
+        for (let a = 0.2; a < 18; a += 0.12)
+          s += `${(t + Math.cos(a) * a * o * 2.2).toFixed(1)},${(i + Math.sin(a) * a * o * 2.2).toFixed(1)} `;
+        const f = svg(
+          e,
+          r,
+          `<defs>${vignette("v", "#050008", 0.97, 15)}</defs><rect width="100%" height="100%" fill="url(#v)"/>
+      <polyline points="${s}" fill="none" stroke="#9b5cff" stroke-opacity="0.55" stroke-width="${Math.max(2, e * 0.004)}"/>
+      <circle cx="${t}" cy="${i}" r="${Math.min(e, r) * 0.05}" fill="#000"/>`,
+        );
+        return out(
+          l(c)
+            .modulate({ brightness: 0.6, saturation: 0.7 })
+            .composite([{ input: f }]),
+        );
+      },
+    ],
+    zushi: [
+      "Zushi Zushi: gravity rings pulling toward the center",
+      async ({ s: l, b: c, w: e, h: r }) => {
+        const t = e / 2,
+          i = r / 2,
+          o = Math.min(e, r);
+        let s = "",
+          f = "";
+        for (let n = 1; n <= 6; n++)
+          s += `<circle cx="${t}" cy="${i}" r="${o * 0.07 * n}" fill="none" stroke="#e8c27a" stroke-opacity="${(0.8 - n * 0.1).toFixed(2)}" stroke-width="${Math.max(2, e * 0.004)}"/>`;
+        for (let n = 0; n < 40; n++) {
+          const $ = (n / 40) * Math.PI * 2,
+            d = o * rnd(0.5, 0.75),
+            p = o * rnd(0.3, 0.45);
+          f += `<line x1="${t + Math.cos($) * d}" y1="${i + Math.sin($) * d}" x2="${t + Math.cos($) * p}" y2="${i + Math.sin($) * p}" stroke="#fff" stroke-opacity="0.35" stroke-width="2"/>`;
+        }
+        const a = svg(
+          e,
+          r,
+          `<defs>${vignette("v", "#2a1500", 0.7, 35)}</defs><rect width="100%" height="100%" fill="url(#v)"/>${f}${s}`,
+        );
+        return out(
+          l(c)
+            .modulate({ saturation: 0.85 })
+            .tint("#c89a5a")
+            .composite([{ input: a }]),
+        );
+      },
+    ],
+  };
+module.exports = ({ def: l }) => {
+  for (const [c, [e, r]] of Object.entries(FX))
+    l(c, { cat: "logia", heavy: !0, desc: `${e}. Reply to an image.` }, async (t) => {
+      const i = await t.needMedia("image");
+      await t.image(await r(await base(i.buffer)), `🍎 ${c}`);
+    });
+};

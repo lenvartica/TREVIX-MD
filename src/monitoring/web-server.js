@@ -1,4 +1,5 @@
 /**
+<<<<<<< HEAD
  * Web front end for Render Web Services: status page and WhatsApp pairing.
  * Public responses carry counts only. Pairing requires ADMIN_TOKEN.
  */
@@ -133,6 +134,24 @@ export async function startWebServer({ port, logger, config, host = '0.0.0.0', a
     server.attach = (dependencies) => {
         app = dependencies;
     };
+=======
+ * Minimal HTTP listener so the worker can run as a Render Web Service.
+ * Exposes liveness only: no session, account or database details.
+ */
+
+import { createServer } from 'node:http';
+
+export async function startWebServer({ port, logger, host = '0.0.0.0' }) {
+    const server = createServer((req, res) => {
+        const path = (req.url ?? '/').split('?')[0];
+        const known = path === '/' || path === '/healthz';
+        res.writeHead(known ? 200 : 404, {
+            'content-type': 'text/plain; charset=utf-8',
+            'cache-control': 'no-store'
+        });
+        res.end(known ? 'ok\n' : 'not found\n');
+    });
+>>>>>>> 311e5c9dc8cad2afb5e672c0f5d427f859b9ddbb
 
     await new Promise((resolve, reject) => {
         server.once('error', reject);
@@ -143,6 +162,10 @@ export async function startWebServer({ port, logger, config, host = '0.0.0.0', a
     });
 
     server.on('error', (error) => logger.error({ err: error }, 'HTTP server error'));
+<<<<<<< HEAD
     logger.info({ port: server.address().port }, 'Web server listening');
+=======
+    logger.info({ port: server.address().port }, 'HTTP health server listening');
+>>>>>>> 311e5c9dc8cad2afb5e672c0f5d427f859b9ddbb
     return server;
 }

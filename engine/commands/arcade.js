@@ -1,0 +1,605 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var X = Object.defineProperty;
+var i = (e, n) => X(e, "name", { value: n, configurable: !0 });
+const U = require("../lib/util"),
+  { UserError, bold } = U;
+let rng = Math.random;
+const pick = i((e) => e[Math.floor(rng() * e.length)], "pick"),
+  IDLE = 10 * 6e4,
+  DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] },
+  KEYMAP = { w: "up", s: "down", a: "left", d: "right", 8: "up", 2: "down", 4: "left", 6: "right" };
+function parseMoves(e) {
+  const n = String(e || "")
+    .trim()
+    .toLowerCase();
+  return /^[wasd]$/.test(n) ? [KEYMAP[n]] : /^[2468]{1,12}$/.test(n) ? [...n].map((s) => KEYMAP[s]) : null;
+}
+i(parseMoves, "parseMoves");
+const SN = { W: 9, H: 9 };
+function snakeNew() {
+  const e = {
+    type: "snake",
+    snake: [
+      [4, 4],
+      [3, 4],
+      [2, 4],
+    ],
+    dir: "right",
+    score: 0,
+    food: null,
+    over: !1,
+  };
+  return snakeFood(e), e;
+}
+i(snakeNew, "snakeNew");
+function snakeFood(e) {
+  const n = [];
+  for (let s = 0; s < SN.H; s++)
+    for (let o = 0; o < SN.W; o++) e.snake.some(([a, c]) => a === o && c === s) || n.push([o, s]);
+  e.food = n.length ? pick(n) : null;
+}
+i(snakeFood, "snakeFood");
+function snakeStep(e, n) {
+  const s = DIRS[e.dir],
+    o = DIRS[n];
+  if (e.snake.length > 1 && s[0] + o[0] === 0 && s[1] + o[1] === 0) return "blocked";
+  e.dir = n;
+  const [a, c] = e.snake[0],
+    f = a + o[0],
+    d = c + o[1];
+  if (f < 0 || d < 0 || f >= SN.W || d >= SN.H) return (e.over = !0), "dead";
+  const p = e.food && e.food[0] === f && e.food[1] === d;
+  return (p ? e.snake : e.snake.slice(0, -1)).some(([k, b]) => k === f && b === d)
+    ? ((e.over = !0), "dead")
+    : (e.snake.unshift([f, d]),
+      p ? (e.score++, snakeFood(e), e.food ? "ate" : ((e.over = !0), "won")) : (e.snake.pop(), "ok"));
+}
+i(snakeStep, "snakeStep");
+function snakeRender(e) {
+  const n = [];
+  for (let s = 0; s < SN.H; s++) {
+    let o = "";
+    for (let a = 0; a < SN.W; a++)
+      e.snake[0][0] === a && e.snake[0][1] === s
+        ? (o += e.over ? "💀" : "🟢")
+        : e.snake.some(([c, f]) => c === a && f === s)
+          ? (o += "🟩")
+          : e.food && e.food[0] === a && e.food[1] === s
+            ? (o += "🍎")
+            : (o += "⬛");
+    n.push(o);
+  }
+  return n.join(`
+`);
+}
+i(snakeRender, "snakeRender");
+const LEVELS = [
+  ["#####", "#@$.#", "#####"],
+  ["#######", "#     #", "# $.  #", "#  @  #", "#     #", "#######"],
+  ["#######", "#.  . #", "#  $$ #", "#  @  #", "#######"],
+  ["  ####", "###  #", "#  $ #", "# .$.#", "#  @ #", "######"],
+  ["#######", "#.    #", "# $$  #", "# .@. #", "#  $  #", "#     #", "#######"],
+  ["########", "#      #", "# .**$@#", "#      #", "#####  #", "    ####"],
+  ["####", "# .#", "#  ###", "#*@  #", "#  $ #", "#  ###", "####"],
+];
+function sokoLoad(e) {
+  const n = LEVELS[e].map((d) => d.split("")),
+    s = Math.max(...n.map((d) => d.length)),
+    o = new Set(),
+    a = new Set(),
+    c = new Set();
+  let f = null;
+  return (
+    n.forEach((d, p) => {
+      for (let w = 0; w < s; w++) {
+        const k = d[w] || " ",
+          b = `${w},${p}`;
+        k === "#" && o.add(b),
+          ".*+".includes(k) && a.add(b),
+          "$*".includes(k) && c.add(b),
+          "@+".includes(k) && (f = [w, p]);
+      }
+    }),
+    { type: "sokoban", level: e, w: s, h: n.length, walls: o, goals: a, boxes: c, p: f, moves: 0, history: [], won: !1 }
+  );
+}
+i(sokoLoad, "sokoLoad");
+function sokoMove(e, n) {
+  const [s, o] = DIRS[n],
+    a = e.p[0] + s,
+    c = e.p[1] + o,
+    f = `${a},${c}`;
+  if (e.walls.has(f)) return !1;
+  const d = { p: [...e.p], boxes: new Set(e.boxes) };
+  if (e.boxes.has(f)) {
+    const p = `${a + s},${c + o}`;
+    if (e.walls.has(p) || e.boxes.has(p)) return !1;
+    e.boxes.delete(f), e.boxes.add(p);
+  }
+  return (
+    e.history.push(d),
+    e.history.length > 500 && e.history.shift(),
+    (e.p = [a, c]),
+    e.moves++,
+    (e.won = [...e.goals].every((p) => e.boxes.has(p))),
+    !0
+  );
+}
+i(sokoMove, "sokoMove");
+function sokoUndo(e) {
+  const n = e.history.pop();
+  return n ? ((e.p = n.p), (e.boxes = n.boxes), (e.moves = Math.max(0, e.moves - 1)), (e.won = !1), !0) : !1;
+}
+i(sokoUndo, "sokoUndo");
+function sokoRender(e) {
+  const n = [];
+  for (let s = 0; s < e.h; s++) {
+    let o = "";
+    for (let a = 0; a < e.w; a++) {
+      const c = `${a},${s}`;
+      e.walls.has(c)
+        ? (o += "🧱")
+        : e.p[0] === a && e.p[1] === s
+          ? (o += "🧍")
+          : e.boxes.has(c)
+            ? (o += e.goals.has(c) ? "✅" : "📦")
+            : e.goals.has(c)
+              ? (o += "🎯")
+              : (o += "⬛");
+    }
+    n.push(o);
+  }
+  return n.join(`
+`);
+}
+i(sokoRender, "sokoRender");
+const TW = 10,
+  TH = 16,
+  SHAPES = {
+    I: { c: "🟦", g: ["....", "XXXX", "....", "...."] },
+    O: { c: "🟨", g: ["XX", "XX"] },
+    T: { c: "🟪", g: [".X.", "XXX", "..."] },
+    S: { c: "🟩", g: [".XX", "XX.", "..."] },
+    Z: { c: "🟥", g: ["XX.", ".XX", "..."] },
+    L: { c: "🟧", g: ["..X", "XXX", "..."] },
+    J: { c: "🟫", g: ["X..", "XXX", "..."] },
+  },
+  rotGrid = i(
+    (e) =>
+      e[0].split("").map((n, s) =>
+        e
+          .map((o) => o[s])
+          .reverse()
+          .join(""),
+      ),
+    "rotGrid",
+  );
+function cellsOf(e, n) {
+  let s = SHAPES[e].g;
+  for (let a = 0; a < n % 4; a++) s = rotGrid(s);
+  const o = [];
+  return (
+    s.forEach((a, c) =>
+      [...a].forEach((f, d) => {
+        f === "X" && o.push([d, c]);
+      }),
+    ),
+    o
+  );
+}
+i(cellsOf, "cellsOf");
+function tBag(e) {
+  if (e.bag.length < 2) {
+    const n = Object.keys(SHAPES);
+    for (let s = n.length - 1; s > 0; s--) {
+      const o = Math.floor(rng() * (s + 1));
+      [n[s], n[o]] = [n[o], n[s]];
+    }
+    e.bag.push(...n);
+  }
+  return e.bag.shift();
+}
+i(tBag, "tBag");
+const tFits = i(
+  (e, n, s, o, a) =>
+    cellsOf(n, s).every(([c, f]) => {
+      const d = o + c,
+        p = a + f;
+      return d >= 0 && d < TW && p < TH && (p < 0 || !e.board[p][d]);
+    }),
+  "tFits",
+);
+function tSpawn(e) {
+  (e.cur = { type: e.next || tBag(e), rot: 0, x: Math.floor((TW - 3) / 2), y: 0 }),
+    (e.next = tBag(e)),
+    tFits(e, e.cur.type, 0, e.cur.x, e.cur.y) || (e.over = !0);
+}
+i(tSpawn, "tSpawn");
+function tetrisNew() {
+  const e = {
+    type: "tetris",
+    board: Array.from({ length: TH }, () => Array(TW).fill(null)),
+    bag: [],
+    next: null,
+    cur: null,
+    score: 0,
+    lines: 0,
+    pieces: 0,
+    over: !1,
+  };
+  return tSpawn(e), e;
+}
+i(tetrisNew, "tetrisNew");
+function tLock(e) {
+  for (const [s, o] of cellsOf(e.cur.type, e.cur.rot)) {
+    const a = e.cur.y + o;
+    a >= 0 && (e.board[a][e.cur.x + s] = e.cur.type);
+  }
+  e.pieces++, (e.score += 10);
+  let n = 0;
+  for (let s = TH - 1; s >= 0; s--)
+    e.board[s].every(Boolean) && (e.board.splice(s, 1), e.board.unshift(Array(TW).fill(null)), n++, s++);
+  return n && ((e.lines += n), (e.score += [0, 100, 300, 500, 800][n])), tSpawn(e), n;
+}
+i(tLock, "tLock");
+function tDown(e) {
+  return tFits(e, e.cur.type, e.cur.rot, e.cur.x, e.cur.y + 1) ? (e.cur.y++, 0) : tLock(e);
+}
+i(tDown, "tDown");
+function tHard(e) {
+  let n = 0;
+  for (; tFits(e, e.cur.type, e.cur.rot, e.cur.x, e.cur.y + 1); ) e.cur.y++, n++;
+  return (e.score += n), tLock(e);
+}
+i(tHard, "tHard");
+function tRotate(e) {
+  const n = (e.cur.rot + 1) % 4;
+  for (const s of [0, -1, 1, -2, 2])
+    if (tFits(e, e.cur.type, n, e.cur.x + s, e.cur.y)) return (e.cur.rot = n), (e.cur.x += s), !0;
+  return !1;
+}
+i(tRotate, "tRotate");
+function tApply(e, n) {
+  if (n === "left" && tFits(e, e.cur.type, e.cur.rot, e.cur.x - 1, e.cur.y)) e.cur.x--;
+  else if (n === "right" && tFits(e, e.cur.type, e.cur.rot, e.cur.x + 1, e.cur.y)) e.cur.x++;
+  else if (n === "up") tRotate(e);
+  else {
+    if (n === "down") return tDown(e);
+    if (n === "hard") return tHard(e);
+  }
+  return 0;
+}
+i(tApply, "tApply");
+function tetrisRender(e) {
+  const n = e.board.map((s) => [...s]);
+  if (!e.over && e.cur)
+    for (const [s, o] of cellsOf(e.cur.type, e.cur.rot)) {
+      const a = e.cur.y + o,
+        c = e.cur.x + s;
+      a >= 0 && a < TH && c >= 0 && c < TW && (n[a][c] = SHAPES[e.cur.type].c);
+    }
+  return (
+    n.map((s) => "⬜" + s.map((o) => SHAPES[o]?.c || o || "⬛").join("") + "⬜").join(`
+`) +
+    `
+` +
+    "⬜".repeat(TW + 2)
+  );
+}
+i(tetrisRender, "tetrisRender");
+const tetrisKeys = i((e) => {
+    const n = String(e || "")
+      .trim()
+      .toLowerCase();
+    return /^[wasd]$/.test(n)
+      ? [KEYMAP[n]]
+      : n === "x" || n === "0"
+        ? ["hard"]
+        : /^[24568]{1,12}$/.test(n)
+          ? [...n].map((s) => (s === "5" ? "hard" : KEYMAP[s]))
+          : null;
+  }, "tetrisKeys"),
+  cards = require("../lib/cards"),
+  tetrisApi = i(() => ({ cellsOf, fits: tFits, SHAPES, TW, TH }), "tetrisApi");
+async function renderCard(e, n, s) {
+  const o =
+    e.type === "tetris"
+      ? cards.tetrisSvg(e, tetrisApi(), n)
+      : e.type === "snake"
+        ? cards.snakeSvg(e, { SN }, n, s)
+        : cards.sokobanSvg(e, LEVELS.length, n);
+  return cards.toPng(o, U.sharp());
+}
+i(renderCard, "renderCard");
+const textBoard = i(
+  (e) => (e.type === "tetris" ? tetrisRender(e) : e.type === "snake" ? snakeRender(e) : sokoRender(e)),
+  "textBoard",
+);
+(module.exports = ({ def: e, hooks: n, tickers: s }) => {
+  const o = i((t) => t.var("PREFIX"), "P"),
+    a = i((t) => (t.rt.arcade ||= new Map()), "arcade"),
+    c = i((t) => {
+      t.deadline = Date.now() + IDLE;
+    }, "touch");
+  function f(t, r, u, y) {
+    let l = !1;
+    return (
+      t.update("arcadeBest", {}, (h) => {
+        (!h[r] || u > h[r].score) && ((h[r] = { score: u, name: y }), (l = u > 0));
+      }),
+      l
+    );
+  }
+  i(f, "best");
+  const d = i((t, r) => t.get("arcadeBest", {})[r]?.score || 0, "bestScore"),
+    p = i((t, r) => {
+      const u = t.get("arcadeBest", {})[r];
+      return u ? ` • Best ${u.score} (${u.name})` : "";
+    }, "bestLine");
+  async function w(t, r, u, y) {
+    try {
+      const l = await renderCard(r, y, r.type === "snake" ? d(t, "snake") : 0);
+      return await t.image(l, u);
+    } catch (l) {
+      return (
+        t.logger?.warn?.({ error: l?.message }, "Game card render failed, using text board"),
+        t.send(
+          {
+            text: t.frame(
+              `${textBoard(r)}
+
+${u}`,
+              r.type,
+            ),
+          },
+          { quoted: t.msg },
+        )
+      );
+    }
+  }
+  i(w, "sendCard");
+  function k(t, r) {
+    const u = a(t).get(t.chat);
+    if (u)
+      throw new UserError(
+        `${u.owner.name} is already playing ${u.type} here. Wait, or end it with *${o(t)}${u.type} end*.`,
+      );
+    if (t.rt.games.has(t.chat)) throw new UserError("Another game is running in this chat. Finish it first.");
+    const y = r();
+    return (y.owner = { id: t.senderNum, name: t.name || "+" + t.senderNum }), c(y), a(t).set(t.chat, y), y;
+  }
+  i(k, "start");
+  function b(t, r) {
+    if (!/^(end|stop|quit)$/i.test(t.argv[0] || "")) return !1;
+    const u = a(t).get(t.chat);
+    if (!u || u.type !== r) throw new UserError(`No ${r} game is running here.`);
+    if (u.owner.id !== t.senderNum && !t.isOwner)
+      throw new UserError(`Only ${u.owner.name} (or the bot owner) can end this game.`);
+    return a(t).delete(t.chat), t.reply("🏁 Game ended."), !0;
+  }
+  i(b, "stopIfAsked");
+  const $ = {
+    snake: i(
+      (t, r) => `🐍 Snake • Score ${r.score}${p(t, "snake")}
+Send w a s d (or 8 4 2 6). Chain: 6662 • r = restart`,
+      "snake",
+    ),
+    sokoban: i(
+      (t, r = "") => `🧱 Sokoban • Level ${t.level + 1}/${LEVELS.length} • Moves ${t.moves}${r}
+w a s d • z undo • r restart`,
+      "sokoban",
+    ),
+    tetris: i(
+      (
+        t,
+        r,
+        u = "",
+      ) => `🧩 Tetris • Score ${r.score} • Lines ${r.lines} • Next: ${r.next}${u}${r.pieces ? "" : p(t, "tetris")}
+Send a d w s (or 4 6 8 2) • x = drop • r = restart`,
+      "tetris",
+    ),
+  };
+  e(
+    "snake",
+    {
+      cat: "game",
+      usage: "snake • snake end",
+      desc: "Play Snake in chat as a picture card. Send w/a/s/d (or 8/4/2/6, chain them like 6662) to steer. Eat 🍎, avoid walls and yourself.",
+    },
+    async (t) => {
+      if (b(t, "snake")) return;
+      const r = k(t, snakeNew);
+      await w(t, r, $.snake(t, r));
+    },
+  ),
+    e(
+      "sokoban",
+      {
+        cat: "game",
+        usage: "sokoban [level 1-" + LEVELS.length + "] • sokoban end",
+        desc: "Sokoban: push every box onto a target. Send w/a/s/d (or 8/4/2/6, chain them), z = undo, r = restart.",
+      },
+      async (t) => {
+        if (b(t, "sokoban")) return;
+        const r = Math.min(LEVELS.length, Math.max(1, parseInt(t.argv[0], 10) || 1)) - 1,
+          u = k(t, () => sokoLoad(r));
+        await w(t, u, $.sokoban(u));
+      },
+    ),
+    e(
+      "tetris",
+      {
+        cat: "game",
+        usage: "tetris • tetris end",
+        desc: "Play Tetris in chat as a picture card. a/d (4/6) move, w (8) rotate, s (2) down, x (5) drop. The piece falls one row after each message.",
+      },
+      async (t) => {
+        if (b(t, "tetris")) return;
+        const r = k(t, tetrisNew);
+        await w(t, r, $.tetris(t, r));
+      },
+    ),
+    n.push({
+      name: "arcade",
+      run: i(async (t) => {
+        const r = t.rt.arcade?.get(t.chat);
+        if (!r || !t.fresh || !t.text || t.text.startsWith(t.prefix || ".") || r.owner.id !== t.senderNum) return !1;
+        const u = t.text.trim(),
+          y = u.toLowerCase();
+        if (y === "r" && r.type !== "sokoban") {
+          const l = Object.assign(r.type === "snake" ? snakeNew() : tetrisNew(), { owner: r.owner });
+          return (
+            c(l),
+            a(t).set(t.chat, l),
+            await w(
+              t,
+              l,
+              `🔄 Restarted
+${r.type === "snake" ? $.snake(t, l) : $.tetris(t, l)}`,
+            ),
+            !0
+          );
+        }
+        if (r.type === "snake") {
+          const l = parseMoves(u);
+          if (!l) return !1;
+          c(r);
+          let h = "ok";
+          for (const m of l) if (((h = snakeStep(r, m)), h === "dead" || h === "won")) break;
+          if (r.over) {
+            a(t).delete(t.chat);
+            const m = f(t, "snake", r.score, r.owner.name);
+            return (
+              await w(
+                t,
+                r,
+                `${h === "won" ? "🏆 You filled the whole board!" : "💀 Game over!"} Score: ${r.score}${
+                  m
+                    ? `
+🎉 New best score!`
+                    : ""
+                }${p(t, "snake")}
+Play again: ${o(t)}snake`,
+                { title: h === "won" ? "YOU WIN" : "GAME OVER", sub: `SCORE ${r.score}`, hint: m ? "NEW BEST!" : "" },
+              ),
+              !0
+            );
+          }
+          return await w(t, r, $.snake(t, r)), !0;
+        }
+        if (r.type === "sokoban") {
+          let l = "";
+          if (y === "r") Object.assign(r, sokoLoad(r.level), { owner: r.owner }), (l = " • 🔄 restarted");
+          else if (y === "z") {
+            if (!sokoUndo(r)) return await t.react("🚫"), !0;
+            l = " • ↩️ undone";
+          } else {
+            const h = parseMoves(u);
+            if (!h) return !1;
+            let m = !1;
+            for (const v of h) if ((sokoMove(r, v) && (m = !0), r.won)) break;
+            if (!m) return await t.react("🚫"), !0;
+          }
+          if ((c(r), r.won)) {
+            const h = r.moves,
+              m = r.level;
+            if (m + 1 < LEVELS.length) {
+              const v = Object.assign(sokoLoad(m + 1), { owner: r.owner });
+              c(v),
+                a(t).set(t.chat, v),
+                await w(t, r, `🎉 Level ${m + 1} solved in ${h} moves! Next up: Level ${m + 2}/${LEVELS.length}`, {
+                  title: "LEVEL CLEAR",
+                  sub: `${h} MOVES`,
+                }),
+                await w(t, v, $.sokoban(v));
+            } else
+              a(t).delete(t.chat),
+                await w(t, r, "🏆 All levels complete! Great work.", {
+                  title: "ALL CLEAR",
+                  sub: "YOU FINISHED SOKOBAN",
+                });
+            return !0;
+          }
+          return await w(t, r, $.sokoban(r, l)), !0;
+        }
+        if (r.type === "tetris") {
+          const l = tetrisKeys(u);
+          if (!l) return !1;
+          c(r);
+          let h = 0,
+            m = !1;
+          for (const S of l) if (((h += tApply(r, S)), (S === "hard" || S === "down") && (m = !0), r.over)) break;
+          !r.over && !m && (h += tDown(r));
+          const v = h ? ` • ✨ ${h} line${h > 1 ? "s" : ""} cleared!` : "";
+          if (r.over) {
+            a(t).delete(t.chat);
+            const S = f(t, "tetris", r.score, r.owner.name);
+            return (
+              await w(
+                t,
+                r,
+                `💀 Game over! Score: ${r.score} • Lines: ${r.lines}${
+                  S
+                    ? `
+🎉 New best score!`
+                    : ""
+                }${p(t, "tetris")}
+Play again: ${o(t)}tetris`,
+                { title: "GAME OVER", sub: `SCORE ${r.score}`, hint: S ? "NEW BEST!" : `LINES ${r.lines}` },
+              ),
+              !0
+            );
+          }
+          return await w(t, r, $.tetris(t, r, v)), !0;
+        }
+        return !1;
+      }, "run"),
+    }),
+    s.push({
+      name: "arcade-timeouts",
+      run: i(async (t) => {
+        const r = t.rt.arcade;
+        if (r?.size)
+          for (const [u, y] of [...r.entries()])
+            Date.now() < y.deadline ||
+              (r.delete(u),
+              await t
+                .sendTo(u, {
+                  text: t.frame(
+                    `⌛ ${y.type[0].toUpperCase() + y.type.slice(1)} ended: no moves for 10 minutes.${
+                      y.score
+                        ? `
+Score: ${bold(String(y.score))}`
+                        : ""
+                    }`,
+                  ),
+                })
+                .catch(() => {}));
+      }, "run"),
+    });
+}),
+  (module.exports._test = {
+    LEVELS,
+    renderCard,
+    parseMoves,
+    snakeNew,
+    snakeStep,
+    snakeFood,
+    sokoLoad,
+    sokoMove,
+    sokoUndo,
+    tetrisNew,
+    tApply,
+    tDown,
+    tHard,
+    tLock,
+    cellsOf,
+    tetrisRender,
+    snakeRender,
+    sokoRender,
+    setRng: i((e) => {
+      rng = e;
+    }, "setRng"),
+    dims: { SN, TW, TH },
+  });

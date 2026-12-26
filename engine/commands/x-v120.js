@@ -1,0 +1,983 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var O = Object.defineProperty;
+var m = (n, c) => O(n, "name", { value: c, configurable: !0 });
+const fs = require("fs"),
+  path = require("path"),
+  U = require("../lib/util"),
+  access = require("../lib/access"),
+  { UserError, bold, tzParts } = U,
+  SINCE = "1.2.0";
+function num(n) {
+  const s = String(n ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[,_\s%]/g, "")
+    .match(/^(-?\d*\.?\d+)([kmb])?$/);
+  return s ? Number(s[1]) * ({ k: 1e3, m: 1e6, b: 1e9 }[s[2]] || 1) : NaN;
+}
+m(num, "num");
+const money = m(
+  (n, c = 2) => Number(n).toLocaleString("en-US", { minimumFractionDigits: c, maximumFractionDigits: c }),
+  "money",
+);
+function parseDate(n) {
+  n = String(n || "").trim();
+  let c, s, i, d;
+  if ((d = n.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/))) [c, s, i] = [d[1], d[2], d[3]];
+  else if ((d = n.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/))) [i, s, c] = [d[1], d[2], d[3]];
+  else return null;
+  (c = +c), (s = +s), (i = +i);
+  const w = new Date(Date.UTC(c, s - 1, i));
+  return w.getUTCFullYear() === c && w.getUTCMonth() === s - 1 && w.getUTCDate() === i ? w : null;
+}
+m(parseDate, "parseDate");
+const todayUtc = m((n) => {
+    const [c, s, i] = tzParts(n.tz()).iso.split("-").map(Number);
+    return new Date(Date.UTC(c, s - 1, i));
+  }, "todayUtc"),
+  dayDiff = m((n, c) => Math.round((c - n) / 864e5), "dayDiff"),
+  fmtDate = m(
+    (n) =>
+      n.toLocaleDateString("en-GB", {
+        timeZone: "UTC",
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      }),
+    "fmtDate",
+  );
+function addMonths(n, c) {
+  const s = n.getUTCFullYear() + Math.floor((n.getUTCMonth() + c) / 12),
+    i = (((n.getUTCMonth() + c) % 12) + 12) % 12,
+    d = new Date(Date.UTC(s, i + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(s, i, Math.min(n.getUTCDate(), d)));
+}
+m(addMonths, "addMonths");
+function ymd(n, c) {
+  let s = (c.getUTCFullYear() - n.getUTCFullYear()) * 12 + (c.getUTCMonth() - n.getUTCMonth());
+  return addMonths(n, s) > c && s--, { y: Math.floor(s / 12), m: s % 12, d: dayDiff(addMonths(n, s), c) };
+}
+m(ymd, "ymd");
+const ONES = [
+    "zero",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+    "thirteen",
+    "fourteen",
+    "fifteen",
+    "sixteen",
+    "seventeen",
+    "eighteen",
+    "nineteen",
+  ],
+  TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"],
+  SCALES = ["", "thousand", "million", "billion", "trillion"];
+function below1000(n) {
+  const c = [];
+  return (
+    n >= 100 && (c.push(ONES[Math.floor(n / 100)], "hundred"), (n %= 100), n && c.push("and")),
+    n >= 20
+      ? c.push(TENS[Math.floor(n / 10)] + (n % 10 ? "-" + ONES[n % 10] : ""))
+      : (n > 0 || !c.length) && c.push(ONES[n]),
+    c.join(" ")
+  );
+}
+m(below1000, "below1000");
+function numberToWords(n) {
+  if (((n = BigInt(n)), n === 0n)) return "zero";
+  const c = n < 0n;
+  c && (n = -n);
+  const s = [];
+  let i = 0;
+  for (; n > 0n; ) {
+    const d = Number(n % 1000n);
+    d && s.unshift(below1000(d) + (SCALES[i] ? " " + SCALES[i] : "")), (n /= 1000n), i++;
+  }
+  return (c ? "minus " : "") + s.join(", ");
+}
+m(numberToWords, "numberToWords");
+const ROMAN = [
+    [1e3, "M"],
+    [900, "CM"],
+    [500, "D"],
+    [400, "CD"],
+    [100, "C"],
+    [90, "XC"],
+    [50, "L"],
+    [40, "XL"],
+    [10, "X"],
+    [9, "IX"],
+    [5, "V"],
+    [4, "IV"],
+    [1, "I"],
+  ],
+  toRoman = m((n) => {
+    let c = "";
+    for (const [s, i] of ROMAN) for (; n >= s; ) (c += i), (n -= s);
+    return c;
+  }, "toRoman");
+function fromRoman(n) {
+  if (((n = n.toUpperCase()), !/^[MDCLXVI]+$/.test(n))) return NaN;
+  const c = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1e3 };
+  let s = 0;
+  for (let i = 0; i < n.length; i++) {
+    const d = c[n[i]],
+      w = c[n[i + 1]] || 0;
+    s += d < w ? -d : d;
+  }
+  return toRoman(s) === n ? s : NaN;
+}
+m(fromRoman, "fromRoman");
+function factorize(n) {
+  const c = [];
+  let s = n;
+  for (let i = 2; i * i <= s; i += i === 2 ? 1 : 2) for (; s % i === 0; ) c.push(i), (s /= i);
+  return s > 1 && c.push(s), c;
+}
+m(factorize, "factorize");
+const WORDS =
+  "about above actor adult after again agent agree ahead alarm album alert alive allow alone along alter among angle angry apple apply argue arise armor array aside asset audio avoid awake award aware bacon badge baker basic basin batch beach beard beast begin being below bench berry birth black blade blame blank blast blaze bleed blend bless blind block blood bloom board boast bonus boost booth bound brain brake brand brave bread break brick bride brief bring broad brown brush build bunch burst buyer cabin cable candy carry catch cause chain chair chalk charm chart chase cheap check cheek cheer chess chest chief child chill choir chose civil claim class clean clear clerk click cliff climb clock close cloth cloud coach coast color couch could count court cover crack craft crane crash crawl crazy cream crime crisp cross crowd crown cruel crush curve cycle daily dance dealt death debut delay depth dirty doubt dozen draft drain drama drank dream dress dried drift drill drink drive drown eager early earth eight elbow elder elect elite empty enemy enjoy enter entry equal error essay event every exact exist extra faith false fancy fault feast fence fever fiber field fifth fifty fight final first flame flash fleet flesh float flood floor flour fluid focus force forge forth forty forum found frame frank fresh front frost fruit fully funny ghost giant given glass globe gloom glory glove grace grade grain grand grant grape graph grasp grass grave great green greet grief grill grind groom gross group grown guard guess guest guide habit happy harsh heart heavy hello hence honey honor horse hotel house human humor hurry ideal image imply index inner input issue ivory jelly jewel joint judge juice knife knock known label labor large laser later laugh layer learn lease least leave legal lemon level light limit linen liver lobby local logic loose lover lucky lunch magic major maker march match maybe mayor meant medal media melon mercy merge merit metal meter might minor minus mixed model money month moral motor mount mouse mouth movie music naive nerve never newly night noble noise north novel nurse ocean offer often olive onion opera orbit order organ other ought outer owner paint panel paper party pasta patch pause peace pearl phase phone photo piano piece pilot pitch pizza place plain plane plant plate plaza point polar porch pound power press price pride prime print prior prize proof proud prove queen query quest quick quiet quite quota quote radar radio raise rally ranch range rapid ratio reach react ready realm rebel refer relax reply rider ridge rifle right rigid risky rival river roast robot rocky rough round route royal rural sadly saint salad sauce scale scare scene scope score scout screw sense serve seven shade shake shall shame shape share sharp sheep sheet shelf shell shift shine shirt shock shoot shore short shout shown sight sigma silly since sixty skill sleep slice slide slope small smart smell smile smoke snake solid solve sorry sound south space spare speak speed spell spend spice spike split spoke sport spray squad stack staff stage stair stake stamp stand start state steam steel steep steer stick still stock stone stood store storm story strip stuck study stuff style sugar suite sunny super sweet swept swift swing sword table taste teach thank theme thick thing think third those three threw throw thumb tiger tight timer title toast today token tooth topic total touch tough towel tower toxic trace track trade trail train trait trash treat trend trial tribe trick tried troop truck truly trunk trust truth twice twist ultra uncle under union unite unity until upper upset urban usage usual valid value video virus visit vital vivid vocal voice waste watch water weary weigh weird whale wheat wheel where which while white whole whose widow width woman world worry worse worst worth would wound wrist write wrong yield young youth zebra".split(
+    " ",
+  );
+function scoreGuess(n, c) {
+  const s = Array(5).fill("⬛"),
+    i = {};
+  for (let d = 0; d < 5; d++) n[d] === c[d] ? (s[d] = "🟩") : (i[c[d]] = (i[c[d]] || 0) + 1);
+  for (let d = 0; d < 5; d++) s[d] === "⬛" && i[n[d]] > 0 && ((s[d] = "🟨"), i[n[d]]--);
+  return s.join("");
+}
+m(scoreGuess, "scoreGuess"),
+  (module.exports = ({ def: n, registry: c }) => {
+    const s = m((e) => e.var("PREFIX") || ".", "P"),
+      i = m((e, t, o) => n(e, { since: SINCE, ...t }, o), "D"),
+      d = m((e) => e.var("CURRENCY") || "KES", "cur"),
+      w = m((e) => String(e.input() || "").trim(), "text");
+    i(
+      "access",
+      {
+        cat: "bot",
+        owner: !0,
+        core: !0,
+        usage: "access <command> everyone|admin|owner|reset  •  access list",
+        desc: "Choose who may use a command: everyone, group admins only, or only you. Dangerous commands stay locked.",
+      },
+      async (e) => {
+        const t = e.argv.map((u) => u.toLowerCase()),
+          o = e.get("access", {});
+        if (!t.length || t[0] === "list") {
+          const u = Object.entries(o).map(([g, f]) => `• ${s(e)}${g} → *${f}*`);
+          return e.reply(
+            `${
+              u.length
+                ? u.join(`
+`)
+                : "No custom access rules yet."
+            }
+
+*Set:* ${s(e)}access <command> everyone|admin|owner
+*Undo:* ${s(e)}access <command> reset  •  ${s(e)}access resetall
+
+Shell, sessions, settings, kick/promote and commands that drive your own WhatsApp account can never be opened to others.`,
+            { title: "Command access" },
+          );
+        }
+        if (t[0] === "resetall")
+          return e.set("access", {}), e.reply("✅ All access rules cleared. Every command is back to its default.");
+        const a = c.get(access.norm(t[0]));
+        if (!a)
+          throw new UserError(
+            `No command called *${t[0]}*. Usage: *${s(e)}access <command> everyone|admin|owner|reset*`,
+          );
+        const r = `*${s(e)}${a.name}* is a protected command (it runs on the host, changes the bot's login or settings, acts on your own WhatsApp account, or is destructive moderation), so its access cannot be changed.`;
+        if (!a.cat) throw new UserError(r);
+        const l = t[1];
+        if (l === "reset")
+          return (
+            e.update("access", {}, (u) => {
+              delete u[a.name];
+            }),
+            e.reply(`✅ *${s(e)}${a.name}* is back to its default access.`)
+          );
+        if (!access.LEVELS.includes(l))
+          throw new UserError(`Choose *everyone*, *admin*, *owner* or *reset*.
+Example: *${s(e)}access tagall everyone*`);
+        if (l === "owner" ? !access.canRestrict(a) : !access.canOpen(a)) throw new UserError(r);
+        e.update("access", {}, (u) => {
+          u[a.name] = l;
+        });
+        const h = { everyone: "anyone who can message me", admin: "group admins (and you)", owner: "only you" };
+        await e.reply(
+          `✅ *${s(e)}${a.name}* can now be used by ${h[l]}.${
+            a.group
+              ? `
+(It still only works inside groups.)`
+              : ""
+          }${
+            a.botAdmin
+              ? `
+(I still need to be a group admin for it to work.)`
+              : ""
+          }`,
+        );
+      },
+    ),
+      i(
+        "alias",
+        {
+          cat: "bot",
+          owner: !0,
+          core: !0,
+          usage: "alias <shortcut> <command> [preset text]",
+          desc: "Create your own shortcut for a command, e.g. alias hi menu.",
+        },
+        async (e) => {
+          const [t, o, ...a] = e.argv;
+          if (!t || !o)
+            throw new UserError(`Usage: *${s(e)}alias <shortcut> <command> [preset text]*
+Example: *${s(e)}alias w weather Nairobi*`);
+          const r = t.toLowerCase().replace(/^[^a-z0-9]+/, "");
+          if (!/^[a-z0-9_]{1,20}$/.test(r))
+            throw new UserError("A shortcut can use letters, numbers and _ only (max 20 characters).");
+          if (c.has(r)) throw new UserError(`*${r}* is already a built-in command, so it cannot be a shortcut.`);
+          const l = c.get(o.toLowerCase().replace(/^[^a-z0-9]+/, ""));
+          if (!l || !l.cat) throw new UserError(`No command called *${o}*.`);
+          const h = e.get("aliases", {});
+          if (!(r in h) && Object.keys(h).length >= 100)
+            throw new UserError("You already have 100 shortcuts. Remove some with unalias.");
+          e.update("aliases", {}, (u) => {
+            u[r] = [l.name, ...a].join(" ").slice(0, 200);
+          }),
+            await e.reply(`✅ *${s(e)}${r}* now runs *${s(e)}${l.name}${a.length ? " " + a.join(" ") : ""}*`);
+        },
+      ),
+      i(
+        "unalias",
+        { cat: "bot", owner: !0, core: !0, usage: "unalias <shortcut>", desc: "Remove one of your shortcuts." },
+        async (e) => {
+          const t = (e.argv[0] || "").toLowerCase().replace(/^[^a-z0-9]+/, "");
+          if (!t || !(t in e.get("aliases", {})))
+            throw new UserError("That shortcut does not exist. See *" + s(e) + "aliases*.");
+          e.update("aliases", {}, (o) => {
+            delete o[t];
+          }),
+            await e.reply(`✅ Shortcut *${t}* removed.`);
+        },
+      ),
+      i("aliases", { cat: "bot", owner: !0, core: !0, usage: "aliases", desc: "List your shortcuts." }, async (e) => {
+        const t = Object.entries(e.get("aliases", {})).map(([o, a]) => `• ${s(e)}${o} → ${s(e)}${a}`);
+        await e.reply(
+          t.length
+            ? t.join(`
+`)
+            : `You have no shortcuts yet. Make one: *${s(e)}alias <shortcut> <command>*`,
+          { title: "Shortcuts" },
+        );
+      }),
+      i(
+        "limits",
+        {
+          cat: "bot",
+          owner: !0,
+          core: !0,
+          usage: "limits  •  limits download|minutes|size|cooldown <number>",
+          desc: "See or change the bot limits: download size, media length, media size and the per-user cooldown.",
+        },
+        async (e) => {
+          const t = require("../lib/envsettings"),
+            o = m(
+              () =>
+                [
+                  `📥 Max download: *${U.envNum("MAX_DOWNLOAD_MB", 150)} MB*  (limits download <MB>)`,
+                  `🎬 Max media length: *${U.maxMediaMinutes()} min*  (limits minutes <n>)`,
+                  `📦 Max media file: *${U.maxMediaMb()} MB*  (limits size <MB>)`,
+                  `⏱️ Cooldown per person: *${Number(e.var("COOLDOWN", 0)) || 0}s*  (limits cooldown <seconds>, 0 = none)`,
+                ].join(`
+`),
+              "view",
+            ),
+            [a, r] = e.argv.map((u) => u.toLowerCase());
+          if (!a) return e.reply(o(), { title: "Limits" });
+          const l = num(r);
+          if (!Number.isFinite(l) || l < 0) throw new UserError(`Give a number, e.g. *${s(e)}limits ${a} 200*`);
+          const h = { download: "MAX_DOWNLOAD_MB", minutes: "MAX_MEDIA_MINUTES", size: "MAX_MEDIA_MB" };
+          if (a !== "cooldown") require("../lib/host").requireHost(e);
+          if (a === "cooldown") {
+            if (l > 60) throw new UserError("Cooldown can be 0 to 60 seconds.");
+            e.update("vars", {}, (u) => {
+              u.COOLDOWN = String(l);
+            });
+          } else if (h[a])
+            try {
+              t.update({ [h[a]]: String(Math.round(l)) });
+            } catch (u) {
+              throw new UserError(u.message);
+            }
+          else throw new UserError("Choose download, minutes, size or cooldown.");
+          await e.reply(
+            `✅ Updated.
+
+${o()}`,
+            { title: "Limits" },
+          );
+        },
+      ),
+      i(
+        "doctor",
+        {
+          cat: "bot",
+          owner: !0,
+          heavy: !0,
+          usage: "doctor",
+          desc: "Self-check: connection, tools, API keys and network, with a fix for anything that is wrong.",
+        },
+        async (e) => {
+          const t = [],
+            o = [],
+            a = [],
+            r = e.entry,
+            l = Number(process.versions.node.split(".")[0]),
+            h = Number(process.versions.node.split(".")[1]),
+            u = l > 20 || (l === 20 && h >= 6);
+          (u ? t : a).push(
+            u
+              ? `Node ${process.versions.node}`
+              : `Node ${process.versions.node} is too old → install Node 20.6 or newer`,
+          );
+          const g = process.memoryUsage().rss,
+            f = require("os").totalmem();
+          (g / f > 0.85 ? o : t).push(
+            `Memory ${Math.round(g / 1048576)} MB of ${Math.round(f / 1048576)} MB${g / f > 0.85 ? " → nearly full; restart the bot or give it more RAM" : ""}`,
+          ),
+            r?.connected && !r.socket?.ws?.isClosed
+              ? t.push(`WhatsApp connected (up ${U.fmtDur((Date.now() - (r.connectedAt || e.rt.started)) / 1e3)})`)
+              : a.push("WhatsApp is not connected → re-pair from the dashboard");
+          const C = r?.healer?.stats;
+          C?.failures &&
+            o.push(
+              `${C.failures} decrypt failure(s), ${C.healed} repaired → make sure this number is not logged in on another copy of the bot; try ${s(e)}fixsession`,
+            ),
+            (e.store?.available === !1 ? o : t).push(
+              e.store?.available === !1
+                ? "Settings storage is in memory only → check that the data/ folder is writable"
+                : "Settings storage OK",
+            );
+          try {
+            await U.run(U.ffmpegBin(), ["-version"], { timeout: 8e3 }),
+              t.push("ffmpeg found (audio/video/sticker tools)");
+          } catch {
+            a.push(
+              "ffmpeg missing → run npm install again (ffmpeg-static) or install ffmpeg / set FFMPEG_PATH. Music still works without it (sent as m4a) but audio/video/sticker tools need it",
+            );
+          }
+          try {
+            await U.ensureYtDlp(), t.push("yt-dlp ready (music/video downloads)");
+          } catch (p) {
+            a.push(`yt-dlp cannot start → ${String(p.message).slice(0, 220)}`);
+          }
+          const M = ["GROQ_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY"].filter(
+            (p) => process.env[p],
+          );
+          (M.length ? t : o).push(
+            M.length
+              ? `AI keys: ${M.map((p) => p.replace("_API_KEY", "")).join(", ")}`
+              : "No AI key set → .gpt/.ai use a free keyless model that is often slow or down. Add a free GROQ_API_KEY (console.groq.com) for fast replies",
+          );
+          const A = [
+              ["WhatsApp Web", "https://web.whatsapp.com"],
+              ["GitHub", "https://api.github.com"],
+              ["Wikipedia", "https://en.wikipedia.org"],
+              ["Free AI", "https://text.pollinations.ai"],
+            ],
+            N = await Promise.all(
+              A.map(async ([p, b]) => {
+                const v = Date.now();
+                try {
+                  const j = await fetch(b, {
+                    signal: AbortSignal.timeout(7e3),
+                    redirect: "manual",
+                    headers: { "user-agent": U.UA },
+                  });
+                  try {
+                    await j.body?.cancel();
+                  } catch {}
+                  return [p, !0, Date.now() - v];
+                } catch (j) {
+                  return [p, !1, U.netError(b, j).message];
+                }
+              }),
+            ),
+            D = N.filter((p) => !p[1]);
+          for (const [p, b, v] of N) (b ? t : o).push(b ? `${p} reachable (${v} ms)` : `${p}: ${v}`);
+          D.length === N.length &&
+            a.push("No internet from this host → check the connection / firewall / hosting plan");
+          const L = Object.keys(e.get("access", {})).length,
+            T = Object.keys(e.get("aliases", {})).length;
+          t.push(
+            `Mode ${String(e.var("MODE")).toUpperCase()} • prefix ${s(e)} • cooldown ${Number(e.var("COOLDOWN", 0)) || 0}s • ${L} access rule(s) • ${T} shortcut(s)`,
+          );
+          const E = [...a.map((p) => "❌ " + p), ...o.map((p) => "⚠️ " + p), ...t.map((p) => "✅ " + p)],
+            I = a.length
+              ? `🔴 ${a.length} problem(s) need attention`
+              : o.length
+                ? `🟡 Working, with ${o.length} warning(s)`
+                : "🟢 Everything looks healthy";
+          await e.reply(
+            `${I}
+
+${E.join(`
+`)}`,
+            { title: `Doctor • v${require("../package.json").version}` },
+          );
+        },
+      ),
+      i(
+        "loan",
+        {
+          cat: "tools",
+          usage: "loan <amount> <yearly %> <months>",
+          desc: "Monthly repayment, total paid and total interest for a loan.",
+        },
+        async (e) => {
+          const [t, o, a] = e.argv.map(num);
+          if (![t, o, a].every(Number.isFinite) || t <= 0 || o < 0 || a < 1 || a > 1200)
+            throw new UserError(`Usage: *${s(e)}loan 500k 14 24*  (amount, yearly interest %, months)`);
+          const r = o / 1200,
+            l = Math.round(a),
+            h = r === 0 ? t / l : (t * r) / (1 - (1 + r) ** -l);
+          await e.reply(
+            [
+              `💰 Loan: *${d(e)} ${money(t)}* at *${o}%* a year for *${l} months*`,
+              `📆 Monthly payment: *${d(e)} ${money(h)}*`,
+              `💸 Total paid: *${d(e)} ${money(h * l)}*`,
+              `📈 Total interest: *${d(e)} ${money(h * l - t)}*`,
+              "",
+              "_Standard reducing-balance formula; your lender's fees are not included._",
+            ].join(`
+`),
+            { title: "Loan calculator" },
+          );
+        },
+      ),
+      i(
+        "savings",
+        {
+          cat: "tools",
+          usage: "savings <monthly> <yearly %> <years> [starting amount]",
+          desc: "How much regular monthly saving grows to with interest.",
+        },
+        async (e) => {
+          const [t, o, a, r = 0] = e.argv.map(num);
+          if (![t, o, a, r].every(Number.isFinite) || t < 0 || o < 0 || a <= 0 || a > 100)
+            throw new UserError(
+              `Usage: *${s(e)}savings 5000 8 10*  (monthly amount, yearly %, years, optional starting amount)`,
+            );
+          const l = o / 1200,
+            h = Math.round(a * 12),
+            u = l === 0 ? r + t * h : r * (1 + l) ** h + t * (((1 + l) ** h - 1) / l),
+            g = r + t * h;
+          await e.reply(
+            [
+              `🏦 Saving *${d(e)} ${money(t)}* a month at *${o}%* for *${a} years*${r ? ` (starting with ${d(e)} ${money(r)})` : ""}`,
+              `💵 You put in: *${d(e)} ${money(g)}*`,
+              `🌱 Interest earned: *${d(e)} ${money(u - g)}*`,
+              `🎯 Ends at: *${d(e)} ${money(u)}*`,
+            ].join(`
+`),
+            { title: "Savings growth" },
+          );
+        },
+      ),
+      i(
+        "splitbill",
+        {
+          cat: "tools",
+          usage: "splitbill <total> <people> [tip %]",
+          desc: "Split a bill between people, with an optional tip.",
+        },
+        async (e) => {
+          const [t, o, a = 0] = e.argv.map(num);
+          if (![t, o, a].every(Number.isFinite) || t <= 0 || o < 1 || o > 500 || a < 0 || a > 100)
+            throw new UserError(`Usage: *${s(e)}splitbill 4800 4 10*  (total, people, optional tip %)`);
+          const r = Math.round(o),
+            l = t * (1 + a / 100);
+          await e.reply(
+            [
+              `🧾 Bill: *${d(e)} ${money(t)}*${a ? ` + ${a}% tip = *${d(e)} ${money(l)}*` : ""}`,
+              `👥 People: *${r}*`,
+              `➡️ Each pays: *${d(e)} ${money(l / r)}*`,
+            ].join(`
+`),
+            { title: "Split the bill" },
+          );
+        },
+      ),
+      i(
+        "vat",
+        {
+          cat: "tools",
+          usage: "vat <amount> [rate %] [inc]",
+          desc: "Add VAT to a price, or take it out of a VAT-inclusive price (default 16%).",
+        },
+        async (e) => {
+          const t = e.argv.some((h) => /^inc/i.test(h)),
+            [o, a = 16] = e.argv.filter((h) => !/^inc/i.test(h)).map(num);
+          if (!Number.isFinite(o) || !Number.isFinite(a) || o < 0 || a < 0 || a > 100)
+            throw new UserError(`Usage: *${s(e)}vat 1000*  or  *${s(e)}vat 1160 16 inc*  (price already includes VAT)`);
+          const r = t ? o / (1 + a / 100) : o,
+            l = (r * a) / 100;
+          await e.reply(
+            [
+              `🧮 Price without VAT: *${d(e)} ${money(r)}*`,
+              `➕ VAT (${a}%): *${d(e)} ${money(l)}*`,
+              `✅ Price with VAT: *${d(e)} ${money(r + l)}*`,
+            ].join(`
+`),
+            { title: "VAT" },
+          );
+        },
+      ),
+      i(
+        "age",
+        {
+          cat: "tools",
+          usage: "age <birth date: 2001-04-09 or 09/04/2001>",
+          desc: "Exact age, days lived and days until the next birthday.",
+        },
+        async (e) => {
+          const t = parseDate(e.argv[0]);
+          if (!t)
+            throw new UserError(
+              `Give a real date, e.g. *${s(e)}age 2001-04-09* or *${s(e)}age 09/04/2001* (day first).`,
+            );
+          const o = todayUtc(e);
+          if (t > o) throw new UserError("That date is in the future.");
+          const { y: a, m: r, d: l } = ymd(t, o);
+          let h = new Date(Date.UTC(o.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate()));
+          h < o && (h = new Date(Date.UTC(o.getUTCFullYear() + 1, t.getUTCMonth(), t.getUTCDate())));
+          const u = dayDiff(o, h);
+          await e.reply(
+            [
+              `🎂 Born: *${fmtDate(t)}*`,
+              `⏳ Age: *${a} years, ${r} months, ${l} days*`,
+              `📅 Days lived: *${dayDiff(t, o).toLocaleString("en-US")}*`,
+              u === 0
+                ? "🎉 *Happy birthday today!*"
+                : `🎁 Next birthday: *${u} day${u === 1 ? "" : "s"}* (turning ${a + 1})`,
+            ].join(`
+`),
+            { title: "Age" },
+          );
+        },
+      ),
+      i(
+        "daysbetween",
+        { cat: "tools", usage: "daysbetween <date> [date]", desc: "Days between two dates (or from today)." },
+        async (e) => {
+          const t = parseDate(e.argv[0]),
+            o = e.argv[1] ? parseDate(e.argv[1]) : todayUtc(e);
+          if (!t || !o)
+            throw new UserError(`Usage: *${s(e)}daysbetween 2026-01-01 2026-12-25*  (one date compares with today)`);
+          const [a, r] = t <= o ? [t, o] : [o, t],
+            l = dayDiff(a, r),
+            { y: h, m: u, d: g } = ymd(a, r);
+          await e.reply(
+            [
+              `📆 ${fmtDate(a)}
+➡️ ${fmtDate(r)}`,
+              `🗓️ *${l.toLocaleString("en-US")} days*  (${Math.floor(l / 7)} weeks ${l % 7} days)`,
+              `≈ ${h}y ${u}m ${g}d`,
+            ].join(`
+`),
+            { title: "Days between" },
+          );
+        },
+      ),
+      i(
+        "dateadd",
+        {
+          cat: "tools",
+          usage: "dateadd <days (negative allowed)> [start date]",
+          desc: "The date that is N days from today or from a date.",
+        },
+        async (e) => {
+          const t = num(e.argv[0]),
+            o = e.argv[1] ? parseDate(e.argv[1]) : todayUtc(e);
+          if (!Number.isFinite(t) || !Number.isInteger(t) || Math.abs(t) > 365e3 || !o)
+            throw new UserError(`Usage: *${s(e)}dateadd 90*  or  *${s(e)}dateadd -30 2026-12-25*`);
+          await e.reply(
+            `📅 ${fmtDate(o)} ${t >= 0 ? "+" : "−"} ${Math.abs(t)} day${Math.abs(t) === 1 ? "" : "s"}
+➡️ *${fmtDate(new Date(o.getTime() + t * 864e5))}*`,
+            { title: "Date math" },
+          );
+        },
+      ),
+      i(
+        "wordcount",
+        {
+          cat: "tools",
+          usage: "wordcount <text>  (or reply to a message)",
+          desc: "Count words, characters, sentences and reading time.",
+        },
+        async (e) => {
+          const t = w(e);
+          if (!t) throw new UserError(`Send some text, or reply to a message: *${s(e)}wordcount <text>*`);
+          const o = (t.match(/\S+/g) || []).length,
+            a = (t.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || []).filter((l) => l.trim()).length,
+            r = o / 200;
+          await e.reply(
+            [
+              `🔤 Words: *${o}*`,
+              `✏️ Characters: *${t.length}* (${t.replace(/\s/g, "").length} without spaces)`,
+              `📄 Sentences: *${a}*  •  Lines: *${t.split(/\n/).length}*`,
+              `⏱️ Reading time: *${r < 1 ? "under a minute" : Math.round(r) + " min"}*`,
+            ].join(`
+`),
+            { title: "Word count" },
+          );
+        },
+      );
+    const y = m(
+        (e) =>
+          e
+            .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+            .replace(/[_\-.]+/g, " ")
+            .trim()
+            .split(/\s+/)
+            .filter(Boolean),
+        "splitWords",
+      ),
+      $ = {
+        upper: m((e) => e.toUpperCase(), "upper"),
+        lower: m((e) => e.toLowerCase(), "lower"),
+        title: m((e) => e.toLowerCase().replace(/\b\p{L}/gu, (t) => t.toUpperCase()), "title"),
+        sentence: m(
+          (e) => e.toLowerCase().replace(/(^\s*|[.!?]\s+)(\p{L})/gu, (t, o, a) => o + a.toUpperCase()),
+          "sentence",
+        ),
+        snake: m(
+          (e) =>
+            y(e)
+              .map((t) => t.toLowerCase())
+              .join("_"),
+          "snake",
+        ),
+        kebab: m(
+          (e) =>
+            y(e)
+              .map((t) => t.toLowerCase())
+              .join("-"),
+          "kebab",
+        ),
+        camel: m(
+          (e) =>
+            y(e)
+              .map((t, o) => (o ? t[0].toUpperCase() + t.slice(1).toLowerCase() : t.toLowerCase()))
+              .join(""),
+          "camel",
+        ),
+        pascal: m(
+          (e) =>
+            y(e)
+              .map((t) => t[0].toUpperCase() + t.slice(1).toLowerCase())
+              .join(""),
+          "pascal",
+        ),
+        constant: m(
+          (e) =>
+            y(e)
+              .map((t) => t.toUpperCase())
+              .join("_"),
+          "constant",
+        ),
+      };
+    i(
+      "textcase",
+      {
+        cat: "tools",
+        usage: `textcase <${Object.keys($).join("|")}> <text>`,
+        desc: "Convert text to UPPER, lower, Title, snake_case, camelCase and more.",
+      },
+      async (e) => {
+        const t = (e.argv[0] || "").toLowerCase(),
+          o = e.args.replace(/^\S+\s*/, "").trim() || (e.quoted ? String(e.input() || "").trim() : "");
+        if (!$[t] || !o)
+          throw new UserError(`Usage: *${s(e)}textcase <style> <text>*
+Styles: ${Object.keys($).join(", ")}`);
+        await e.reply($[t](o), { title: t });
+      },
+    ),
+      i("slug", { cat: "tools", usage: "slug <title>", desc: "Turn a title into a clean URL slug." }, async (e) => {
+        const t = w(e);
+        if (!t) throw new UserError(`Usage: *${s(e)}slug My Great Post Title!*`);
+        await e.reply(
+          t
+            .normalize("NFKD")
+            .replace(/[̀-ͯ]/g, "")
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "") || "n-a",
+          { title: "Slug" },
+        );
+      });
+    const S =
+      "lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua enim ad minim veniam quis nostrud exercitation ullamco laboris nisi aliquip ex ea commodo consequat duis aute irure in reprehenderit voluptate velit esse cillum fugiat nulla pariatur excepteur sint occaecat cupidatat non proident sunt culpa qui officia deserunt mollit anim id est laborum".split(
+        " ",
+      );
+    i(
+      "lorem",
+      { cat: "tools", usage: "lorem [paragraphs 1-5]", desc: "Placeholder text for designs and mock-ups." },
+      async (e) => {
+        const t = Math.min(5, Math.max(1, parseInt(e.argv[0], 10) || 1));
+        let o = 0;
+        const a = m(() => {
+          const r = [];
+          for (let l = 0; l < 4; l++) {
+            const h = 8 + ((o * 7 + l * 3) % 9),
+              u = Array.from({ length: h }, () => S[(o++ * 13 + 5) % S.length]);
+            r.push(u[0][0].toUpperCase() + u.join(" ").slice(1) + ".");
+          }
+          return r.join(" ");
+        }, "para");
+        await e.reply(
+          Array.from({ length: t }, a).join(`
+
+`),
+          { title: "Lorem ipsum" },
+        );
+      },
+    ),
+      i("mock", { cat: "tools", usage: "mock <text>", desc: "sPoNgEbOb mOcKiNg tExT." }, async (e) => {
+        const t = w(e);
+        if (!t) throw new UserError(`Usage: *${s(e)}mock you cannot be serious*`);
+        let o = 0;
+        await e.reply(
+          [...t].map((a) => (/\p{L}/u.test(a) ? (o++ % 2 ? a.toUpperCase() : a.toLowerCase()) : a)).join(""),
+          { title: "Mock" },
+        );
+      }),
+      i("clap", { cat: "tools", usage: "clap <text>", desc: "Put 👏 between 👏 every 👏 word." }, async (e) => {
+        const t = w(e);
+        if (!t) throw new UserError(`Usage: *${s(e)}clap this is important*`);
+        await e.reply(t.split(/\s+/).join(" 👏 ") + " 👏", { title: "Clap" });
+      }),
+      i("vapor", { cat: "tools", usage: "vapor <text>", desc: "ｖａｐｏｒｗａｖｅ　ｔｅｘｔ." }, async (e) => {
+        const t = w(e);
+        if (!t) throw new UserError(`Usage: *${s(e)}vapor aesthetic*`);
+        await e.reply(
+          [...t]
+            .map((o) => {
+              const a = o.codePointAt(0);
+              return a === 32 ? "　" : a > 32 && a < 127 ? String.fromCodePoint(a + 65248) : o;
+            })
+            .join(""),
+          { title: "Vaporwave" },
+        );
+      }),
+      i(
+        "roman",
+        { cat: "tools", usage: "roman <1-3999 or numeral>", desc: "Convert between normal and Roman numerals." },
+        async (e) => {
+          const t = (e.argv[0] || "").trim();
+          if (/^\d+$/.test(t)) {
+            const a = +t;
+            if (a < 1 || a > 3999) throw new UserError("Roman numerals cover 1 to 3999.");
+            return e.reply(`🏛️ ${a} = *${toRoman(a)}*`, { title: "Roman numerals" });
+          }
+          const o = fromRoman(t);
+          if (!Number.isFinite(o)) throw new UserError(`Usage: *${s(e)}roman 2026*  or  *${s(e)}roman MMXXVI*`);
+          await e.reply(`🏛️ ${t.toUpperCase()} = *${o}*`, { title: "Roman numerals" });
+        },
+      ),
+      i(
+        "numwords",
+        { cat: "tools", usage: "numwords <number>", desc: "Write a number in words (cheque style)." },
+        async (e) => {
+          const t = (e.argv[0] || "").replace(/,/g, "");
+          if (!/^-?\d{1,15}(\.\d+)?$/.test(t)) throw new UserError(`Usage: *${s(e)}numwords 1250*  (up to 15 digits)`);
+          const [o, a] = t.split(".");
+          let r = numberToWords(BigInt(o));
+          a && (r += " point " + [...a].map((l) => ONES[+l]).join(" ")),
+            await e.reply(r.charAt(0).toUpperCase() + r.slice(1), { title: "Number in words" });
+        },
+      ),
+      i(
+        "prime",
+        { cat: "tools", usage: "prime <number>", desc: "Is it prime? If not, its prime factors." },
+        async (e) => {
+          const t = Number((e.argv[0] || "").replace(/,/g, ""));
+          if (!Number.isSafeInteger(t) || t < 2 || t > 1e13)
+            throw new UserError(`Usage: *${s(e)}prime 97*  (whole number from 2 to 10 trillion)`);
+          const o = factorize(t);
+          if (o.length === 1)
+            return e.reply(`✅ *${t.toLocaleString("en-US")}* is a prime number.`, { title: "Prime check" });
+          const a = {};
+          for (const r of o) a[r] = (a[r] || 0) + 1;
+          await e.reply(
+            `❌ *${t.toLocaleString("en-US")}* is not prime.
+🧩 ${Object.entries(a)
+              .map(([r, l]) => (l > 1 ? `${r}^${l}` : r))
+              .join(" × ")}`,
+            { title: "Prime check" },
+          );
+        },
+      ),
+      i(
+        "baseconv",
+        {
+          cat: "tools",
+          usage: "baseconv <number> <from base> <to base>",
+          desc: "Convert a number between bases 2-36 (e.g. ff 16 10).",
+        },
+        async (e) => {
+          const [t, o, a] = e.argv,
+            r = parseInt(o, 10),
+            l = parseInt(a, 10);
+          if (!t || !(r >= 2 && r <= 36 && l >= 2 && l <= 36))
+            throw new UserError(`Usage: *${s(e)}baseconv ff 16 2*  (value, from base, to base — bases 2 to 36)`);
+          const h = "0123456789abcdefghijklmnopqrstuvwxyz".slice(0, r);
+          if (![...t.toLowerCase()].every((g) => h.includes(g)))
+            throw new UserError(`"${t}" is not a valid base-${r} number.`);
+          let u = 0n;
+          for (const g of t.toLowerCase()) u = u * BigInt(r) + BigInt(h.indexOf(g));
+          await e.reply(`🔢 ${t} (base ${r}) = *${u.toString(l)}* (base ${l})`, { title: "Base converter" });
+        },
+      );
+    const k = m((e) => [...e.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")], "letters");
+    i(
+      "anagram",
+      {
+        cat: "tools",
+        usage: "anagram <word or phrase> | <word or phrase>",
+        desc: "Check whether two words or phrases are anagrams.",
+      },
+      async (e) => {
+        const [t, o] = e.args.split(/\s*[|,]\s*|\s+vs\s+/i);
+        if (!t || !o) throw new UserError(`Usage: *${s(e)}anagram listen | silent*`);
+        const a = k(t).sort().join(""),
+          r = k(o).sort().join("");
+        await e.reply(
+          a
+            ? a === r
+              ? `✅ *${t.trim()}* and *${o.trim()}* are anagrams.`
+              : `❌ *${t.trim()}* and *${o.trim()}* are not anagrams.`
+            : "Those have no letters to compare.",
+          { title: "Anagram" },
+        );
+      },
+    ),
+      i(
+        "palindrome",
+        { cat: "tools", usage: "palindrome <text>", desc: "Does it read the same backwards?" },
+        async (e) => {
+          const t = w(e),
+            o = k(t);
+          if (!o.length) throw new UserError(`Usage: *${s(e)}palindrome A man, a plan, a canal: Panama*`);
+          await e.reply(
+            o.join("") === [...o].reverse().join("")
+              ? `✅ Yes — "${t}" reads the same both ways.`
+              : `❌ No — "${t}" does not.`,
+            { title: "Palindrome" },
+          );
+        },
+      ),
+      i(
+        "wordle",
+        {
+          cat: "game",
+          usage: "wordle  •  wordle <5-letter guess>  •  wordle stop",
+          desc: "Guess the hidden 5-letter word in 6 tries. 🟩 right spot, 🟨 wrong spot, ⬛ not in the word.",
+        },
+        async (e) => {
+          const t = (e.rt.wordle ||= new Map()),
+            o = `${e.chat}|${e.senderNum}`,
+            a = (e.argv[0] || "").toLowerCase();
+          let r = t.get(o);
+          if (a === "stop" || a === "giveup") {
+            if (!r) throw new UserError("You have no Wordle running.");
+            return t.delete(o), e.reply(`🏳️ The word was *${r.answer.toUpperCase()}*.`, { title: "Wordle" });
+          }
+          if (
+            (!a || !r) &&
+            (r ||
+              ((r = { answer: U.pick(WORDS), rows: [], at: Date.now() }),
+              t.set(o, r),
+              t.size > 500 && t.delete(t.keys().next().value)),
+            !a)
+          )
+            return e.reply(
+              `🟩🟨⬛ Wordle started! Guess the 5-letter word.
+Send *${s(e)}wordle <word>* (6 tries). Each player has their own game.${
+                r.rows.length
+                  ? `
+
+` +
+                    r.rows.map((u) => `${u.score}  ${u.word.toUpperCase()}`).join(`
+`)
+                  : ""
+              }`,
+              { title: "Wordle" },
+            );
+          if (!/^[a-z]{5}$/.test(a))
+            throw new UserError("Your guess must be exactly 5 letters, e.g. *" + s(e) + "wordle crane*");
+          if (r.rows.some((u) => u.word === a)) throw new UserError("You already tried that word.");
+          const l = scoreGuess(a, r.answer);
+          r.rows.push({ word: a, score: l });
+          const h = r.rows.map((u) => `${u.score}  ${u.word.toUpperCase()}`).join(`
+`);
+          if (a === r.answer)
+            return (
+              t.delete(o),
+              e.reply(
+                `${h}
+
+🎉 Solved in *${r.rows.length}/6*!`,
+                { title: "Wordle" },
+              )
+            );
+          if (r.rows.length >= 6)
+            return (
+              t.delete(o),
+              e.reply(
+                `${h}
+
+💀 Out of tries. The word was *${r.answer.toUpperCase()}*.`,
+                { title: "Wordle" },
+              )
+            );
+          await e.reply(
+            `${h}
+
+${6 - r.rows.length} ${6 - r.rows.length === 1 ? "try" : "tries"} left.`,
+            { title: "Wordle" },
+          );
+        },
+      );
+  }),
+  (module.exports.__test = {
+    num,
+    parseDate,
+    ymd,
+    numberToWords,
+    toRoman,
+    fromRoman,
+    factorize,
+    scoreGuess,
+    WORDS,
+    money,
+    fmtDate,
+    todayUtc,
+    dayDiff,
+    addMonths,
+  });

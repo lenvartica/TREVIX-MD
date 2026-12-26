@@ -1,0 +1,213 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var h = Object.defineProperty;
+var r = (i, c) => h(i, "name", { value: c, configurable: !0 });
+const U = require("../lib/util"),
+  { UserError } = U,
+  ALIASES = {
+    broadcast: ["bc"],
+    setsudo: ["addowner", "addsudo", "setowner"],
+    delsudo: ["delowner"],
+    getsudo: ["ownerlist", "sudolist"],
+    backup: ["exportdb", "backupsession", "sessionbackup"],
+    restore: ["importdb", "restoredb", "sessionrestore"],
+    ginfo: ["group", "groupall"],
+    invite: ["glink", "ginvite", "groupinvitecode"],
+    tagall: ["tagmembers"],
+    close: ["lock", "groupclose"],
+    open: ["unlock", "groupopen"],
+    gpp: ["setgpp", "groupicon"],
+    approve: ["accept", "groupapprove"],
+    reject: ["groupreject"],
+    rules: ["grouprules"],
+    welcome: ["setwelcome"],
+    goodbye: ["setgoodbye"],
+    mute: ["groupmute"],
+    unmute: ["groupunmute"],
+    warn: ["groupwarn"],
+    reset: ["groupreset"],
+    setdesc: ["groupdesc"],
+    admins: ["groupadmins", "leaders"],
+    members: ["groupmembers"],
+    msgs: ["groupactivity"],
+    modlog: ["groupaudit"],
+    hidetag: ["announce"],
+    promote: ["mod"],
+    demote: ["unmod"],
+    left: ["leavegroup"],
+    yta: ["audio"],
+    lyrics: ["lyric"],
+    song: ["downloadsong"],
+    video: ["yt", "youtube", "youtubedl"],
+    tiktok: ["tiktokdl", "tiktokvideo"],
+    insta: ["reels", "instadl", "instagramdl"],
+    fb: ["fbdown", "facebookdl", "facebookstory"],
+    twitter: ["x", "twitterdl", "twittervideo"],
+    pinterest: ["pinterestdl", "pinterestvideo"],
+    story: ["instagramstory"],
+    reddit: ["redditsave"],
+    videothumbnail: ["screenshotvideo"],
+    short: ["shorturl"],
+    expandurl: ["unshorturl"],
+    apk: ["downloadapk"],
+    doc: ["document"],
+    filecheck: ["fileinfo", "filetype", "filemime", "filemetadata"],
+    hashcheck: ["filehash"],
+    ss: ["downloadstatus", "statusdl", "statusdownload", "statussave", "savestatus"],
+    yts: ["youtube-search"],
+    img: ["image-search"],
+    enhance: ["restorephoto"],
+    remind: ["remindme", "alarmset", "alarm"],
+    note: ["notepad"],
+    quote: ["randomquote"],
+    fancy: ["fancytext"],
+    autoreactstatus: ["statusreact", "statusreaction", "autolike"],
+    privacy: ["statusprivacy"],
+    autoviewstatus: ["readstatus", "autoview", "autostatus"],
+    vv: [
+      "readvo",
+      "viewonce",
+      "reveal",
+      "recover",
+      "savevo",
+      "getvo",
+      "voimage",
+      "vovideo",
+      "voaudio",
+      "voextract",
+      "vosave",
+      "vodownload",
+      "vopreview",
+    ],
+    vv2: ["readvo2", "viewonce2", "reveal2", "recover2", "savevo2", "getvo2", "voprivate", "vome"],
+    channel: ["channelinfo", "channelinvite", "channelview", "channelshare", "channelpreview"],
+    creact: ["channelreact", "channelreaction"],
+    postupdate: ["channelupdate"],
+    forwardmode: ["channelforward"],
+    take: ["rename"],
+    emix: ["emojimix"],
+    sticker: ["stickermaker"],
+    gifconvert: ["gif", "gifmaker"],
+    videocaption: ["gifcaption"],
+    reverse: ["gifreverse"],
+    react: ["reaction"],
+    photo: ["stickerconvert", "stickerextract", "stickerdownload"],
+    url: ["stickerupload"],
+    allvar: ["getconfig"],
+    setvar: ["setconfig"],
+    resetsettings: ["resetconfig"],
+    language: ["lang", "setlanguage"],
+    autoreadmessages: ["autoread", "setread"],
+    autoreact: ["setreaction"],
+    filter: ["autoreply", "setautoreply", "addfilter", "setfilter"],
+    stop: ["delautoreply", "delfilter"],
+    filters: ["listautoreply"],
+    antidelete: ["setantidelete"],
+    antiviewonce: ["setantiviewonce"],
+    antilink: ["setantilink"],
+    antispam: ["setantispam", "setantiflood"],
+    setgreet: ["autogreet"],
+    typing: ["settyping"],
+    recording: ["setrecording"],
+    stats: ["botstats"],
+    memoryusage: ["ram"],
+    queue: ["queueinfo"],
+    jobs: ["jobstatus"],
+    connection: ["session"],
+    owner: ["ownerinfo"],
+    ping: ["latency", "response"],
+    errors: ["errorlogs"],
+    pair: [
+      "connect",
+      "paircode",
+      "pairingcode",
+      "botpair",
+      "devicepair",
+      "devicecode",
+      "link",
+      "linkdevice",
+      "adddevice",
+      "deviceadd",
+      "relink",
+    ],
+    logout: ["disconnect", "botlogout", "botdisconnect", "unlink", "unlinkdevice", "devicedisconnect", "sessiondelete"],
+    reconnect: ["botreconnect", "botconnect", "deviceconnect", "reauth", "refreshsession"],
+    restart: ["botrestart"],
+    sessions: ["botlist", "sessionlist"],
+  };
+(module.exports = ({ def: i, alias: c, registry: l }) => {
+  let u = 0;
+  for (const [e, t] of Object.entries(ALIASES)) {
+    if (!l.has(e)) continue;
+    const o = t.filter((n) => !l.has(n.toLowerCase()));
+    o.length && (c(e, ...o), (u += o.length));
+  }
+  const s = r((e, t, o) => {
+      const n = [].concat(e).filter((a) => !l.has(a.toLowerCase()));
+      n.length && i(n, t, o);
+    }, "def"),
+    p = r((e) => e.var("PREFIX"), "P"),
+    d = r(async (e) => {
+      const t = await e.channelInfo?.();
+      if (!t?.jid) throw new UserError("I could not find your channel. Set CHANNEL_URL (or use .setchannel) first.");
+      return t;
+    }, "channel");
+  s(
+    "unfollowchannel",
+    { cat: "community", owner: !0, desc: "Unfollow the bot's configured channel with this account." },
+    async (e) => {
+      const t = await d(e);
+      if (typeof e.sock.newsletterUnfollow != "function")
+        throw new UserError("This WhatsApp library version cannot unfollow channels.");
+      await e.sock.newsletterUnfollow(t.jid), await e.reply(`✅ Unfollowed *${t.name}*.`);
+    },
+  );
+  for (const [e, t, o] of [
+    ["channelmute", "newsletterMute", "muted"],
+    ["channelunmute", "newsletterUnmute", "unmuted"],
+  ])
+    s(
+      e,
+      { cat: "community", owner: !0, desc: "Mute or unmute the bot's channel notifications for this account." },
+      async (n) => {
+        const a = await d(n);
+        if (typeof n.sock[t] != "function")
+          throw new UserError("This WhatsApp library version cannot change channel notifications.");
+        await n.sock[t](a.jid), await n.reply(`🔔 *${a.name}* is now ${o}.`);
+      },
+    );
+  s(
+    ["channelstats", "channelfollowers", "channelmembers"],
+    { cat: "community", desc: "Followers and details of the bot's channel." },
+    async (e) => {
+      const t = await d(e),
+        o = await e.sock.newsletterMetadata("jid", t.jid).catch(() => null);
+      if (!o) throw new UserError("WhatsApp did not return the channel details right now.");
+      const n = o.subscribers ?? o.thread_metadata?.subscribers_count,
+        a = o.name || o.thread_metadata?.name?.text || t.name;
+      await e.reply(
+        `📢 *${a}*
+👥 Followers: *${n != null ? Number(n).toLocaleString("en-US") : "unknown"}*
+${
+  o.verification || o.thread_metadata?.verification
+    ? `✅ Verified
+`
+    : ""
+}🔗 ${process.env.CHANNEL_URL || ""}`.trim(),
+        { title: "Channel" },
+      );
+    },
+  ),
+    s(
+      ["getqr", "refreshqr", "pairingqr", "botqr", "deviceqr"],
+      { cat: "bot", owner: !0, desc: "How to link a number with a QR code." },
+      (e) =>
+        e.reply(
+          `📷 QR pairing is shown on the bot's web page (the pairing page of your dashboard). Open it, choose *QR code*, then scan it from WhatsApp → Linked devices.
+
+Prefer a code? Send *${p(e)}pair <number with country code>* and enter the 8-letter code in WhatsApp → Linked devices → Link with phone number.`,
+          { title: "Link with QR" },
+        ),
+    );
+}),
+  (module.exports.ALIASES = ALIASES);

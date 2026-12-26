@@ -1,0 +1,53 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var g = Object.defineProperty;
+var s = (t, a) => g(t, "name", { value: a, configurable: !0 });
+const { UserError } = require("../lib/util");
+module.exports = ({ def: t, hooks: a }) => {
+  t(
+    "setgreet",
+    {
+      cat: "personal",
+      owner: !0,
+      usage: "setgreet <text>",
+      desc: "Set an automatic greeting sent to people who message you privately (once a day each). Use {name} for their name.",
+    },
+    async (e) => {
+      if (!e.args) throw new UserError("Write the greeting, e.g. *setgreet Hi {name}! I will reply soon.*");
+      e.set("greet", e.args), await e.reply("✅ Greeting saved.");
+    },
+  ),
+    t("getgreet", { cat: "personal", owner: !0, desc: "Show the current private-chat greeting." }, async (e) => {
+      const r = e.get("greet", null);
+      await e.reply(r || "No greeting set.", { title: "Greeting" });
+    }),
+    t("delgreet", { cat: "personal", owner: !0, desc: "Remove the private-chat greeting." }, async (e) => {
+      if (!e.get("greet", null)) throw new UserError("No greeting is set.");
+      e.del("greet"), await e.reply("🗑️ Greeting removed.");
+    }),
+    a.push({
+      name: "greet",
+      run: s(async (e) => {
+        if (
+          e.isGroup ||
+          e.fromMe ||
+          !e.fresh ||
+          e.chat === "status@broadcast" ||
+          !e.content ||
+          e.type === "protocolMessage" ||
+          e.type === "reactionMessage" ||
+          e.text.startsWith(e.prefix || ".")
+        )
+          return !1;
+        const r = e.get("greet", null);
+        if (!r) return !1;
+        const n = e.rt.greetSeen.get(e.chat) || 0;
+        return (
+          Date.now() - n < 24 * 3600 * 1e3 ||
+            (e.rt.greetSeen.set(e.chat, Date.now()),
+            await e.send({ text: r.replace(/\{name\}/gi, e.name || "there") }, { quoted: e.msg })),
+          !1
+        );
+      }, "run"),
+    });
+};

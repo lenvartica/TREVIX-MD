@@ -1,0 +1,244 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var l = Object.defineProperty;
+var o = (e, s) => l(e, "name", { value: s, configurable: !0 });
+const U = require("./util"),
+  { UserError } = U,
+  GH_HEAD = { "User-Agent": "trevix", Accept: "application/vnd.github+json" },
+  SRC = {
+    aptoide: { icon: "🅰️", name: "Aptoide" },
+    fdroid: { icon: "🟢", name: "F-Droid" },
+    github: { icon: "🐙", name: "GitHub" },
+  },
+  fromAptoide = o(
+    (e) => ({
+      src: "aptoide",
+      name: e.name,
+      pkg: e.package,
+      version: e.file?.vername || "",
+      size: Number(e.size || e.file?.filesize) || 0,
+      url: e.file?.path || "",
+      icon: e.icon || e.graphic || "",
+      downloads: e.stats?.downloads ?? null,
+      rating: e.stats?.rating?.avg ?? null,
+      added: e.added || "",
+    }),
+    "fromAptoide",
+  ),
+  parseAptoide = o(
+    (e) => (e?.datalist?.list || []).filter((s) => s?.name && s.package).map(fromAptoide),
+    "parseAptoide",
+  ),
+  parseFdroid = o(
+    (e) =>
+      (e?.apps || [])
+        .map((s) => {
+          const t = /\/packages\/([^/?#]+)/.exec(s.url || "")?.[1];
+          return t
+            ? {
+                src: "fdroid",
+                name: s.name,
+                pkg: t,
+                version: "",
+                size: 0,
+                url: "",
+                icon: s.icon || "",
+                summary: s.summary || "",
+              }
+            : null;
+        })
+        .filter(Boolean),
+    "parseFdroid",
+  ),
+  parseGithubRepos = o(
+    (e) =>
+      (e?.items || []).map((s) => ({
+        src: "github",
+        name: s.name,
+        pkg: "",
+        repo: s.full_name,
+        version: "",
+        size: 0,
+        url: "",
+        icon: s.owner?.avatar_url || "",
+        summary: s.description || "",
+        stars: s.stargazers_count || 0,
+      })),
+    "parseGithubRepos",
+  );
+function pickApkAsset(e) {
+  const s = (e || []).filter((n) => /\.apk$/i.test(n.name || "")),
+    t = o((n) => {
+      const a = n.name.toLowerCase();
+      return (
+        (/universal|all|fat/.test(a) ? 5 : 0) +
+        (/arm64|aarch64|v8a/.test(a) ? 4 : 0) +
+        (/arm|v7a/.test(a) ? 1 : 0) -
+        (/x86|x64|i386/.test(a) ? 6 : 0) -
+        (/debug/.test(a) ? 3 : 0)
+      );
+    }, "score");
+  return s.sort((n, a) => t(a) - t(n))[0] || null;
+}
+o(pickApkAsset, "pickApkAsset");
+const norm = o(
+  (e) =>
+    String(e || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ""),
+  "norm",
+);
+function mergeResults(e, s, t = 10) {
+  const n = norm(s),
+    a = new Set(),
+    i = [];
+  for (const r of e)
+    for (const p of r || []) {
+      const d = p.pkg ? "p:" + p.pkg : "r:" + p.repo;
+      a.has(d) || (a.add(d), i.push(p));
+    }
+  const c = o(
+    (r) => (norm(r.name) === n ? 0 : norm(r.name).startsWith(n) ? 1 : norm(r.name).includes(n) ? 2 : 3),
+    "rank",
+  );
+  return i
+    .map((r, p) => ({ it: r, i: p }))
+    .sort((r, p) => c(r.it) - c(p.it) || r.i - p.i)
+    .map((r) => r.it)
+    .slice(0, t);
+}
+o(mergeResults, "mergeResults");
+const tryJson = o((e, s = {}) => U.getJson(e, { timeout: 15e3, ...s }), "tryJson");
+async function searchAptoide(e, s = 6) {
+  return parseAptoide(
+    await tryJson(`https://ws75.aptoide.com/api/7/apps/search?limit=${s}&query=${encodeURIComponent(e)}`),
+  );
+}
+o(searchAptoide, "searchAptoide");
+async function searchFdroid(e, s = 4) {
+  return parseFdroid(
+    await tryJson(`https://search.f-droid.org/api/search_apps?q=${encodeURIComponent(e)}&lang=en`),
+  ).slice(0, s);
+}
+o(searchFdroid, "searchFdroid");
+async function searchGithub(e, s = 4) {
+  return parseGithubRepos(
+    await tryJson(
+      `https://api.github.com/search/repositories?q=${encodeURIComponent(e + " topic:android")}&sort=stars&per_page=${s}`,
+      { headers: GH_HEAD },
+    ),
+  );
+}
+o(searchGithub, "searchGithub");
+async function searchAll(e, s = 10) {
+  const t = [
+      ["aptoide", searchAptoide(e)],
+      ["fdroid", searchFdroid(e)],
+      ["github", searchGithub(e)],
+    ],
+    n = await Promise.allSettled(t.map((c) => c[1])),
+    a = [],
+    i = [];
+  return (
+    n.forEach((c, r) => {
+      c.status === "fulfilled" ? i.push(c.value) : a.push(SRC[t[r][0]].name);
+    }),
+    { items: mergeResults(i, e, s), failed: a }
+  );
+}
+o(searchAll, "searchAll");
+async function resolve(e) {
+  if (e.src === "aptoide") {
+    if (e.url) return e;
+    const s = (await tryJson(`https://ws75.aptoide.com/api/7/app/get/package_name=${e.pkg}`))?.nodes?.meta?.data;
+    if (!s?.file?.path) throw new UserError("Aptoide has no file for that app.");
+    return { ...e, ...fromAptoide(s) };
+  }
+  if (e.src === "fdroid") {
+    const s = await tryJson(`https://f-droid.org/api/v1/packages/${e.pkg}`),
+      t = s?.suggestedVersionCode || s?.packages?.[0]?.versionCode;
+    if (!t) throw new UserError("F-Droid has no build for that app.");
+    const n = (s.packages || []).find((a) => a.versionCode === t);
+    return { ...e, version: n?.versionName || "", url: `https://f-droid.org/repo/${e.pkg}_${t}.apk` };
+  }
+  if (e.src === "github") {
+    let s = null;
+    try {
+      s = await tryJson(`https://api.github.com/repos/${e.repo}/releases/latest`, { headers: GH_HEAD });
+    } catch {}
+    let t = s && pickApkAsset(s.assets);
+    if (!t) {
+      const n = await tryJson(`https://api.github.com/repos/${e.repo}/releases?per_page=6`, { headers: GH_HEAD }).catch(
+        () => [],
+      );
+      for (const a of n)
+        if (((t = pickApkAsset(a.assets)), t)) {
+          s = a;
+          break;
+        }
+    }
+    if (!t) throw new UserError("That repository does not publish an .apk in its releases.");
+    return {
+      ...e,
+      version: String(s.tag_name || "").replace(/^v/i, ""),
+      size: t.size || 0,
+      url: t.browser_download_url,
+      fileName: t.name,
+    };
+  }
+  throw new UserError("Unknown app source.");
+}
+o(resolve, "resolve");
+async function findAndResolve(e, { pkg: s = !1 } = {}) {
+  const t = [];
+  if (s) {
+    for (const i of ["aptoide", "fdroid"])
+      try {
+        return await resolve({ src: i, name: e, pkg: e, version: "", size: 0, url: "", icon: "" });
+      } catch (c) {
+        t.push(`${SRC[i].name}: ${c.message}`);
+      }
+    throw new UserError("That package was not found in Aptoide or F-Droid.");
+  }
+  const { items: n, failed: a } = await searchAll(e, 12);
+  if (!n.length)
+    throw new UserError(
+      a.length === 3
+        ? "None of the app stores answered. Try again in a minute."
+        : "No apps found for that name in any source.",
+    );
+  for (const i of n.slice(0, 6))
+    try {
+      return await resolve(i);
+    } catch (c) {
+      t.push(`${i.name}: ${c.message}`);
+    }
+  throw new UserError(
+    `I found matches but none had a downloadable file:
+` +
+      t.slice(0, 3).join(`
+`),
+  );
+}
+o(findAndResolve, "findAndResolve");
+const line = o(
+  (
+    e,
+    s,
+  ) => `*${s + 1}.* ${SRC[e.src].icon} ${e.name}${e.version ? ` v${e.version}` : ""}${e.size ? ` · ${U.fmtBytes(e.size)}` : ""}
+   ${SRC[e.src].name}${e.pkg ? ` · 📦 ${e.pkg}` : ` · 🐙 ${e.repo}${e.stars ? ` ★${e.stars}` : ""}`}`,
+  "line",
+);
+module.exports = {
+  SRC,
+  parseAptoide,
+  parseFdroid,
+  parseGithubRepos,
+  pickApkAsset,
+  mergeResults,
+  searchAll,
+  resolve,
+  findAndResolve,
+  line,
+  norm,
+};

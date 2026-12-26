@@ -1,0 +1,19 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var s = Object.defineProperty;
+var r = (o, e) => s(o, "name", { value: e, configurable: !0 });
+function getHostingPlatform(o = process.env, e = process.platform) {
+  const E = [
+      [["RENDER", "RENDER_SERVICE_ID"], "Render"],
+      [["RAILWAY_ENVIRONMENT", "RAILWAY_PROJECT_ID", "RAILWAY_SERVICE_ID"], "Railway"],
+      [["FLY_APP_NAME", "FLY_REGION"], "Fly.io"],
+      [["DYNO"], "Heroku"],
+      [["VERCEL"], "Vercel"],
+      [["K_SERVICE"], "Google Cloud Run"],
+      [["KOYEB_APP_NAME"], "Koyeb"],
+      [["REPL_ID"], "Replit"],
+    ].find(([R]) => R.some((i) => !!String(o[i] || "").trim()))?.[1],
+    n = { win32: "Windows", linux: "Linux", darwin: "macOS" }[e] || e;
+  return `${E || "Self-hosted"} (${n})`;
+}
+r(getHostingPlatform, "getHostingPlatform"), (module.exports = { getHostingPlatform });

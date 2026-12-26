@@ -1,0 +1,67 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var s = Object.defineProperty;
+var f = (n, e) => s(n, "name", { value: e, configurable: !0 });
+const U = require("../lib/util"),
+  { UserError } = U;
+function pdfFrom(n) {
+  const e = require("pdfkit");
+  return new Promise((a, i) => {
+    const t = new e({ margin: 40, size: "A4" }),
+      r = [];
+    t.on("data", (o) => r.push(o)),
+      t.on("end", () => a(Buffer.concat(r))),
+      t.on("error", i),
+      n.forEach((o, c) => {
+        c && t.addPage(),
+          o.image
+            ? t.image(o.image, { fit: [515, 760], align: "center", valign: "center" })
+            : t.fontSize(12).text(o.text, { align: "left" });
+      }),
+      t.end();
+  });
+}
+f(pdfFrom, "pdfFrom"),
+  (module.exports = ({ def: n }) => {
+    n(
+      "pdf",
+      {
+        cat: "document",
+        heavy: !0,
+        usage: "pdf [text] (or reply to an image / text)",
+        desc: "Make a PDF from text or from a replied image.",
+      },
+      async (e) => {
+        const a = await e.media().catch(() => null);
+        let i;
+        if (a && a.kind === "image")
+          i = [
+            {
+              image: await U.sharp()(a.buffer)
+                .rotate()
+                .flatten({ background: "#fff" })
+                .jpeg({ quality: 90 })
+                .toBuffer(),
+            },
+          ];
+        else {
+          const t = e.input();
+          if (!t) throw new UserError("Reply to an image or text, or write the text after the command.");
+          i = [{ text: t }];
+        }
+        await e.doc(await pdfFrom(i), "document.pdf", "application/pdf");
+      },
+    ),
+      n(
+        "page",
+        { cat: "document", heavy: !0, usage: "page <website>", desc: "Save a website as a full-page PDF." },
+        async (e) => {
+          const a = e.input().trim(),
+            i = U.findUrl(a) || (/^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(a) ? "https://" + a : null);
+          if (!i) throw new UserError("Send a website link.");
+          const t = await U.http(`https://image.thum.io/get/width/1100/fullpage/noanimate/${i}`, { timeout: 6e4 }),
+            r = await U.sharp()(t).flatten({ background: "#fff" }).jpeg({ quality: 85 }).toBuffer();
+          await e.doc(await pdfFrom([{ image: r }]), "page.pdf", "application/pdf", { caption: `📄 ${i}` });
+        },
+      );
+  });

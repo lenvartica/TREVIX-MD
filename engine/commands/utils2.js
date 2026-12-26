@@ -1,0 +1,464 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var h = Object.defineProperty;
+var l = (n, c) => h(n, "name", { value: c, configurable: !0 });
+const crypto = require("crypto"),
+  dns = require("dns").promises,
+  U = require("../lib/util"),
+  { safeFetch } = require("../lib/safeurl"),
+  { UserError, bold } = U,
+  qt = l((n) => (n.quoted ? n.textOf(n.quoted.message) : "") || "", "qt"),
+  text = l((n) => n.input().trim() || qt(n), "text"),
+  need = l((n, c, e) => {
+    throw new UserError(`${c} Example: *${n.var("PREFIX")}${e}*`);
+  }, "need"),
+  strip = l(
+    (n) =>
+      String(n)
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&amp;/g, "&")
+        .replace(/&#x27;|&#39;/g, "'")
+        .replace(/&quot;/g, '"')
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/\s+/g, " ")
+        .trim(),
+    "strip",
+  );
+module.exports = ({ def: n }) => {
+  n(
+    "dns",
+    { cat: "tools", heavy: !0, usage: "dns <domain> [A|AAAA|MX|NS|TXT]", desc: "DNS records of a domain." },
+    async (e) => {
+      const s = (e.argv[0] || "")
+        .replace(/^https?:\/\//i, "")
+        .replace(/\/.*$/, "")
+        .toLowerCase();
+      /^[a-z0-9.-]+\.[a-z]{2,}$/.test(s) || need(e, "Give a domain.", "dns example.com");
+      const t = e.argv[1] ? [e.argv[1].toUpperCase()] : ["A", "AAAA", "MX", "NS", "TXT"],
+        a = [];
+      for (const o of t) {
+        if (!["A", "AAAA", "MX", "NS", "TXT", "CNAME"].includes(o))
+          throw new UserError("Record types: A, AAAA, MX, NS, TXT, CNAME.");
+        try {
+          const r = (await dns.resolve(s, o)).map((d) =>
+            o === "MX" ? `${d.priority} ${d.exchange}` : o === "TXT" ? d.join("").slice(0, 90) : d,
+          );
+          a.push(`${bold(o)}
+${r.slice(0, 6).join(`
+`)}`);
+        } catch {
+          e.argv[1] &&
+            a.push(`${bold(o)}
+no records`);
+        }
+      }
+      if (!a.length) throw new UserError("No DNS records found for that domain.");
+      await e.reply(
+        a.join(`
+
+`),
+        { title: `DNS • ${s}` },
+      );
+    },
+  ),
+    n(
+      ["domain", "domaininfo"],
+      {
+        cat: "tools",
+        heavy: !0,
+        usage: "domain <name>",
+        desc: "Registration details of a domain (registrar, dates, name servers).",
+      },
+      async (e) => {
+        const s = (e.argv[0] || "")
+          .replace(/^https?:\/\//i, "")
+          .replace(/\/.*$/, "")
+          .toLowerCase();
+        /^[a-z0-9.-]+\.[a-z]{2,}$/.test(s) || need(e, "Give a domain.", "domain example.com");
+        const t = await U.getJson("https://rdap.org/domain/" + s, { timeout: 15e3 }).catch((r) => {
+            throw /HTTP 404/.test(r.message)
+              ? new UserError(
+                  "No registration record found (the domain may be unregistered or its registry does not publish RDAP).",
+                )
+              : r;
+          }),
+          a = l((r) => (t.events || []).find((d) => d.eventAction === r)?.eventDate?.slice(0, 10) || "n/a", "ev"),
+          i =
+            (t.entities || [])
+              .find((r) => (r.roles || []).includes("registrar"))
+              ?.vcardArray?.[1]?.find((r) => r[0] === "fn")?.[3] || "n/a";
+        await e.reply(
+          [
+            `🌐 ${bold(t.ldhName || s)}`,
+            `🏢 Registrar: ${i}`,
+            `📅 Registered: ${a("registration")}`,
+            `⏳ Expires: ${a("expiration")}`,
+            `🔄 Updated: ${a("last changed")}`,
+            `📌 Status: ${(t.status || []).slice(0, 3).join(", ") || "n/a"}`,
+            `🧭 NS: ${
+              (t.nameservers || [])
+                .map((r) => r.ldhName)
+                .slice(0, 4)
+                .join(", ") || "n/a"
+            }`,
+          ].join(`
+`),
+          { title: "Domain info" },
+        );
+      },
+    ),
+    n(["uuid", "guid"], { cat: "tools", usage: "uuid [count 1-10]", desc: "Generate random UUIDs." }, async (e) => {
+      const s = Math.min(10, Math.max(1, parseInt(e.argv[0], 10) || 1));
+      await e.reply(
+        Array.from({ length: s }, () => crypto.randomUUID()).join(`
+`),
+        { title: "UUID" },
+      );
+    }),
+    n(
+      ["base64", "b64"],
+      {
+        cat: "tools",
+        usage: "base64 <text> • base64 decode <text>",
+        desc: 'Encode text to Base64, or decode it with "decode".',
+      },
+      async (e) => {
+        const s = /^(decode|d|-d)$/i.test(e.argv[0] || ""),
+          t = s ? e.args.slice(e.argv[0].length).trim() || qt(e) : text(e);
+        if ((t || need(e, "Give some text.", "base64 hello"), s)) {
+          if (!/^[A-Za-z0-9+/=_-]+$/.test(t)) throw new UserError("That is not valid Base64.");
+          return e.reply(Buffer.from(t, "base64").toString("utf8"), { title: "Base64 decoded" });
+        }
+        await e.reply(Buffer.from(t, "utf8").toString("base64"), { title: "Base64" });
+      },
+    ),
+    n(
+      "hash",
+      {
+        cat: "tools",
+        usage: "hash [md5|sha1|sha256|sha512] <text>",
+        desc: "Hash text. Without an algorithm you get MD5, SHA-1 and SHA-256.",
+      },
+      async (e) => {
+        const s = ["md5", "sha1", "sha256", "sha512"],
+          t = (e.argv[0] || "").toLowerCase(),
+          a = s.includes(t) ? [t] : ["md5", "sha1", "sha256"],
+          o = s.includes(t) ? e.args.slice(t.length).trim() || qt(e) : text(e);
+        o || need(e, "Give some text.", "hash sha256 hello"),
+          await e.reply(
+            a.map(
+              (i) => `${bold(i.toUpperCase())}
+${crypto.createHash(i).update(o).digest("hex")}`,
+            ).join(`
+
+`),
+            { title: "Hash" },
+          );
+      },
+    ),
+    n(
+      "json",
+      {
+        cat: "tools",
+        usage: "json <json> • json min <json>",
+        desc: 'Validate and pretty-print JSON (or minify with "min").',
+      },
+      async (e) => {
+        const s = /^(min|minify)$/i.test(e.argv[0] || ""),
+          t = s ? e.args.slice(e.argv[0].length).trim() || qt(e) : text(e);
+        t || need(e, "Give some JSON.", 'json {"a":1}');
+        let a;
+        try {
+          a = JSON.parse(t);
+        } catch (o) {
+          throw new UserError(`Invalid JSON: ${String(o.message).slice(0, 90)}`);
+        }
+        await e.reply("```" + (s ? JSON.stringify(a) : JSON.stringify(a, null, 2)).slice(0, 3500) + "```", {
+          title: s ? "JSON minified" : "JSON valid ✅",
+        });
+      },
+    ),
+    n(
+      "urlencode",
+      { cat: "tools", usage: "urlencode <text>", desc: "Percent-encode text for use in a link." },
+      async (e) => {
+        const s = text(e);
+        s || need(e, "Give some text.", "urlencode hello world & more"),
+          await e.reply(encodeURIComponent(s), { title: "URL encoded" });
+      },
+    ),
+    n("urldecode", { cat: "tools", usage: "urldecode <text>", desc: "Decode percent-encoded text." }, async (e) => {
+      const s = text(e);
+      s || need(e, "Give some text.", "urldecode hello%20world");
+      let t;
+      try {
+        t = decodeURIComponent(s);
+      } catch {
+        throw new UserError("That is not valid percent-encoding.");
+      }
+      await e.reply(t, { title: "URL decoded" });
+    }),
+    n(
+      "checkurl",
+      {
+        cat: "tools",
+        heavy: !0,
+        usage: "checkurl <link>",
+        desc: "Check whether a website is up: status, speed, redirects, server.",
+      },
+      async (e) => {
+        const s = e.argv[0];
+        s || need(e, "Give a link.", "checkurl example.com");
+        let t;
+        try {
+          (t = await safeFetch(s, { method: "HEAD", timeout: 1e4 })),
+            (t.status === 405 || t.status === 501) &&
+              (t = await safeFetch(s, { method: "GET", timeout: 1e4, maxBytes: 1e3 }));
+        } catch (o) {
+          throw o instanceof UserError ? o : new UserError("The site did not answer in time.");
+        }
+        const a = t.status < 400;
+        await e.reply(
+          [
+            `${a ? "🟢 UP" : "🔴 PROBLEM"}  ${bold(String(t.status))}`,
+            `⚡ ${t.ms} ms`,
+            `🔗 ${t.url}`,
+            t.hops.length ? `↪️ ${t.hops.length} redirect${t.hops.length > 1 ? "s" : ""}` : "",
+            t.headers.get("server") ? `🖥️ ${t.headers.get("server")}` : "",
+            t.headers.get("content-type") ? `📄 ${t.headers.get("content-type").split(";")[0]}` : "",
+          ].filter(Boolean).join(`
+`),
+          { title: "Site check" },
+        );
+      },
+    ),
+    n(
+      ["expandurl", "unshorten", "expand"],
+      {
+        cat: "tools",
+        heavy: !0,
+        usage: "expandurl <short link>",
+        desc: "See where a shortened link really goes (every redirect step).",
+      },
+      async (e) => {
+        const s = e.argv[0] || qt(e).match(/https?:\/\/\S+/)?.[0];
+        s || need(e, "Give a short link.", "expandurl https://bit.ly/xyz");
+        const t = await safeFetch(s, { method: "HEAD", timeout: 1e4 }).catch(async (o) => {
+            if (o instanceof UserError) throw o;
+            return safeFetch(s, { method: "GET", timeout: 1e4, maxBytes: 500 });
+          }),
+          a = [...t.hops.map((o) => `${o.status} ${o.url}`), `${t.status} ${t.url}`];
+        await e.reply(
+          `${a.map((o, i) => `${i + 1}. ${o}`).join(`
+`)}
+
+✅ Final: ${t.url}`,
+          { title: "Link expander" },
+        );
+      },
+    ),
+    n(
+      "fetch",
+      {
+        cat: "tools",
+        owner: !0,
+        heavy: !0,
+        usage: "fetch <link>",
+        desc: "Fetch a web page and show its status, headers and the start of its text (public addresses only).",
+      },
+      async (e) => {
+        const s = e.argv[0];
+        s || need(e, "Give a link.", "fetch https://example.com");
+        const t = await safeFetch(s, { timeout: 12e3, maxBytes: 2e5 }),
+          a = /html/i.test(t.headers.get("content-type") || "")
+            ? strip(t.body.replace(/<(script|style)[\s\S]*?<\/\1>/gi, " "))
+            : t.body.trim();
+        await e.reply(
+          `${bold(String(t.status))} • ${t.ms} ms • ${(t.headers.get("content-type") || "").split(";")[0]}
+${t.url}
+
+${a.slice(0, 900)}${a.length > 900 ? "…" : ""}`,
+          { title: "Fetch" },
+        );
+      },
+    ),
+    n(
+      ["google", "search", "web"],
+      { cat: "search", heavy: !0, usage: "google <query>", desc: "Web search: top results with links (DuckDuckGo)." },
+      async (e) => {
+        const s = text(e);
+        s || need(e, "What should I search for?", "google best laptops 2026");
+        const t = (await require("../lib/websearch").ddg(s, 5)).map(
+          (a) => `${bold(a.title)}
+${
+  a.snippet
+    ? a.snippet.slice(0, 140) +
+      `
+`
+    : ""
+}🔗 ${a.link}`,
+        );
+        if (!t.length)
+          return e.reply(
+            `I could not read results right now. Open the search:
+https://www.google.com/search?q=${encodeURIComponent(s)}`,
+            { title: "Search" },
+          );
+        await e.reply(
+          t.join(`
+
+`),
+          { title: `Search: ${s.slice(0, 40)}` },
+        );
+      },
+    ),
+    n(
+      "lyrics",
+      {
+        cat: "search",
+        heavy: !0,
+        usage: "lyrics <song>",
+        desc: "Song details (artist, album, year, 30-second preview) with a link to the full lyrics.",
+      },
+      async (e) => {
+        const s = text(e);
+        s || need(e, "Which song?", "lyrics last last burna boy");
+        const a = (
+            await U.getJson("https://itunes.apple.com/search?entity=song&limit=1&term=" + encodeURIComponent(s), {
+              timeout: 12e3,
+            }).catch(() => null)
+          )?.results?.[0],
+          o = "https://genius.com/search?q=" + encodeURIComponent(a ? `${a.artistName} ${a.trackName}` : s);
+        if (!a)
+          return e.reply(
+            `I could not identify that song. Try the lyrics search:
+${o}`,
+            { title: "Lyrics" },
+          );
+        await e.reply(
+          `🎵 ${bold(a.trackName)}
+👤 ${a.artistName}
+💿 ${a.collectionName || "Single"}${a.releaseDate ? ` • ${a.releaseDate.slice(0, 4)}` : ""}
+
+📖 Full lyrics: ${o}${
+            a.previewUrl
+              ? `
+🎧 Preview: ${a.previewUrl}`
+              : ""
+          }`,
+          { title: "Lyrics" },
+        );
+      },
+    );
+  const c = l((e) => {
+    const s = e.targets()[0],
+      t = (e.argv[0] || "").replace(/\D/g, "");
+    return s || (t.length >= 7 ? t + "@s.whatsapp.net" : null) || e.quoted?.sender || (e.isGroup ? null : e.chat);
+  }, "target");
+  n(
+    ["getstatus", "about"],
+    { cat: "user", heavy: !0, usage: "getstatus [@user|number]", desc: `Read someone's WhatsApp "About" text.` },
+    async (e) => {
+      const s = c(e);
+      s || need(e, "Whose status?", "getstatus 254712345678");
+      const t = await e.sock.fetchStatus(s).catch(() => null),
+        a = Array.isArray(t) ? t[0]?.status : t,
+        o = a?.status ?? a?.text;
+      if (!o) throw new UserError("No About text found (it may be hidden by their privacy settings).");
+      await e.reply(
+        `👤 +${e.jidUser(s)}
+📝 ${o}${
+          a.setAt
+            ? `
+🕒 ${new Date(a.setAt).toISOString().slice(0, 10)}`
+            : ""
+        }`,
+        { title: "About" },
+      );
+    },
+  ),
+    n(
+      "businessinfo",
+      {
+        cat: "user",
+        heavy: !0,
+        usage: "businessinfo [@user|number]",
+        desc: "Business profile of a WhatsApp Business account.",
+      },
+      async (e) => {
+        const s = c(e);
+        s || need(e, "Which number?", "businessinfo 254712345678");
+        const t = await e.sock.getBusinessProfile(s).catch(() => null);
+        if (!t) throw new UserError("That number is not a WhatsApp Business account (or hides its profile).");
+        await e.reply(
+          [
+            `🏢 ${bold(t.wid ? "+" + e.jidUser(t.wid) : "+" + e.jidUser(s))}`,
+            t.description ? `📝 ${t.description}` : "",
+            t.category ? `🏷️ ${t.category}` : "",
+            t.email ? `✉️ ${t.email}` : "",
+            t.website?.length ? `🌐 ${[].concat(t.website).join(", ")}` : "",
+            t.address ? `📍 ${t.address}` : "",
+          ].filter(Boolean).join(`
+`),
+          { title: "Business info" },
+        );
+      },
+    ),
+    n(
+      "privacy",
+      { cat: "user", owner: !0, heavy: !0, desc: "Show the privacy settings of the bot's WhatsApp account." },
+      async (e) => {
+        const s = await e.sock.fetchPrivacySettings(!0).catch(() => null);
+        if (!s) throw new UserError("Could not read the privacy settings right now.");
+        const t = {
+          last: "Last seen",
+          online: "Online",
+          profile: "Profile photo",
+          status: "About",
+          readreceipts: "Read receipts",
+          groupadd: "Add to groups",
+          calladd: "Calls",
+          messages: "Messages",
+        };
+        await e.reply(
+          Object.entries(s).map(([a, o]) => `• ${bold(t[a] || a)}: ${o}`).join(`
+`) +
+            `
+
+Change: *${e.var("PREFIX")}lastseen all|contacts|none* • *${e.var("PREFIX")}readreceipts all|none*`,
+          { title: "Privacy" },
+        );
+      },
+    ),
+    n(
+      "lastseen",
+      {
+        cat: "user",
+        owner: !0,
+        usage: "lastseen all|contacts|contact_blacklist|none",
+        desc: "Who can see your last seen.",
+      },
+      async (e) => {
+        const s = (e.argv[0] || "").toLowerCase();
+        ["all", "contacts", "contact_blacklist", "none"].includes(s) ||
+          need(e, "Choose all, contacts, contact_blacklist or none.", "lastseen contacts"),
+          await e.sock.updateLastSeenPrivacy(s).catch((t) => {
+            throw new UserError("WhatsApp refused the change: " + String(t.message).slice(0, 80));
+          }),
+          await e.reply(`👁️ Last seen: *${s}*`, { title: "Privacy" });
+      },
+    ),
+    n(
+      "readreceipts",
+      { cat: "user", owner: !0, usage: "readreceipts all|none", desc: "Turn blue ticks (read receipts) on or off." },
+      async (e) => {
+        const s = (e.argv[0] || "").toLowerCase();
+        ["all", "none"].includes(s) || need(e, "Choose all or none.", "readreceipts none"),
+          await e.sock.updateReadReceiptsPrivacy(s).catch((t) => {
+            throw new UserError("WhatsApp refused the change: " + String(t.message).slice(0, 80));
+          }),
+          await e.reply(`✔️ Read receipts: *${s === "all" ? "on" : "off"}*`, { title: "Privacy" });
+      },
+    );
+};

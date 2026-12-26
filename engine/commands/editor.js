@@ -1,0 +1,305 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var m = Object.defineProperty;
+var c = (a, e) => m(a, "name", { value: e, configurable: !0 });
+const { UserError, sharp } = require("../lib/util"),
+  { base, svg, out, rnd, heart, vignette, textPng } = require("../lib/img"),
+  LAPLACIAN = { width: 3, height: 3, kernel: [-1, -1, -1, -1, 8, -1, -1, -1, -1], scale: 1, offset: 0 },
+  EFFECTS = {
+    bloody: [
+      "Blood-splattered horror look",
+      async ({ s: a, b: e, w: t, h: o }) => {
+        let r = "";
+        for (let i = 0; i < 16; i++) {
+          const l = rnd(0, t),
+            s = rnd(t * 0.008, t * 0.022),
+            d = rnd(o * 0.06, o * 0.32);
+          r += `<path d="M${l} 0 h${s} v${d} a${s / 2} ${s / 2} 0 0 1 ${-s} 0 z" fill="#a80000"/>`;
+        }
+        const n = svg(
+          t,
+          o,
+          `<defs>${vignette("v", "#5a0000", 0.85)}</defs><rect width="100%" height="100%" fill="#b00000" opacity="0.2"/><rect width="100%" height="100%" fill="url(#v)"/>${r}`,
+        );
+        return out(
+          a(e)
+            .modulate({ saturation: 1.25 })
+            .linear(1.12, -10)
+            .composite([{ input: n }]),
+        );
+      },
+    ],
+    bokeh: [
+      "Blurred background with glowing bokeh lights",
+      async ({ s: a, b: e, w: t, h: o }) => {
+        const r = await a(e).blur(14).toBuffer(),
+          n = svg(
+            t,
+            o,
+            '<defs><radialGradient id="m" cx="50%" cy="50%" r="62%"><stop offset="42%" stop-color="#fff"/><stop offset="100%" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><rect width="100%" height="100%" fill="url(#m)"/>',
+          ),
+          i = await a(e)
+            .ensureAlpha()
+            .composite([{ input: n, blend: "dest-in" }])
+            .png()
+            .toBuffer();
+        let l = "";
+        for (let s = 0; s < 22; s++)
+          l += `<circle cx="${rnd(0, t)}" cy="${rnd(0, o)}" r="${rnd(14, Math.min(t, o) * 0.07)}" fill="#fff" opacity="${rnd(0.08, 0.2).toFixed(2)}"/>`;
+        return out(a(r).composite([{ input: i }, { input: svg(t, o, l) }]));
+      },
+    ],
+    cartoon: [
+      "Cartoon / comic effect",
+      async ({ s: a, b: e }) => {
+        const t = await a(e).median(5).modulate({ saturation: 1.7, brightness: 1.05 }).linear(1.15, -10).toBuffer(),
+          o = await a(e)
+            .greyscale()
+            .blur(1)
+            .convolve(LAPLACIAN)
+            .negate()
+            .threshold(235)
+            .toColourspace("srgb")
+            .png()
+            .toBuffer();
+        return out(a(t).composite([{ input: o, blend: "multiply" }]));
+      },
+    ],
+    dark: [
+      "Dark moody look",
+      async ({ s: a, b: e, w: t, h: o }) =>
+        out(
+          a(e)
+            .modulate({ brightness: 0.55, saturation: 0.8 })
+            .gamma(1.4)
+            .composite([
+              {
+                input: svg(
+                  t,
+                  o,
+                  `<defs>${vignette("v", "#000", 0.85, 30)}</defs><rect width="100%" height="100%" fill="url(#v)"/>`,
+                ),
+              },
+            ]),
+        ),
+    ],
+    demon: [
+      "Demonic red look",
+      async ({ s: a, b: e, w: t, h: o }) =>
+        out(
+          a(e)
+            .modulate({ brightness: 0.7, saturation: 1.1 })
+            .linear(1.3, -35)
+            .tint("#ff2a2a")
+            .composite([
+              {
+                input: svg(
+                  t,
+                  o,
+                  `<defs>${vignette("v", "#000", 0.9, 30)}</defs><rect width="100%" height="100%" fill="url(#v)"/>`,
+                ),
+              },
+            ]),
+        ),
+    ],
+    enhance: [
+      "Sharpen and boost colors",
+      async ({ s: a, b: e }) => out(a(e).normalise().sharpen({ sigma: 1.3 }).modulate({ saturation: 1.15 })),
+    ],
+    gandm: [
+      "Gold & magenta duotone",
+      async ({ s: a, b: e, w: t, h: o }) => {
+        const r = await a(e).greyscale().normalise().toColourspace("srgb").png().toBuffer(),
+          n = svg(
+            t,
+            o,
+            '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff00aa"/><stop offset="1" stop-color="#ffc400"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/>',
+          );
+        return out(
+          a(n)
+            .composite([{ input: r, blend: "soft-light" }])
+            .modulate({ saturation: 1.3 }),
+        );
+      },
+    ],
+    horned: [
+      "Add devil horns",
+      async ({ s: a, b: e, w: t, h: o }) => {
+        const r = c((n) => {
+          const i = c((l) => (n ? t - l : l), "X");
+          return `<path d="M${i(0.36 * t)} ${0.2 * o} Q${i(0.27 * t)} ${0.02 * o} ${i(0.19 * t)} ${0.05 * o} Q${i(0.27 * t)} ${0.11 * o} ${i(0.42 * t)} ${0.22 * o}Z" fill="#b30000" stroke="#350000" stroke-width="${Math.max(2, t * 0.004)}"/>`;
+        }, "horn");
+        return out(
+          a(e)
+            .modulate({ saturation: 1.1 })
+            .composite([{ input: svg(t, o, r(!1) + r(!0)) }]),
+        );
+      },
+    ],
+    kiss: [
+      "Pink glow with floating hearts",
+      async ({ s: a, b: e, w: t, h: o }) => {
+        let r = "";
+        for (let n = 0; n < 16; n++)
+          r += `<path d="${heart(rnd(0, t), rnd(0, o), rnd(t * 0.02, t * 0.06))}" fill="#ff4d94" opacity="${rnd(0.45, 0.9).toFixed(2)}"/>`;
+        return out(
+          a(e)
+            .modulate({ saturation: 1.15, brightness: 1.05 })
+            .composite([{ input: svg(t, o, `<rect width="100%" height="100%" fill="#ff7eb3" opacity="0.18"/>${r}`) }]),
+        );
+      },
+    ],
+    look: [
+      "Cinematic teal-orange look with letterbox",
+      async ({ s: a, b: e, w: t, h: o }) => {
+        const r = svg(
+            t,
+            o,
+            '<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#00a5b5"/><stop offset="1" stop-color="#ff8a3d"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/>',
+          ),
+          n = svg(
+            t,
+            o,
+            `<rect width="100%" height="${o * 0.1}" fill="#000"/><rect y="${o * 0.9}" width="100%" height="${o * 0.1}" fill="#000"/>`,
+          );
+        return out(
+          a(e)
+            .modulate({ saturation: 1.2 })
+            .linear(1.1, -10)
+            .composite([{ input: r, blend: "soft-light" }, { input: n }]),
+        );
+      },
+    ],
+    makeup: [
+      "Soft glam skin and warm tone",
+      async ({ s: a, b: e, w: t, h: o }) => {
+        const r = await a(e).blur(3).modulate({ saturation: 1.15 }).ensureAlpha(0.55).png().toBuffer();
+        return out(
+          a(e)
+            .modulate({ saturation: 1.2, brightness: 1.03 })
+            .composite([
+              { input: r },
+              { input: svg(t, o, '<rect width="100%" height="100%" fill="#ff7a9a" opacity="0.1"/>') },
+            ]),
+        );
+      },
+    ],
+    pencil: [
+      "Pencil drawing",
+      async ({ s: a, b: e }) => {
+        const t = await a(e).greyscale().toColourspace("srgb").png().toBuffer(),
+          o = await a(e).greyscale().negate().blur(12).toColourspace("srgb").png().toBuffer();
+        return out(a(t).composite([{ input: o, blend: "colour-dodge" }]));
+      },
+    ],
+    sketch: [
+      "Line-art sketch",
+      async ({ s: a, b: e }) => out(a(e).greyscale().blur(0.8).convolve(LAPLACIAN).negate().linear(1.5, -60)),
+    ],
+    skull: [
+      "X-ray look with a skull overlay",
+      async ({ s: a, b: e, w: t, h: o }) => {
+        const r = t / 2,
+          n = o * 0.52,
+          i = Math.min(t, o) * 0.2,
+          l = `<g opacity="0.8" fill="#f2f2f2"><circle cx="${r}" cy="${n}" r="${i}"/><rect x="${r - i * 0.6}" y="${n + i * 0.6}" width="${i * 1.2}" height="${i * 0.9}" rx="${i * 0.2}"/></g>
+      <g fill="#050505"><ellipse cx="${r - i * 0.38}" cy="${n - i * 0.05}" rx="${i * 0.26}" ry="${i * 0.3}"/><ellipse cx="${r + i * 0.38}" cy="${n - i * 0.05}" rx="${i * 0.26}" ry="${i * 0.3}"/>
+      <path d="M${r} ${n + i * 0.2} l${-i * 0.12} ${i * 0.3} h${i * 0.24}z"/></g>
+      <g stroke="#050505" stroke-width="${i * 0.04}">${[-0.4, -0.2, 0, 0.2, 0.4].map((s) => `<line x1="${r + i * s}" y1="${n + i * 0.95}" x2="${r + i * s}" y2="${n + i * 1.45}"/>`).join("")}</g>`;
+        return out(
+          a(e)
+            .greyscale()
+            .linear(1.3, -25)
+            .tint("#5aa0ff")
+            .composite([{ input: svg(t, o, l) }]),
+        );
+      },
+    ],
+    zombie: [
+      "Undead green look",
+      async ({ s: a, b: e, w: t, h: o }) =>
+        out(
+          a(e)
+            .modulate({ saturation: 0.6, brightness: 0.8 })
+            .tint("#78b45a")
+            .gamma(1.3)
+            .composite([
+              {
+                input: svg(
+                  t,
+                  o,
+                  `<defs>${vignette("v", "#0b1a05", 0.8, 35)}</defs><rect width="100%" height="100%" fill="url(#v)"/>`,
+                ),
+              },
+            ]),
+        ),
+    ],
+  };
+async function wanted(a, e) {
+  const t = sharp(),
+    { b: o } = await base(a),
+    r = 800,
+    n = 1100,
+    i = svg(
+      r,
+      n,
+      `<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e6c999"/><stop offset="1" stop-color="#c79c64"/></linearGradient></defs>
+    <rect width="${r}" height="${n}" fill="url(#g)"/><rect x="24" y="24" width="${r - 48}" height="${n - 48}" fill="none" stroke="#4a2c12" stroke-width="10"/>
+    <rect x="48" y="48" width="${r - 96}" height="${n - 96}" fill="none" stroke="#4a2c12" stroke-width="3"/><rect x="80" y="260" width="640" height="640" fill="#3b2412"/>`,
+    ),
+    l = await t(o).resize(630, 630, { fit: "cover" }).greyscale().tint("#a67c4a").toBuffer(),
+    s = c(async (f, p) => {
+      const h = await t(f).metadata();
+      return { input: f, top: p, left: Math.round((r - h.width) / 2) };
+    }, "place"),
+    d = await s(await textPng("WANTED", 640, 170, "#3b2412"), 70),
+    u = await s(await textPng("DEAD OR ALIVE", 560, 60, "#3b2412"), 915),
+    g = await s(await textPng(e ? e.slice(0, 22) : "REWARD $1,000,000", 620, 90, "#3b2412"), 985);
+  return t(i)
+    .composite([{ input: l, top: 265, left: 85 }, d, u, g])
+    .jpeg({ quality: 90 })
+    .toBuffer();
+}
+c(wanted, "wanted"),
+  (module.exports = ({ def: a }) => {
+    for (const [e, [t, o]] of Object.entries(EFFECTS))
+      a(e, { cat: "editor", heavy: !0, desc: `${t}. Reply to an image.` }, async (r) => {
+        const n = await r.needMedia("image");
+        await r.image(await o(await base(n.buffer)), `✨ ${e}`);
+      });
+    a(
+      "color",
+      {
+        cat: "editor",
+        heavy: !0,
+        usage: "color <name or #hex>",
+        desc: "Tint an image with a color (default purple). Reply to an image.",
+      },
+      async (e) => {
+        const t = await e.needMedia("image"),
+          o = e.argv[0] || "purple",
+          { s: r, b: n } = await base(t.buffer);
+        try {
+          await e.image(await out(r(n).tint(o)), `🎨 ${o}`);
+        } catch (i) {
+          throw /colou?r/i.test(i.message)
+            ? new UserError("Unknown color. Try a name like *red* or a hex like *#ff8800*.")
+            : i;
+        }
+      },
+    ),
+      a(
+        "wanted",
+        {
+          cat: "editor",
+          heavy: !0,
+          usage: "wanted [name]",
+          desc: 'Put the image on a "WANTED" poster. Reply to an image.',
+        },
+        async (e) => {
+          const t = await e.needMedia("image");
+          await e.image(await wanted(t.buffer, e.args), "🏴‍☠️ WANTED");
+        },
+      );
+  }),
+  (module.exports.EFFECTS = EFFECTS);

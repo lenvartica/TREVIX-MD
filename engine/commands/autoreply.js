@@ -1,0 +1,86 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var y = Object.defineProperty;
+var i = (n, f) => y(n, "name", { value: f, configurable: !0 });
+const { UserError, escRe, bold } = require("../lib/util");
+module.exports = ({ def: n, hooks: f }) => {
+  const u = i((e) => e.get("filters", { chat: {}, group: {}, pm: {} }), "load"),
+    p = i((e, t, o) => (t === "chat" ? (e.chat[o] ||= {}) : e[t]), "bucket"),
+    h = i((e) => {
+      const t = e.indexOf(":");
+      if (t < 1) return null;
+      const o = e.slice(0, t).trim().toLowerCase(),
+        r = e.slice(t + 1).trim();
+      return o && r ? { kw: o, rp: r } : null;
+    }, "parse"),
+    w = { filter: ["chat", "this chat"], gfilter: ["group", "all groups"], pfilter: ["pm", "all private chats"] };
+  for (const [e, [t, o]] of Object.entries(w))
+    n(
+      e,
+      {
+        cat: "autoreply",
+        owner: !0,
+        usage: `${e} keyword: reply text`,
+        desc: `Auto-reply to a word in ${o}. Without arguments it lists them.`,
+      },
+      async (r) => {
+        const a = u(r);
+        if (!r.args) {
+          const l = p(a, t, r.chat),
+            c = Object.entries(l);
+          return r.reply(
+            c.length
+              ? c.map(([m, g]) => `• ${bold(m)} → ${g}`).join(`
+`)
+              : `No filters for ${o}.
+Add one: *${r.var("PREFIX")}${e} hello: Hi there!*`,
+            { title: `Filters (${o})` },
+          );
+        }
+        const s = h(r.args);
+        if (!s) throw new UserError(`Format: *${r.var("PREFIX")}${e} keyword: reply text*`);
+        (p(a, t, r.chat)[s.kw] = s.rp), r.set("filters", a), await r.reply(`✅ Filter saved for ${o}: *${s.kw}*`);
+      },
+    );
+  const d = { stop: "chat", gstop: "group", pstop: "pm" };
+  for (const [e, t] of Object.entries(d))
+    n(
+      e,
+      {
+        cat: "autoreply",
+        owner: !0,
+        usage: `${e} <keyword> | ${e} all`,
+        desc: `Remove ${t === "chat" ? "a filter from this chat" : t === "group" ? "a group filter" : "a private-chat filter"}.`,
+      },
+      async (o) => {
+        const r = u(o),
+          a = p(r, t, o.chat),
+          s = o.args.trim().toLowerCase();
+        if (!s) throw new UserError("Which keyword? Use *all* to remove every filter in this scope.");
+        if (s === "all") for (const l of Object.keys(a)) delete a[l];
+        else if (a[s] !== void 0) delete a[s];
+        else throw new UserError("No filter with that keyword.");
+        o.set("filters", r), await o.reply(s === "all" ? "🧹 All filters removed." : `🗑️ Filter *${s}* removed.`);
+      },
+    );
+  f.push({
+    name: "autoreply",
+    run: i(async (e) => {
+      if (e.fromMe || !e.fresh || !e.text || e.text.startsWith(e.prefix || ".") || e.chat === "status@broadcast")
+        return !1;
+      const t = e.get("filters", null);
+      if (!t) return !1;
+      const o = [t.chat?.[e.chat], e.isGroup ? t.group : t.pm].filter(Boolean),
+        r = e.text.toLowerCase();
+      for (const a of o)
+        for (const [s, l] of Object.entries(a))
+          if (new RegExp(`(^|[^\\p{L}\\p{N}])${escRe(s)}($|[^\\p{L}\\p{N}])`, "iu").test(r))
+            return (
+              e.cooldown(5, "filter:" + s) &&
+                (await e.send({ text: l.replace(/\{name\}/gi, e.name || "") }, { quoted: e.msg })),
+              !1
+            );
+      return !1;
+    }, "run"),
+  });
+};

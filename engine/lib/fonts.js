@@ -1,0 +1,158 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var c = Object.defineProperty;
+var n = (e, t) => c(e, "name", { value: t, configurable: !0 });
+const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+  a = "abcdefghijklmnopqrstuvwxyz",
+  D = "0123456789",
+  cp = n((e) => String.fromCodePoint(e), "cp");
+function alpha(e, t, r, l = {}) {
+  const o = new Map();
+  if (e) for (let s = 0; s < 26; s++) o.set(A[s], cp(e + s));
+  if (t) for (let s = 0; s < 26; s++) o.set(a[s], cp(t + s));
+  if (r) for (let s = 0; s < 10; s++) o.set(D[s], cp(r + s));
+  for (const [s, i] of Object.entries(l)) o.set(s, i);
+  return o;
+}
+n(alpha, "alpha");
+const pairs = n((e, t) => {
+    const r = new Map(),
+      l = [...e],
+      o = [...t];
+    return l.forEach((s, i) => o[i] && r.set(s, o[i])), r;
+  }, "pairs"),
+  SCRIPT_HOLES = { B: "ℬ", E: "ℰ", F: "ℱ", H: "ℋ", I: "ℐ", L: "ℒ", M: "ℳ", R: "ℛ", e: "ℯ", g: "ℊ", o: "ℴ" },
+  FRAKTUR_HOLES = { C: "ℭ", H: "ℌ", I: "ℑ", R: "ℜ", Z: "ℨ" },
+  DOUBLE_HOLES = { C: "ℂ", H: "ℍ", N: "ℕ", P: "ℙ", Q: "ℚ", R: "ℝ", Z: "ℤ" },
+  SUP = pairs(a + D + "+-=()", "ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖᵠʳˢᵗᵘᵛʷˣʸᶻ⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾"),
+  SUB = pairs("aeoxhklmnpst" + D + "+-=()", "ₐₑₒₓₕₖₗₘₙₚₛₜ₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎"),
+  SMALLCAPS = pairs(a, "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀsᴛᴜᴠᴡxʏᴢ"),
+  FLIP = pairs(a + `.,!?'"()[]&_;`, "ɐqɔpǝɟƃɥᴉɾʞlɯuodbɹsʇnʌʍxʎz˙'¡¿,„)(][⅋‾؛"),
+  BRACKET = (() => {
+    const e = new Map();
+    for (let t = 0; t < 26; t++) e.set(a[t], cp(9372 + t)), e.set(A[t], cp(9372 + t));
+    return e;
+  })(),
+  BLACKCIRCLE = (() => {
+    const e = new Map();
+    for (let t = 0; t < 26; t++) e.set(A[t], cp(127312 + t)), e.set(a[t], cp(127312 + t));
+    return e;
+  })(),
+  SQUARED = (() => {
+    const e = new Map();
+    for (let t = 0; t < 26; t++) e.set(A[t], cp(127280 + t)), e.set(a[t], cp(127280 + t));
+    return e;
+  })(),
+  BLACKSQUARE = (() => {
+    const e = new Map();
+    for (let t = 0; t < 26; t++) e.set(A[t], cp(127344 + t)), e.set(a[t], cp(127344 + t));
+    return e;
+  })(),
+  CIRCLED = (() => {
+    const e = alpha(9398, 9424);
+    e.set("0", "⓪");
+    for (let t = 1; t <= 9; t++) e.set(String(t), cp(9312 + t - 1));
+    return e;
+  })(),
+  FULLWIDTH = (() => {
+    const e = new Map();
+    for (let t = 33; t <= 126; t++) e.set(String.fromCharCode(t), cp(65281 + t - 33));
+    return e.set(" ", "　"), e;
+  })(),
+  mapper = n(
+    (e, { upperFold: t = !1, lowerFold: r = !1 } = {}) =>
+      (l) =>
+        [...l].map((o) => e.get(t ? o.toUpperCase() : r ? o.toLowerCase() : o) ?? e.get(o) ?? o).join(""),
+    "mapper",
+  ),
+  combine = n((e) => (t) => [...t].map((r) => (/\s/.test(r) ? r : r + e)).join(""), "combine"),
+  STYLES = [
+    ["bold", "Bold", mapper(alpha(120276, 120302, 120812))],
+    ["boldserif", "Bold Serif", mapper(alpha(119808, 119834, 120782))],
+    ["italic", "Italic", mapper(alpha(120328, 120354))],
+    ["bolditalic", "Bold Italic", mapper(alpha(120380, 120406))],
+    ["serifitalic", "Serif Italic", mapper(alpha(119860, 119886, 0, { h: "ℎ" }))],
+    ["serifbolditalic", "Serif Bold Italic", mapper(alpha(119912, 119938))],
+    ["script", "Script", mapper(alpha(119964, 119990, 0, SCRIPT_HOLES))],
+    ["boldscript", "Bold Script", mapper(alpha(120016, 120042))],
+    ["fraktur", "Fraktur", mapper(alpha(120068, 120094, 0, FRAKTUR_HOLES))],
+    ["boldfraktur", "Bold Fraktur", mapper(alpha(120172, 120198))],
+    ["doublestruck", "Double-struck", mapper(alpha(120120, 120146, 120792, DOUBLE_HOLES))],
+    ["mono", "Monospace", mapper(alpha(120432, 120458, 120822))],
+    ["sans", "Sans", mapper(alpha(120224, 120250, 120802))],
+    ["circled", "Circled", mapper(CIRCLED)],
+    ["blackcircled", "Black Circled", mapper(BLACKCIRCLE)],
+    ["squared", "Squared", mapper(SQUARED)],
+    ["blacksquared", "Black Squared", mapper(BLACKSQUARE)],
+    ["bracketed", "Bracketed", mapper(BRACKET)],
+    ["fullwidth", "Fullwidth", mapper(FULLWIDTH)],
+    ["smallcaps", "Small Caps", mapper(SMALLCAPS, { lowerFold: !0 })],
+    ["superscript", "Superscript", mapper(SUP, { lowerFold: !0 })],
+    ["subscript", "Subscript", mapper(SUB, { lowerFold: !0 })],
+    [
+      "upsidedown",
+      "Upside Down",
+      (e) =>
+        [...e.toLowerCase()]
+          .map((t) => FLIP.get(t) ?? t)
+          .reverse()
+          .join(""),
+    ],
+    ["strike", "Strikethrough", combine("̶")],
+    ["underline", "Underline", combine("̲")],
+    ["doubleunderline", "Double Underline", combine("̳")],
+    ["slash", "Slashed", combine("̸")],
+    ["spaced", "Spaced Out", (e) => [...e].join(" ")],
+    ["dotted", "Dotted", (e) => [...e].map((t) => (/\s/.test(t) ? t : t + "̇")).join("")],
+  ],
+  byId = new Map(STYLES.map(([e, t, r], l) => [e, { id: e, label: t, fn: r, n: l + 1 }])),
+  norm = n(
+    (e) =>
+      String(e || "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, ""),
+    "norm",
+  ),
+  ALIASES = {
+    serif: "boldserif",
+    cursive: "boldscript",
+    gothic: "boldfraktur",
+    medieval: "boldfraktur",
+    typewriter: "mono",
+    monospace: "mono",
+    bubble: "circled",
+    bubbles: "circled",
+    blackbubble: "blackcircled",
+    wide: "fullwidth",
+    vapor: "fullwidth",
+    vaporwave: "fullwidth",
+    tiny: "superscript",
+    sup: "superscript",
+    sub: "subscript",
+    flip: "upsidedown",
+    upside: "upsidedown",
+    strikethrough: "strike",
+    small: "smallcaps",
+    caps: "smallcaps",
+    double: "doublestruck",
+    outline: "doublestruck",
+    box: "squared",
+    bold: "bold",
+  };
+function find(e) {
+  const t = norm(e);
+  if (!t) return null;
+  if (/^\d+$/.test(t)) return STYLES[Number(t) - 1] ? byId.get(STYLES[Number(t) - 1][0]) : null;
+  if (byId.has(t)) return byId.get(t);
+  if (ALIASES[t]) return byId.get(ALIASES[t]);
+  for (const r of byId.values()) if (norm(r.label) === t) return r;
+  return null;
+}
+n(find, "find");
+const apply = n((e, t) => {
+    const r = find(e);
+    if (!r) throw new Error(`Unknown font style "${e}"`);
+    return r.fn(String(t));
+  }, "apply"),
+  list = n(() => [...byId.values()], "list");
+module.exports = { STYLES, list, find, apply, ALIASES };

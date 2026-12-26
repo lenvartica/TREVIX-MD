@@ -1,0 +1,74 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var d = Object.defineProperty;
+var m = (s, c) => d(s, "name", { value: c, configurable: !0 });
+const { UserError, bold } = require("../lib/util");
+module.exports = ({ def: s }) => {
+  const c = m(() => require("./index"), "idx");
+  s(
+    "plugin",
+    {
+      cat: "plugin",
+      owner: !0,
+      core: !0,
+      usage: "plugin [category | command]",
+      desc: 'List command categories, or the commands in one. Categories can be switched off with "remove".',
+    },
+    async (e) => {
+      const { categories: t, registry: o } = c(),
+        i = e.get("disabledCats", []),
+        n = e.argv[0]?.toLowerCase();
+      if (!n)
+        return e.reply(
+          [...t.entries()]
+            .sort(([a], [g]) => a.localeCompare(g))
+            .map(([a, g]) => `${i.includes(a) ? "⛔" : "✅"} ${bold(a)} — ${g.length} command(s)`).join(`
+`) +
+            `
+
+See one: *${e.var("PREFIX")}plugin <category>*
+Switch off: *${e.var("PREFIX")}remove <category>*
+Switch on: *${e.var("PREFIX")}remove <category> on*`,
+          { title: "Plugins" },
+        );
+      if (t.has(n))
+        return e.reply(
+          t.get(n).map((a) => `• ${bold(a.name)} — ${a.desc || ""}`).join(`
+`),
+          { title: `${n} plugin` },
+        );
+      const r = o.get(n);
+      if (r)
+        return e.reply(`${bold(r.name)} belongs to the *${r.cat}* plugin.
+${r.desc || ""}`);
+      throw new UserError("No such plugin or command.");
+    },
+  ),
+    s(
+      "remove",
+      {
+        cat: "plugin",
+        owner: !0,
+        core: !0,
+        usage: "remove <category> [on]",
+        desc: 'Switch a whole command category off (or back on with "on").',
+      },
+      async (e) => {
+        const { categories: t } = c(),
+          o = e.argv[0]?.toLowerCase();
+        if (!o || !t.has(o)) throw new UserError(`Pick a category: ${[...t.keys()].join(", ")}`);
+        if (["plugin", "vars"].includes(o))
+          throw new UserError("That category is needed to manage the bot and cannot be switched off.");
+        const i = /^on$/i.test(e.argv[1] || "");
+        e.update("disabledCats", [], (n) => {
+          const r = n.indexOf(o);
+          i && r >= 0 && n.splice(r, 1), !i && r < 0 && n.push(o);
+        }),
+          await e.reply(
+            i
+              ? `✅ *${o}* commands are back on.`
+              : `⛔ *${o}* commands are switched off. Bring them back with *${e.var("PREFIX")}remove ${o} on*`,
+          );
+      },
+    );
+};

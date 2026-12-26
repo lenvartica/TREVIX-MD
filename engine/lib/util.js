@@ -1,0 +1,897 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var w = Object.defineProperty;
+var o = (t, e) => w(t, "name", { value: e, configurable: !0 });
+const fs = require("fs"),
+  os = require("os"),
+  path = require("path"),
+  crypto = require("crypto"),
+  { spawn } = require("child_process"),
+  ROOT = path.join(__dirname, "..");
+function pickTmp() {
+  const t = [
+    process.env.BOT_TMP,
+    path.join(ROOT, ".tmp"),
+    path.join(process.cwd(), ".tmp"),
+    path.join(os.tmpdir(), "tanda"),
+    path.join(os.homedir?.() || ROOT, ".trevix-tmp"),
+  ].filter(Boolean);
+  for (const e of t)
+    try {
+      fs.mkdirSync(e, { recursive: !0 });
+      const r = path.join(e, `.w${process.pid}`);
+      return fs.writeFileSync(r, "ok"), fs.rmSync(r, { force: !0 }), e;
+    } catch {}
+  return os.tmpdir();
+}
+o(pickTmp, "pickTmp");
+const TMP = pickTmp();
+process.env.TMPDIR = process.env.TMP = process.env.TEMP = TMP;
+class UserError extends Error {
+  static {
+    o(this, "UserError");
+  }
+}
+const lazy = o((t) => {
+    let e;
+    return () => (e ||= require(t));
+  }, "lazy"),
+  sharp = lazy("sharp");
+let ffBin;
+function findFfmpeg() {
+  if (ffBin !== void 0) return ffBin;
+  const t = [process.env.FFMPEG_PATH];
+  try {
+    t.push(require("ffmpeg-static"));
+  } catch {}
+  t.push("ffmpeg");
+  for (const e of t.filter(Boolean))
+    try {
+      if (e !== "ffmpeg" && !fs.existsSync(e)) continue;
+      if (e !== "ffmpeg" && process.platform !== "win32")
+        try {
+          fs.chmodSync(e, 493);
+        } catch {}
+      const r = require("child_process").spawnSync(e, ["-version"], {
+        timeout: 15e3,
+        stdio: "ignore",
+        env: process.env,
+      });
+      if (!r.error && r.status === 0) return (ffBin = e);
+    } catch {}
+  return (ffBin = null);
+}
+o(findFfmpeg, "findFfmpeg");
+const hasFfmpeg = o(() => !!findFfmpeg(), "hasFfmpeg"),
+  ffmpegBin = o(() => findFfmpeg() || "ffmpeg", "ffmpegBin");
+function bold(t) {
+  return [...String(t)]
+    .map((e) => {
+      const r = e.codePointAt(0);
+      return r >= 65 && r <= 90
+        ? String.fromCodePoint(120276 + r - 65)
+        : r >= 97 && r <= 122
+          ? String.fromCodePoint(120302 + r - 97)
+          : r >= 48 && r <= 57
+            ? String.fromCodePoint(120812 + r - 48)
+            : e;
+    })
+    .join("");
+}
+o(bold, "bold");
+const escRe = o((t) => String(t).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "escRe"),
+  escXml = o(
+    (t) =>
+      String(t).replace(
+        /[<>&'"]/g,
+        (e) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[e],
+      ),
+    "escXml",
+  ),
+  sleep = o((t) => new Promise((e) => setTimeout(e, t)), "sleep"),
+  pick = o((t) => t[Math.floor(Math.random() * t.length)], "pick"),
+  isUrl = o((t) => /^https?:\/\/\S+$/i.test(String(t || "").trim()), "isUrl"),
+  findUrl = o((t) => (String(t || "").match(/https?:\/\/[^\s]+/i) || [])[0], "findUrl"),
+  fmtBytes = o(
+    (t) =>
+      t > 1e9 ? (t / 1e9).toFixed(2) + " GB" : t > 1e6 ? (t / 1e6).toFixed(1) + " MB" : (t / 1e3).toFixed(0) + " KB",
+    "fmtBytes",
+  );
+function fmtDur(t) {
+  t = Math.max(0, Math.floor(t));
+  const e = Math.floor(t / 86400),
+    r = Math.floor((t % 86400) / 3600),
+    n = Math.floor((t % 3600) / 60),
+    i = t % 60;
+  return [e && e + "d", (e || r) && r + "h", (e || r || n) && n + "m", i + "s"].filter(Boolean).join(" ");
+}
+o(fmtDur, "fmtDur");
+function tzParts(t, e = new Date()) {
+  let r;
+  try {
+    r = new Intl.DateTimeFormat("en-GB", {
+      timeZone: t,
+      hour12: !1,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      weekday: "long",
+    });
+  } catch {
+    r = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "UTC",
+      hour12: !1,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      weekday: "long",
+    });
+  }
+  const n = {};
+  for (const i of r.formatToParts(e)) n[i.type] = i.value;
+  return (
+    n.hour === "24" && (n.hour = "00"),
+    {
+      h: n.hour,
+      mi: n.minute,
+      s: n.second,
+      weekday: n.weekday,
+      date: `${n.day}/${n.month}/${n.year}`,
+      time: `${n.hour}:${n.minute}`,
+      iso: `${n.year}-${n.month}-${n.day}`,
+    }
+  );
+}
+o(tzParts, "tzParts");
+function nextClock(t, e, r) {
+  const n = Date.now(),
+    i = tzParts(t, new Date(n));
+  let a = e * 60 + r - (Number(i.h) * 60 + Number(i.mi));
+  return a <= 0 && (a += 1440), n + a * 6e4 - Number(i.s) * 1e3;
+}
+o(nextClock, "nextClock");
+function parseDuration(t) {
+  const e = /(\d+(?:\.\d+)?)\s*(d|h|m|s)/gi;
+  let r = 0,
+    n = !1,
+    i;
+  for (; (i = e.exec(t)); ) (n = !0), (r += Number(i[1]) * { d: 864e5, h: 36e5, m: 6e4, s: 1e3 }[i[2].toLowerCase()]);
+  return n ? r : null;
+}
+o(parseDuration, "parseDuration");
+function parseTs(t) {
+  if (t == null || t === "") return null;
+  const e = String(t).split(":").map(Number);
+  return e.some(Number.isNaN) ? null : e.reduce((r, n) => r * 60 + n, 0);
+}
+o(parseTs, "parseTs");
+const UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+function progressBar(t, e = 10) {
+  const r = Math.max(0, Math.min(100, Number.isFinite(+t) ? Math.round(+t) : 0)),
+    n = Math.round((r / 100) * e);
+  return `[${"█".repeat(n)}${"░".repeat(e - n)}] ${r}%`;
+}
+o(progressBar, "progressBar");
+const envNum = o((t, e) => {
+    const r = Number(process.env[t]);
+    return Number.isFinite(r) && r > 0 ? r : e;
+  }, "envNum"),
+  maxDownloadBytes = o(() => envNum("MAX_DOWNLOAD_MB", 150) * 1024 * 1024, "maxDownloadBytes"),
+  maxMediaMinutes = o(() => envNum("MAX_MEDIA_MINUTES", 60), "maxMediaMinutes"),
+  maxMediaMb = o(() => envNum("MAX_MEDIA_MB", 100), "maxMediaMb");
+function netError(t, e) {
+  let r = "the server";
+  try {
+    r = new URL(t).hostname;
+  } catch {}
+  const n = e?.cause?.code || e?.code || "";
+  return e?.name === "TimeoutError" || e?.name === "AbortError" || n === "UND_ERR_CONNECT_TIMEOUT"
+    ? new Error(`Timed out waiting for ${r}`)
+    : n === "ENOTFOUND" || n === "EAI_AGAIN"
+      ? new Error(`Could not find ${r} (DNS/network problem on the bot's host)`)
+      : n === "ECONNREFUSED" || n === "ECONNRESET" || n === "EPIPE"
+        ? new Error(`Connection to ${r} was refused or dropped (${n})`)
+        : /CERT|SSL|TLS/i.test(n)
+          ? new Error(`Secure connection to ${r} failed (${n})`)
+          : new Error(`Network error talking to ${r}${n ? " (" + n + ")" : ""}`);
+}
+o(netError, "netError");
+const RETRYABLE = new Set([429, 500, 502, 503, 504]);
+async function http(t, e = {}) {
+  const {
+    method: r = "GET",
+    headers: n = {},
+    body: i,
+    timeout: a = 3e4,
+    maxBytes: l = maxDownloadBytes(),
+    as: u = "buffer",
+    retries: s = r === "GET" ? 1 : 0,
+  } = e;
+  let c;
+  for (let p = 0; ; p++) {
+    try {
+      c = await fetch(t, {
+        method: r,
+        headers: { "user-agent": UA, ...n },
+        body: i,
+        signal: AbortSignal.timeout(a),
+        redirect: "follow",
+      });
+    } catch (f) {
+      if (p < s) {
+        await sleep(600 * (p + 1));
+        continue;
+      }
+      throw netError(t, f);
+    }
+    if (!c.ok && RETRYABLE.has(c.status) && p < s) {
+      try {
+        await c.arrayBuffer();
+      } catch {}
+      await sleep(800 * (p + 1));
+      continue;
+    }
+    break;
+  }
+  if (!c.ok) {
+    let p = "";
+    try {
+      p = (await c.text()).slice(0, 160).replace(/\s+/g, " ");
+    } catch {}
+    throw new Error(`HTTP ${c.status} from ${new URL(t).hostname}${p ? " - " + p : ""}`);
+  }
+  if (u === "response") return c;
+  if (u === "json") return c.json();
+  if (u === "text") return c.text();
+  const d = Number(c.headers.get("content-length") || 0);
+  if (d > l) throw new UserError(`File is too large (${fmtBytes(d)}).`);
+  const m = await c.arrayBuffer();
+  if (m.byteLength > l) throw new UserError(`File is too large (${fmtBytes(m.byteLength)}).`);
+  return Buffer.from(m);
+}
+o(http, "http");
+const getJson = o((t, e) => http(t, { ...e, as: "json" }), "getJson"),
+  getText = o((t, e) => http(t, { ...e, as: "text" }), "getText");
+async function download(t, e = {}) {
+  const r = await http(t, { ...e, as: "response" }),
+    n = Number(r.headers.get("content-length") || 0),
+    i = e.maxBytes || maxDownloadBytes();
+  if (n > i) throw new UserError(`File is too large (${fmtBytes(n)}).`);
+  const a = Buffer.from(await r.arrayBuffer());
+  if (a.length > i) throw new UserError(`File is too large (${fmtBytes(a.length)}).`);
+  const u =
+    ((r.headers.get("content-disposition") || "").match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i) || [])[1] ||
+    decodeURIComponent(new URL(r.url).pathname.split("/").pop() || "file");
+  return { buffer: a, mime: (r.headers.get("content-type") || "").split(";")[0], name: u };
+}
+o(download, "download");
+function run(t, e, { timeout: r = 12e4 } = {}) {
+  return new Promise((n, i) => {
+    const a = spawn(t, e, { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, TMPDIR: TMP, TMP, TEMP: TMP } });
+    let l = "",
+      u = "";
+    const s = setTimeout(() => {
+      a.kill("SIGKILL"), i(new Error("Process timed out"));
+    }, r);
+    a.stdout.on("data", (c) => {
+      (l += c), l.length > 2e6 && (l = l.slice(-1e6));
+    }),
+      a.stderr.on("data", (c) => {
+        (u += c), u.length > 4e4 && (u = u.slice(-2e4));
+      }),
+      a.on("error", (c) => {
+        clearTimeout(s), i(c);
+      }),
+      a.on("close", (c) => {
+        clearTimeout(s),
+          c === 0
+            ? n({ out: l, err: u })
+            : i(
+                new Error(
+                  (
+                    u
+                      .trim()
+                      .split(
+                        `
+`,
+                      )
+                      .slice(-3)
+                      .join(" ") || `exit code ${c}`
+                  ).slice(0, 400),
+                ),
+              );
+      });
+  });
+}
+o(run, "run");
+const tmp = o((t) => path.join(TMP, crypto.randomBytes(8).toString("hex") + (t ? "." + t : "")), "tmp"),
+  rm = o((...t) => {
+    for (const e of t)
+      try {
+        fs.rmSync(e, { recursive: !0, force: !0 });
+      } catch {}
+  }, "rm"),
+  ffmpeg = o(
+    (t, e) => run(ffmpegBin(), ["-y", "-hide_banner", "-loglevel", "error", ...t], { timeout: 24e4, ...e }),
+    "ffmpeg",
+  );
+async function ff(t, { inExt: e = "bin", outExt: r = "mp4", args: n = [] }) {
+  const i = tmp(e),
+    a = tmp(r);
+  fs.writeFileSync(i, t);
+  try {
+    await ffmpeg(typeof n == "function" ? n(i, a) : ["-i", i, ...n, a]);
+    const l = fs.readFileSync(a);
+    if (!l.length) throw new Error("Conversion produced an empty file");
+    return l;
+  } finally {
+    rm(i, a);
+  }
+}
+o(ff, "ff");
+async function imageToWebp(t, { crop: e = !1, circle: r = !1 } = {}) {
+  const n = sharp();
+  let i = n(t).rotate();
+  if (
+    ((i = e
+      ? i.resize(512, 512, { fit: "cover" })
+      : i.resize(512, 512, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })),
+    r)
+  ) {
+    const a = Buffer.from('<svg width="512" height="512"><circle cx="256" cy="256" r="256" fill="#fff"/></svg>');
+    i = n(await i.ensureAlpha().png().toBuffer()).composite([{ input: a, blend: "dest-in" }]);
+  }
+  return i.webp({ quality: 80 }).toBuffer();
+}
+o(imageToWebp, "imageToWebp");
+function videoToWebp(t, e = "mp4") {
+  return ff(t, {
+    inExt: e,
+    outExt: "webp",
+    args: [
+      "-vcodec",
+      "libwebp",
+      "-vf",
+      "scale=512:512:force_original_aspect_ratio=decrease,fps=15,pad=512:512:-1:-1:color=0x00000000,format=rgba",
+      "-loop",
+      "0",
+      "-t",
+      "8",
+      "-an",
+      "-lossless",
+      "0",
+      "-q:v",
+      "45",
+      "-compression_level",
+      "6",
+    ],
+  });
+}
+o(videoToWebp, "videoToWebp");
+async function withExif(t, e, r, n = crypto.randomBytes(16).toString("hex")) {
+  const { Image: i } = require("node-webpmux"),
+    a = new i();
+  await a.load(t);
+  const l = { "sticker-pack-id": n, "sticker-pack-name": e, "sticker-pack-publisher": r, emojis: ["✨"] },
+    u = Buffer.from([73, 73, 42, 0, 8, 0, 0, 0, 1, 0, 65, 87, 7, 0, 0, 0, 0, 0, 22, 0, 0, 0]),
+    s = Buffer.from(JSON.stringify(l), "utf8"),
+    c = Buffer.concat([u, s]);
+  return c.writeUIntLE(s.length, 14, 4), (a.exif = c), a.save(null);
+}
+o(withExif, "withExif");
+async function readExif(t) {
+  const { Image: e } = require("node-webpmux"),
+    r = new e();
+  if ((await r.load(t), !r.exif)) return null;
+  const n = r.exif.toString("utf8"),
+    i = n.indexOf("{");
+  if (i < 0) return null;
+  try {
+    return JSON.parse(n.slice(i));
+  } catch {
+    return null;
+  }
+}
+o(readExif, "readExif");
+async function webpToMp4(t) {
+  const e = sharp(),
+    r = await e(t, { animated: !0 }).metadata(),
+    n = r.pages || 1,
+    i = tmp();
+  fs.mkdirSync(i, { recursive: !0 });
+  try {
+    const a = Math.min(n, 150);
+    for (let p = 0; p < a; p++) {
+      const f = await e(t, { page: p, pages: 1 }).flatten({ background: "#ffffff" }).png().toBuffer();
+      fs.writeFileSync(path.join(i, `f${String(p).padStart(4, "0")}.png`), f);
+    }
+    const l = Array.isArray(r.delay) && r.delay[0] > 0 ? r.delay[0] : 100,
+      u = a > 1 ? Math.min(30, Math.max(1, 1e3 / l)) : 1,
+      s = tmp("mp4"),
+      c = a > 1 ? 1 : 3,
+      d = [
+        "-framerate",
+        String(u),
+        "-i",
+        path.join(i, "f%04d.png"),
+        "-vf",
+        "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-movflags",
+        "+faststart",
+      ];
+    a === 1 && (d.splice(0, 0, "-loop", "1"), d.push("-t", String(c))), await ffmpeg([...d, s]);
+    const m = fs.readFileSync(s);
+    return rm(s), m;
+  } finally {
+    rm(i);
+  }
+}
+o(webpToMp4, "webpToMp4");
+const YTDLP_PATH = path.join(TMP, process.platform === "win32" ? "yt-dlp.exe" : "yt-dlp"),
+  YTDLP_PY = path.join(TMP, "yt-dlp.pyz");
+let ytReady = null,
+  ytRunner = null,
+  ytRefreshedAt = 0,
+  ytNoJs = !1;
+function ytDlpAsset() {
+  return process.platform === "win32"
+    ? "yt-dlp.exe"
+    : process.platform === "darwin"
+      ? "yt-dlp_macos"
+      : process.platform === "linux" && process.arch === "arm64"
+        ? "yt-dlp_linux_aarch64"
+        : process.platform === "linux" && process.arch === "arm"
+          ? "yt-dlp_linux_armv7l"
+          : process.platform === "linux" && process.arch === "x64"
+            ? "yt-dlp_linux"
+            : null;
+}
+o(ytDlpAsset, "ytDlpAsset");
+function validYtDlp(t, e = 0) {
+  try {
+    const r = fs.statSync(t);
+    return r.isFile() && r.size > e;
+  } catch {
+    return !1;
+  }
+}
+o(validYtDlp, "validYtDlp");
+function probeYt(t, e = []) {
+  try {
+    const r = require("child_process").spawnSync(t, [...e, "--version"], {
+      timeout: 12e4,
+      encoding: "utf8",
+      env: { ...process.env, TMPDIR: TMP, TMP, TEMP: TMP },
+    });
+    return r.error
+      ? { ok: !1, why: r.error.code || r.error.message }
+      : r.status === 0 && /^\d{4}\.\d{1,2}\.\d{1,2}/.test(String(r.stdout).trim())
+        ? { ok: !0, version: String(r.stdout).trim() }
+        : {
+            ok: !1,
+            why: String(r.stderr || r.stdout || `exit ${r.status}`)
+              .trim()
+              .split(
+                `
+`,
+              )
+              .slice(-2)
+              .join(" ")
+              .slice(0, 200),
+          };
+  } catch (r) {
+    return { ok: !1, why: r.message };
+  }
+}
+o(probeYt, "probeYt");
+async function fetchYtAsset(t, e) {
+  const r = `https://github.com/yt-dlp/yt-dlp/releases/latest/download/${t}`,
+    n = await http(r, { timeout: 24e4, maxBytes: 25e7 });
+  if (!n || n.length < 500 * 1024) throw new Error("The downloaded yt-dlp file is incomplete.");
+  const i = `${e}.download`;
+  try {
+    fs.writeFileSync(i, n, { mode: 493 }), fs.renameSync(i, e);
+  } finally {
+    rm(i);
+  }
+  if (process.platform !== "win32")
+    try {
+      fs.chmodSync(e, 493);
+    } catch {}
+}
+o(fetchYtAsset, "fetchYtAsset");
+function findPython() {
+  for (const t of [process.env.PYTHON, "python3", "python"].filter(Boolean))
+    try {
+      const e = require("child_process").spawnSync(
+        t,
+        ["-c", "import sys;print(sys.version_info[0]*100+sys.version_info[1])"],
+        { timeout: 1e4, encoding: "utf8" },
+      );
+      if (!e.error && e.status === 0 && Number(String(e.stdout).trim()) >= 309) return t;
+    } catch {}
+  return null;
+}
+o(findPython, "findPython");
+function ensureYtDlp({ refresh: t = !1 } = {}) {
+  return process.env.YTDLP_PATH
+    ? validYtDlp(process.env.YTDLP_PATH)
+      ? ((ytRunner = { cmd: process.env.YTDLP_PATH, pre: [], managed: !1 }), Promise.resolve(process.env.YTDLP_PATH))
+      : Promise.reject(new UserError(`YTDLP_PATH does not point to an existing file: ${process.env.YTDLP_PATH}`))
+    : ((ytReady && !t) ||
+        (ytReady = (async () => {
+          const e = [],
+            r = o((a, l, u, s) => ((ytRunner = { cmd: a, pre: l, managed: u, file: s }), a), "use");
+          if (!t) {
+            const a = probeYt("yt-dlp");
+            if (a.ok) return r("yt-dlp", [], !1);
+            e.push(`PATH: ${a.why}`);
+          }
+          const n = ytDlpAsset();
+          if (n) {
+            t && rm(YTDLP_PATH),
+              validYtDlp(YTDLP_PATH, 500 * 1024) || (rm(YTDLP_PATH), await fetchYtAsset(n, YTDLP_PATH));
+            const a = probeYt(YTDLP_PATH);
+            if (a.ok) return r(YTDLP_PATH, [], !0, YTDLP_PATH);
+            e.push(`binary: ${a.why}`), rm(YTDLP_PATH);
+          }
+          const i = findPython();
+          if (i) {
+            t && rm(YTDLP_PY),
+              validYtDlp(YTDLP_PY, 500 * 1024) || (rm(YTDLP_PY), await fetchYtAsset("yt-dlp", YTDLP_PY));
+            const a = probeYt(i, [YTDLP_PY]);
+            if (a.ok) return r(i, [YTDLP_PY], !0, YTDLP_PY);
+            e.push(`python: ${a.why}`);
+          } else e.push("python 3.9+ not found");
+          throw new Error(e.join(" | "));
+        })().catch((e) => {
+          throw (
+            ((ytReady = null),
+            (ytRunner = null),
+            new UserError(
+              "The downloader engine (yt-dlp) could not start on this host (" +
+                String(e.message).slice(0, 260) +
+                "). Owner: install yt-dlp on the panel (pip install -U yt-dlp) or set YTDLP_PATH, then try again.",
+            ))
+          );
+        })),
+      ytReady);
+}
+o(ensureYtDlp, "ensureYtDlp");
+async function runYtDlp(t, e) {
+  await ensureYtDlp();
+  try {
+    return await run(ytRunner.cmd, [...ytRunner.pre, ...t], { timeout: e });
+  } catch (r) {
+    if ((r.code === "ENOENT" || r.code === "EACCES") && !process.env.YTDLP_PATH)
+      return await ensureYtDlp({ refresh: !0 }), run(ytRunner.cmd, [...ytRunner.pre, ...t], { timeout: e });
+    throw r;
+  }
+}
+o(runYtDlp, "runYtDlp");
+const cleanYtMsg = o(
+  (t) =>
+    String(t || "")
+      .replace(/^ERROR:\s*/i, "")
+      .replace(/\[[\w:+-]+\]\s*[\w-]*:?\s*/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 200),
+  "cleanYtMsg",
+);
+async function ytdlp(t, { cookies: e, timeout: r = 24e4, fast: n = !1 } = {}) {
+  await ensureYtDlp();
+  const i = o(() => {
+    const s = ["--no-warnings", "--no-playlist", "--socket-timeout", n ? "8" : "20", "--retries", n ? "0" : "2"],
+      c = findFfmpeg();
+    return (
+      c && path.isAbsolute(c) && s.push("--ffmpeg-location", c),
+      !ytNoJs && !process.env.YTDLP_NO_JS && s.push("--js-runtimes", `node:${process.execPath}`),
+      s
+    );
+  }, "base");
+  let a;
+  e && ((a = tmp("txt")), fs.writeFileSync(a, e));
+  const l = o(async (s) => {
+      const c = i();
+      a && c.push("--cookies", a);
+      try {
+        return await runYtDlp([...c, ...s, ...t], r);
+      } catch (d) {
+        if (/no such option.*js-runtimes|js-runtimes.*(no such|unrecognized)/i.test(String(d.message)) && !ytNoJs)
+          return (ytNoJs = !0), l(s);
+        throw d;
+      }
+    }, "go"),
+    u = o(
+      (s) =>
+        /Unable to extract|nsig|n challenge|Signature|player response|Requested format is not available|HTTP Error 40[04]|Precondition|update yt-dlp|Only images are available/i.test(
+          String(s.message),
+        ),
+      "stale",
+    );
+  try {
+    try {
+      return await l([]);
+    } catch (s) {
+      const c = String(s.message);
+      if (!n && /Sign in to confirm|not a bot/i.test(c) && !t.includes("--extractor-args"))
+        return await l(["--extractor-args", "youtube:player_client=tv,mweb,web_safari"]);
+      if (!n && u(s) && ytRunner?.managed && Date.now() - ytRefreshedAt > 3 * 36e5)
+        return (ytRefreshedAt = Date.now()), await ensureYtDlp({ refresh: !0 }), await l([]);
+      throw s;
+    }
+  } catch (s) {
+    const c = String(s.message);
+    throw s instanceof UserError
+      ? s
+      : s.code === "ENOENT" || s.code === "EACCES" || s.code === "ENOEXEC"
+        ? new UserError(
+            "The downloader engine could not be started on this host. Owner: install yt-dlp (pip install -U yt-dlp) or set YTDLP_PATH.",
+          )
+        : /ffmpeg|ffprobe/i.test(c) && /not found|not installed|No such file/i.test(c)
+          ? new UserError(
+              "ffmpeg is missing on this host. Owner: run npm install again (ffmpeg-static), or install ffmpeg / set FFMPEG_PATH.",
+            )
+          : /Sign in to confirm|not a bot|login required|cookies/i.test(c)
+            ? new UserError(
+                "The site asked for a login/bot check, even after an automatic retry. Try again later or another link. Owner: send fresh browser cookies with .ytlogin.",
+              )
+            : /Unsupported URL/i.test(c)
+              ? new UserError("That link is not supported.")
+              : /Private|unavailable|not available|removed|deleted/i.test(c)
+                ? new UserError("That media is unavailable or private.")
+                : /does not pass filter|duration/i.test(c)
+                  ? new UserError(
+                      `That media is too long (limit is ${maxMediaMinutes()} minutes; the owner can raise MAX_MEDIA_MINUTES).`,
+                    )
+                  : /timed out|ETIMEDOUT|Temporary failure|Name or service not known|Network is unreachable|Connection (refused|reset)|getaddrinfo/i.test(
+                        c,
+                      )
+                    ? new UserError(
+                        "Could not reach the site from this server (network problem or timeout). Try again in a moment.",
+                      )
+                    : new UserError(
+                        "Download failed: " + (cleanYtMsg(c) || "unknown error") + ". Try again, or try another link.",
+                      );
+  } finally {
+    a && rm(a);
+  }
+}
+o(ytdlp, "ytdlp");
+const audioMime = o(
+  (t) =>
+    ({
+      mp3: "audio/mpeg",
+      m4a: "audio/mp4",
+      mp4: "audio/mp4",
+      aac: "audio/aac",
+      ogg: "audio/ogg; codecs=opus",
+      opus: "audio/ogg; codecs=opus",
+      wav: "audio/wav",
+    })[String(t || "").toLowerCase()] || "audio/mpeg",
+  "audioMime",
+);
+function videoFormat(t) {
+  return hasFfmpeg()
+    ? `bv*[height<=${t}][vcodec^=avc1]+ba[ext=m4a]/b[height<=${t}][ext=mp4]/bv*[height<=${t}]+ba/b[height<=${t}]/b`
+    : `b[height<=${t}][ext=mp4]/b[ext=mp4]/b[height<=${t}]/b`;
+}
+o(videoFormat, "videoFormat");
+async function ytDownload(t, e, { cookies: r, maxMb: n = maxMediaMb(), playlist: i = null, fast: a = !1 } = {}) {
+  const l = tmp();
+  fs.mkdirSync(l, { recursive: !0 });
+  try {
+    const u = path.join(l, "out.%(ext)s"),
+      s = [
+        "--match-filter",
+        `duration<=?${maxMediaMinutes() * 60}`,
+        "--max-filesize",
+        `${n}M`,
+        "-o",
+        u,
+        "--print",
+        "after_move:%(title)s|||%(duration)s",
+      ];
+    i && s.push("--yes-playlist", "--playlist-items", i),
+      e === "audio"
+        ? hasFfmpeg()
+          ? s.push("-f", "bestaudio/best", "-x", "--audio-format", "mp3", "--audio-quality", a ? "7" : "5")
+          : s.push("-f", "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio/best")
+        : (s.push("-f", videoFormat(480)), hasFfmpeg() && s.push("--merge-output-format", "mp4")),
+      s.push(t);
+    const { out: c } = await ytdlp(s, { cookies: r, fast: a, timeout: a ? 9e4 : 24e4 }),
+      d = fs
+        .readdirSync(l)
+        .filter((h) => h.startsWith("out.") && !/\.(part|ytdl|temp)$/i.test(h))
+        .sort();
+    if (!d.length) throw new UserError("Nothing was downloaded (file may be too large, too long or unavailable).");
+    const m =
+        c
+          .trim()
+          .split(
+            `
+`,
+          )
+          .filter((h) => h.includes("|||"))
+          .pop() || "",
+      [p, f] = m.split("|||"),
+      y = d.map((h) => ({
+        file: h,
+        ext: path.extname(h).slice(1).toLowerCase(),
+        buffer: fs.readFileSync(path.join(l, h)),
+      }));
+    return { ...y[0], items: y, title: p || "media", duration: Number(f) || 0 };
+  } finally {
+    rm(l);
+  }
+}
+o(ytDownload, "ytDownload");
+async function ytSearch(
+  t,
+  e = 5,
+  { timeout: r = 3e4, retries: n = 1, fallback: i = !0, fallbackTimeout: a = 25e3 } = {},
+) {
+  try {
+    const s = (
+      await getText("https://www.youtube.com/results?hl=en&search_query=" + encodeURIComponent(t), {
+        timeout: r,
+        retries: n,
+        headers: { "accept-language": "en-US,en;q=0.9" },
+      })
+    ).match(/var ytInitialData = (\{.*?\});<\/script>/s);
+    if (!s) throw new Error("no data");
+    const p = JSON.parse(s[1])
+      .contents.twoColumnSearchResultsRenderer.primaryContents.sectionListRenderer.contents.flatMap(
+        (f) => f.itemSectionRenderer?.contents || [],
+      )
+      .filter((f) => f.videoRenderer)
+      .map((f) => f.videoRenderer)
+      .slice(0, e)
+      .map((f) => ({
+        id: f.videoId,
+        title: f.title?.runs?.[0]?.text || "Untitled",
+        duration: f.lengthText?.simpleText || "LIVE",
+        views: f.viewCountText?.simpleText || "",
+        channel: f.ownerText?.runs?.[0]?.text || "",
+        published: f.publishedTimeText?.simpleText || "",
+        url: "https://www.youtube.com/watch?v=" + f.videoId,
+        thumb: `https://i.ytimg.com/vi/${f.videoId}/hqdefault.jpg`,
+      }));
+    if (p.length) return p;
+  } catch {}
+  if (!i) return [];
+  const { out: l } = await ytdlp(["--flat-playlist", "--dump-json", `ytsearch${e}:${t}`], { timeout: a, fast: !0 });
+  return l
+    .trim()
+    .split(
+      `
+`,
+    )
+    .filter(Boolean)
+    .flatMap((u) => {
+      try {
+        const s = JSON.parse(u);
+        if (!s.id || !s.title) return [];
+        const c = Number(s.duration) || 0;
+        return [
+          {
+            id: s.id,
+            title: s.title,
+            duration: c ? `${Math.floor(c / 60)}:${String(c % 60).padStart(2, "0")}` : "",
+            views: s.view_count ? String(s.view_count) : "",
+            channel: s.channel || s.uploader || "",
+            published: "",
+            url: "https://www.youtube.com/watch?v=" + s.id,
+            thumb: `https://i.ytimg.com/vi/${s.id}/hqdefault.jpg`,
+          },
+        ];
+      } catch {
+        return [];
+      }
+    });
+}
+o(ytSearch, "ytSearch");
+let thumbCache = null;
+const GENERATED_ART = `<svg width="480" height="480" viewBox="0 0 480 480" xmlns="http://www.w3.org/2000/svg">
+<defs><radialGradient id="g" cx="50%" cy="36%" r="75%"><stop offset="0" stop-color="#4a34b8"/><stop offset=".5" stop-color="#150d44"/><stop offset="1" stop-color="#03020c"/></radialGradient>
+<filter id="b"><feGaussianBlur stdDeviation="22"/></filter></defs>
+<rect width="480" height="480" fill="url(#g)"/>
+<circle cx="240" cy="175" r="120" fill="#7b5cff" opacity=".42" filter="url(#b)"/>
+<circle cx="240" cy="250" r="165" fill="none" stroke="#8a6bff" stroke-opacity=".55" stroke-width="2" stroke-dasharray="6 11"/>
+<circle cx="240" cy="250" r="125" fill="none" stroke="#6fc3ff" stroke-opacity=".35" stroke-width="1.5"/>
+<polygon points="0,480 0,395 60,345 120,385 205,315 300,392 385,335 480,400 480,480" fill="#06051a"/>
+<path d="M240 205 l-22 38 -46 132 h136 l-46-132z" fill="#010106"/>
+<path d="M218 243 l-70 132 h58z M262 243 l70 132 h-58z" fill="#010106"/>
+<circle cx="240" cy="186" r="19" fill="#010106"/>
+<polygon points="221,172 227,144 235,166 240,138 245,166 253,144 259,172" fill="#010106"/>
+<circle cx="233" cy="188" r="3.2" fill="#a8d8ff"/><circle cx="247" cy="188" r="3.2" fill="#a8d8ff"/>
+</svg>`;
+async function getThumb() {
+  if (thumbCache) return thumbCache;
+  let t = null;
+  try {
+    process.env.BOT_IMAGE_URL && (t = await http(process.env.BOT_IMAGE_URL, { timeout: 2e4, maxBytes: 15e6 }));
+  } catch {}
+  if (!t)
+    for (const e of ["bot.jpg", "bot.jpeg", "bot.png", "bot.webp"]) {
+      const r = path.join(ROOT, "assets", e);
+      if (fs.existsSync(r)) {
+        t = fs.readFileSync(r);
+        break;
+      }
+    }
+  try {
+    thumbCache = await sharp()(t || Buffer.from(GENERATED_ART))
+      .resize(480, 480, { fit: "cover" })
+      .jpeg({ quality: 78 })
+      .toBuffer();
+  } catch {
+    thumbCache = null;
+  }
+  return thumbCache;
+}
+o(getThumb, "getThumb");
+const thumbSync = o(() => thumbCache, "thumbSync");
+module.exports = {
+  ROOT,
+  TMP,
+  UserError,
+  sharp,
+  ffmpegBin,
+  bold,
+  escRe,
+  escXml,
+  sleep,
+  pick,
+  isUrl,
+  findUrl,
+  fmtBytes,
+  fmtDur,
+  tzParts,
+  nextClock,
+  parseDuration,
+  parseTs,
+  UA,
+  http,
+  getJson,
+  getText,
+  download,
+  run,
+  tmp,
+  rm,
+  ffmpeg,
+  ff,
+  imageToWebp,
+  videoToWebp,
+  withExif,
+  readExif,
+  webpToMp4,
+  ensureYtDlp,
+  ytdlp,
+  ytDownload,
+  ytSearch,
+  hasFfmpeg,
+  findFfmpeg,
+  audioMime,
+  videoFormat,
+  getThumb,
+  thumbSync,
+  progressBar,
+  envNum,
+  maxDownloadBytes,
+  maxMediaMinutes,
+  maxMediaMb,
+  netError,
+};

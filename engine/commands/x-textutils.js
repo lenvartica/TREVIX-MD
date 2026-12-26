@@ -1,0 +1,1337 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var C = Object.defineProperty;
+var c = (o, r) => C(o, "name", { value: r, configurable: !0 });
+const crypto = require("crypto"),
+  U = require("../lib/util"),
+  { UserError, bold, escXml } = U,
+  pick = c((o) => o[Math.floor(Math.random() * o.length)], "pick"),
+  num = c((o) => {
+    const r = Number(String(o).replace(/,/g, ""));
+    return Number.isFinite(r) ? r : NaN;
+  }, "num"),
+  fmt = c((o, r = 4) => (Number.isInteger(o) ? String(o) : String(Number(o.toFixed(r)))), "fmt"),
+  UNITS = {
+    length: {
+      m: 1,
+      km: 1e3,
+      cm: 0.01,
+      mm: 0.001,
+      mi: 1609.344,
+      mile: 1609.344,
+      miles: 1609.344,
+      ft: 0.3048,
+      feet: 0.3048,
+      in: 0.0254,
+      inch: 0.0254,
+      yd: 0.9144,
+      nmi: 1852,
+    },
+    weight: {
+      kg: 1,
+      g: 0.001,
+      mg: 1e-6,
+      t: 1e3,
+      lb: 0.45359237,
+      lbs: 0.45359237,
+      pound: 0.45359237,
+      pounds: 0.45359237,
+      oz: 0.028349523125,
+      st: 6.35029318,
+    },
+    volume: {
+      l: 1,
+      litre: 1,
+      liter: 1,
+      liters: 1,
+      litres: 1,
+      ml: 0.001,
+      gal: 3.785411784,
+      gallon: 3.785411784,
+      gallons: 3.785411784,
+      qt: 0.946352946,
+      pt: 0.473176473,
+      cup: 0.2365882365,
+      floz: 0.0295735295625,
+      tbsp: 0.01478676478,
+      tsp: 0.00492892159,
+    },
+    area: {
+      m2: 1,
+      km2: 1e6,
+      cm2: 1e-4,
+      ha: 1e4,
+      acre: 4046.8564224,
+      acres: 4046.8564224,
+      ft2: 0.09290304,
+      in2: 64516e-8,
+      mi2: 2589988110336e-6,
+      yd2: 0.83612736,
+    },
+    speed: {
+      ms: 1,
+      "m/s": 1,
+      kmh: 1 / 3.6,
+      "km/h": 1 / 3.6,
+      kph: 1 / 3.6,
+      mph: 0.44704,
+      knot: 0.514444,
+      knots: 0.514444,
+      kn: 0.514444,
+      fps: 0.3048,
+    },
+    data: {
+      b: 1,
+      byte: 1,
+      bytes: 1,
+      kb: 1024,
+      mb: 1024 ** 2,
+      gb: 1024 ** 3,
+      tb: 1024 ** 4,
+      pb: 1024 ** 5,
+      bit: 0.125,
+      bits: 0.125,
+    },
+    temp: { c: 1, f: 1, k: 1, celsius: 1, fahrenheit: 1, kelvin: 1 },
+  },
+  TEMP = { celsius: "c", fahrenheit: "f", kelvin: "k" };
+function unitCategory(o) {
+  for (const [r, i] of Object.entries(UNITS)) if (o in i) return r;
+  return null;
+}
+c(unitCategory, "unitCategory");
+function convert(o, r, i) {
+  (r = r.toLowerCase()), (i = i.toLowerCase());
+  const n = unitCategory(r);
+  if (!n || n !== unitCategory(i))
+    throw new UserError(
+      `I cannot convert *${r}* to *${i}*. Units must be of the same kind (length, weight, volume, area, speed, data or temperature).`,
+    );
+  if (n === "temp") {
+    const m = TEMP[r] || r,
+      d = TEMP[i] || i,
+      g = m === "c" ? o : m === "f" ? ((o - 32) * 5) / 9 : o - 273.15;
+    return d === "c" ? g : d === "f" ? (g * 9) / 5 + 32 : g + 273.15;
+  }
+  return (o * UNITS[n][r]) / UNITS[n][i];
+}
+c(convert, "convert");
+const prettyBytes = c((o) => {
+    const r = ["B", "KB", "MB", "GB", "TB", "PB"];
+    let i = 0;
+    for (; o >= 1024 && i < r.length - 1; ) (o /= 1024), i++;
+    return `${fmt(o, 2)} ${r[i]}`;
+  }, "prettyBytes"),
+  range = c(
+    (o, r, i, n) => (m) => {
+      const d = m.codePointAt(0);
+      return d >= r && d <= i ? String.fromCodePoint(n + d - r) : null;
+    },
+    "range",
+  ),
+  mapper = c(
+    (...o) =>
+      (r) =>
+        [...r]
+          .map((i) => {
+            for (const n of o) {
+              const m = n(i);
+              if (m) return m;
+            }
+            return i;
+          })
+          .join(""),
+    "mapper",
+  ),
+  STYLES = {
+    bold: mapper(range("", 65, 90, 119808), range("", 97, 122, 119834), range("", 48, 57, 120782)),
+    italic: c(
+      (o) => mapper(range("", 65, 90, 119860), range("", 97, 122, 119886))(o).replace(/\u{1D455}/gu, "ℎ"),
+      "italic",
+    ),
+    bolditalic: mapper(range("", 65, 90, 119912), range("", 97, 122, 119938)),
+    script: mapper(range("", 65, 90, 119964), range("", 97, 122, 119990)),
+    monospace: mapper(range("", 65, 90, 120432), range("", 97, 122, 120458), range("", 48, 57, 120822)),
+    double: mapper(range("", 65, 90, 120120), range("", 97, 122, 120146), range("", 48, 57, 120792)),
+    circled: mapper(range("", 65, 90, 9398), range("", 97, 122, 9424), range("", 49, 57, 9312)),
+    squared: mapper(range("", 65, 90, 127280), range("", 97, 122, 127248)),
+  },
+  SMALL = {
+    a: "ᴀ",
+    b: "ʙ",
+    c: "ᴄ",
+    d: "ᴅ",
+    e: "ᴇ",
+    f: "ꜰ",
+    g: "ɢ",
+    h: "ʜ",
+    i: "ɪ",
+    j: "ᴊ",
+    k: "ᴋ",
+    l: "ʟ",
+    m: "ᴍ",
+    n: "ɴ",
+    o: "ᴏ",
+    p: "ᴘ",
+    q: "ǫ",
+    r: "ʀ",
+    s: "ꜱ",
+    t: "ᴛ",
+    u: "ᴜ",
+    v: "ᴠ",
+    w: "ᴡ",
+    x: "x",
+    y: "ʏ",
+    z: "ᴢ",
+  },
+  FLIP = {
+    a: "ɐ",
+    b: "q",
+    c: "ɔ",
+    d: "p",
+    e: "ǝ",
+    f: "ɟ",
+    g: "ƃ",
+    h: "ɥ",
+    i: "ᴉ",
+    j: "ɾ",
+    k: "ʞ",
+    l: "l",
+    m: "ɯ",
+    n: "u",
+    o: "o",
+    p: "d",
+    q: "b",
+    r: "ɹ",
+    s: "s",
+    t: "ʇ",
+    u: "n",
+    v: "ʌ",
+    w: "ʍ",
+    x: "x",
+    y: "ʎ",
+    z: "z",
+    "?": "¿",
+    "!": "¡",
+    ".": "˙",
+    ",": "'",
+    "(": ")",
+    ")": "(",
+    "[": "]",
+    "]": "[",
+    "{": "}",
+    "}": "{",
+    "<": ">",
+    ">": "<",
+    _: "‾",
+  },
+  smallCaps = c((o) => [...o.toLowerCase()].map((r) => SMALL[r] || r).join(""), "smallCaps"),
+  upsideDown = c(
+    (o) =>
+      [...o.toLowerCase()]
+        .map((r) => FLIP[r] || r)
+        .reverse()
+        .join(""),
+    "upsideDown",
+  ),
+  MARKS = [..."̖̗̘̙̜̝̞̟̠̣̤̥̦̩̪̫̬̭̮̯̰̱̲̳̀́̂̃̄̅̆̇̈̊̋̌"],
+  zalgo = c(
+    (o, r = 4) =>
+      [...o].map((i) => (/\s/.test(i) ? i : i + Array.from({ length: r }, () => pick(MARKS)).join(""))).join(""),
+    "zalgo",
+  ),
+  MORSE = {
+    a: ".-",
+    b: "-...",
+    c: "-.-.",
+    d: "-..",
+    e: ".",
+    f: "..-.",
+    g: "--.",
+    h: "....",
+    i: "..",
+    j: ".---",
+    k: "-.-",
+    l: ".-..",
+    m: "--",
+    n: "-.",
+    o: "---",
+    p: ".--.",
+    q: "--.-",
+    r: ".-.",
+    s: "...",
+    t: "-",
+    u: "..-",
+    v: "...-",
+    w: ".--",
+    x: "-..-",
+    y: "-.--",
+    z: "--..",
+    0: "-----",
+    1: ".----",
+    2: "..---",
+    3: "...--",
+    4: "....-",
+    5: ".....",
+    6: "-....",
+    7: "--...",
+    8: "---..",
+    9: "----.",
+    ".": ".-.-.-",
+    ",": "--..--",
+    "?": "..--..",
+    "!": "-.-.--",
+    "/": "-..-.",
+    "@": ".--.-.",
+    "-": "-....-",
+  },
+  UNMORSE = Object.fromEntries(Object.entries(MORSE).map(([o, r]) => [r, o])),
+  toMorse = c(
+    (o) =>
+      [...o.toLowerCase()]
+        .map((r) => (r === " " ? "/" : MORSE[r] || ""))
+        .filter(Boolean)
+        .join(" "),
+    "toMorse",
+  ),
+  fromMorse = c(
+    (o) =>
+      o
+        .trim()
+        .split(/\s*\/\s*|\s{3,}/)
+        .map((r) =>
+          r
+            .split(/\s+/)
+            .map((i) => UNMORSE[i] || "?")
+            .join(""),
+        )
+        .join(" "),
+    "fromMorse",
+  ),
+  NAMED = {
+    red: "#ff0000",
+    green: "#008000",
+    blue: "#0000ff",
+    yellow: "#ffff00",
+    orange: "#ffa500",
+    purple: "#800080",
+    pink: "#ffc0cb",
+    black: "#000000",
+    white: "#ffffff",
+    gray: "#808080",
+    grey: "#808080",
+    brown: "#a52a2a",
+    cyan: "#00ffff",
+    magenta: "#ff00ff",
+    gold: "#ffd700",
+    teal: "#008080",
+    navy: "#000080",
+    maroon: "#800000",
+    lime: "#00ff00",
+    silver: "#c0c0c0",
+  };
+function parseColor(o) {
+  (o = String(o || "")
+    .trim()
+    .toLowerCase()),
+    NAMED[o] && (o = NAMED[o]);
+  let r = o.match(/^#?([0-9a-f]{3})$/);
+  if ((r && (o = "#" + [...r[1]].map((i) => i + i).join("")), (r = o.match(/^#?([0-9a-f]{6})$/)), r)) {
+    const i = parseInt(r[1], 16);
+    return [(i >> 16) & 255, (i >> 8) & 255, i & 255];
+  }
+  return (
+    (r = o.match(/^rgb\(?\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})\s*\)?$/)),
+    r && [1, 2, 3].every((i) => Number(r[i]) <= 255) ? [Number(r[1]), Number(r[2]), Number(r[3])] : null
+  );
+}
+c(parseColor, "parseColor");
+const hex = c(([o, r, i]) => "#" + [o, r, i].map((n) => Math.round(n).toString(16).padStart(2, "0")).join(""), "hex");
+function hsl([o, r, i]) {
+  (o /= 255), (r /= 255), (i /= 255);
+  const n = Math.max(o, r, i),
+    m = Math.min(o, r, i),
+    d = n - m,
+    g = (n + m) / 2;
+  let f = 0,
+    y = 0;
+  return (
+    d &&
+      ((y = d / (1 - Math.abs(2 * g - 1))),
+      (f = n === o ? ((r - i) / d) % 6 : n === r ? (i - o) / d + 2 : (o - r) / d + 4),
+      (f = (f * 60 + 360) % 360)),
+    [Math.round(f), Math.round(y * 100), Math.round(g * 100)]
+  );
+}
+c(hsl, "hsl");
+function fromHsl(o, r, i) {
+  (r /= 100), (i /= 100);
+  const n = c((g) => (g + o / 30) % 12, "k"),
+    m = r * Math.min(i, 1 - i),
+    d = c((g) => i - m * Math.max(-1, Math.min(n(g) - 3, Math.min(9 - n(g), 1))), "f");
+  return [d(0) * 255, d(8) * 255, d(4) * 255];
+}
+c(fromHsl, "fromHsl");
+async function swatch(o, r = 600, i = 200) {
+  const n = U.sharp(),
+    m = r / o.length,
+    d = o
+      .map(
+        (g, f) =>
+          `<rect x="${f * m}" y="0" width="${m}" height="${i}" fill="${g}"/><text x="${f * m + m / 2}" y="${i - 14}" font-family="sans-serif" font-size="16" text-anchor="middle" fill="${luma(parseColor(g)) > 140 ? "#111" : "#fff"}">${g}</text>`,
+      )
+      .join("");
+  return n(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${r}" height="${i}">${d}</svg>`))
+    .png()
+    .toBuffer();
+}
+c(swatch, "swatch");
+const luma = c(([o, r, i]) => 0.299 * o + 0.587 * r + 0.114 * i, "luma");
+function tzOffsetMs(o, r) {
+  const i = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: r,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    })
+      .formatToParts(new Date(o))
+      .map((n) => [n.type, n.value]),
+  );
+  return Date.UTC(i.year, i.month - 1, i.day, i.hour, i.minute, i.second) - Math.floor(o / 1e3) * 1e3;
+}
+c(tzOffsetMs, "tzOffsetMs");
+function zonedToUtc(o, r, i, n, m, d) {
+  let g = Date.UTC(o, r - 1, i, n, m);
+  return (g -= tzOffsetMs(g, d)), g - (tzOffsetMs(g, d) - tzOffsetMs(g + 0, d));
+}
+c(zonedToUtc, "zonedToUtc");
+const validTz = c((o) => {
+    try {
+      return new Intl.DateTimeFormat("en", { timeZone: o }), !0;
+    } catch {
+      return !1;
+    }
+  }, "validTz"),
+  CITY_TZ = {
+    nairobi: "Africa/Nairobi",
+    kenya: "Africa/Nairobi",
+    london: "Europe/London",
+    newyork: "America/New_York",
+    ny: "America/New_York",
+    losangeles: "America/Los_Angeles",
+    la: "America/Los_Angeles",
+    dubai: "Asia/Dubai",
+    mumbai: "Asia/Kolkata",
+    delhi: "Asia/Kolkata",
+    india: "Asia/Kolkata",
+    tokyo: "Asia/Tokyo",
+    sydney: "Australia/Sydney",
+    lagos: "Africa/Lagos",
+    johannesburg: "Africa/Johannesburg",
+    cairo: "Africa/Cairo",
+    paris: "Europe/Paris",
+    berlin: "Europe/Berlin",
+    moscow: "Europe/Moscow",
+    beijing: "Asia/Shanghai",
+    shanghai: "Asia/Shanghai",
+    singapore: "Asia/Singapore",
+    toronto: "America/Toronto",
+    saopaulo: "America/Sao_Paulo",
+    kampala: "Africa/Kampala",
+    dar: "Africa/Dar_es_Salaam",
+    accra: "Africa/Accra",
+    riyadh: "Asia/Riyadh",
+    utc: "UTC",
+    gmt: "UTC",
+  },
+  toTz = c((o) => {
+    const r = String(o || "")
+      .toLowerCase()
+      .replace(/[\s_]/g, "");
+    return CITY_TZ[r] || (validTz(o) ? o : null);
+  }, "toTz"),
+  wrap = c((o) => ({ P: o.var("PREFIX") }), "wrap"),
+  need = c((o, r) => {
+    const i = o.input().trim();
+    if (!i) throw new UserError(`Usage: *${o.var("PREFIX")}${r}*`);
+    return i;
+  }, "need"),
+  b32 = c((o) => {
+    const r = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    let i = "",
+      n = [];
+    for (const m of o.toUpperCase().replace(/[^A-Z2-7]/g, "")) i += r.indexOf(m).toString(2).padStart(5, "0");
+    for (let m = 0; m + 8 <= i.length; m += 8) n.push(parseInt(i.slice(m, m + 8), 2));
+    return Buffer.from(n);
+  }, "b32");
+function totp(o, r = 30, i = 6, n = Date.now()) {
+  const m = b32(o);
+  if (!m.length) throw new UserError("That is not a valid base32 secret.");
+  const d = Buffer.alloc(8);
+  d.writeBigUInt64BE(BigInt(Math.floor(n / 1e3 / r)));
+  const g = crypto.createHmac("sha1", m).update(d).digest(),
+    f = g[g.length - 1] & 15;
+  return String((g.readUInt32BE(f) & 2147483647) % 10 ** i).padStart(i, "0");
+}
+c(totp, "totp");
+const b64u = c((o) => Buffer.from(o).toString("base64url"), "b64u"),
+  unb64u = c((o) => Buffer.from(o, "base64url").toString("utf8"), "unb64u"),
+  WORDS =
+    "amber anchor autumn beacon breeze canyon cobalt copper crystal dawn ember falcon forest galaxy harbor horizon island jungle kernel lantern meadow meteor nectar ocean orchid pebble phoenix quartz river saffron silver summit sunrise thunder tundra velvet voyage willow zenith".split(
+      " ",
+    ),
+  FIRST =
+    "Amani Baraka Faith Grace Joseph Kevin Lucy Mercy Nia Omar Peter Rose Samuel Tabitha Wanjiru Zawadi Brian Cynthia David Esther Felix Halima Ian Janet".split(
+      " ",
+    ),
+  LAST =
+    "Mwangi Otieno Kamau Njoroge Wafula Kiptoo Achieng Hassan Mutua Njeri Odhiambo Karanja Omondi Chebet Mbugua Ndungu Okello Wekesa".split(
+      " ",
+    ),
+  EMOJIS = [..."😀😎🤖🔥🌈🍕🚀🎉🦄🐱🐶🌍⚡🍀🎧📚🏆💡🎯🌟🍉🦋🎸🧠🛸"];
+(module.exports = ({ def: o, alias: r, registry: i }) => {
+  const n = c((e, t, a) => {
+      const s = [].concat(e).filter((l) => !i.has(l.toLowerCase()));
+      s.length && o(s, t, a);
+    }, "def"),
+    m = c((e, ...t) => {
+      if (!i.has(e)) return;
+      const a = t.filter((s) => !i.has(s.toLowerCase()));
+      a.length && r(e, ...a);
+    }, "alias"),
+    d = c((e) => e.var("PREFIX"), "P");
+  n(
+    "calculator",
+    {
+      cat: "tools",
+      usage: "calculator <expression>",
+      desc: "Calculate an expression, e.g. calculator (12+8)*3/4. Same as calc.",
+    },
+    async (e) => i.get("calc").run(e),
+  ),
+    n(
+      "percentage",
+      {
+        cat: "tools",
+        usage: "percentage 20 of 150 • percentage 30 150 • percentage 50 to 75",
+        desc: "Percent of a number, what percent one number is of another, or % change.",
+      },
+      async (e) => {
+        const t = need(e, "percentage 20 of 150");
+        let a;
+        if ((a = t.match(/^([\d.,]+)\s*%?\s*of\s*([\d.,]+)$/i)))
+          return e.reply(`📐 ${a[1]}% of ${a[2]} = *${fmt((num(a[1]) * num(a[2])) / 100)}*`, { title: "Percentage" });
+        if ((a = t.match(/^([\d.,]+)\s*(?:to|->|→)\s*([\d.,]+)$/i))) {
+          const s = num(a[1]),
+            l = num(a[2]);
+          return e.reply(`📈 Change from ${s} to ${l} = *${fmt(((l - s) / s) * 100, 2)}%*`, { title: "Percentage" });
+        }
+        if ((a = t.match(/^([\d.,]+)\s+([\d.,]+)$/)))
+          return e.reply(`📐 ${a[1]} is *${fmt((num(a[1]) / num(a[2])) * 100, 2)}%* of ${a[2]}`, {
+            title: "Percentage",
+          });
+        throw new UserError("Try: *percentage 20 of 150*, *percentage 30 150* or *percentage 50 to 75*");
+      },
+    ),
+    n(
+      ["average", "avg"],
+      { cat: "tools", usage: "average 4 8 15 16 23 42", desc: "Mean, median, min, max and sum of a list of numbers." },
+      async (e) => {
+        const t = e
+          .input()
+          .split(/[\s,;]+/)
+          .map(num)
+          .filter(Number.isFinite);
+        if (!t.length) throw new UserError(`Usage: *${d(e)}average 4 8 15 16 23 42*`);
+        const a = [...t].sort((u, h) => u - h),
+          s = t.reduce((u, h) => u + h, 0),
+          l = a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2;
+        await e.reply(
+          `🧮 Count: *${t.length}*
+Sum: *${fmt(s)}*
+Mean: *${fmt(s / t.length)}*
+Median: *${fmt(l)}*
+Min: *${fmt(a[0])}*  •  Max: *${fmt(a[a.length - 1])}*`,
+          { title: "Average" },
+        );
+      },
+    ),
+    n(["bmi"], { cat: "tools", usage: "bmi <kg> <cm>", desc: "Body-mass index, e.g. bmi 70 175." }, async (e) => {
+      const [t, a] = e.argv.map(num);
+      if (!(t > 0 && a > 0)) throw new UserError(`Usage: *${d(e)}bmi 70 175* (kg then cm)`);
+      const s = t / (a / 100) ** 2,
+        l = s < 18.5 ? "Underweight" : s < 25 ? "Healthy range" : s < 30 ? "Overweight" : "Obese range";
+      await e.reply(
+        `⚖️ BMI: *${fmt(s, 1)}*
+📋 ${l}
+
+_BMI is a rough screening number, not a diagnosis. Talk to a doctor about your health._`,
+        { title: "BMI" },
+      );
+    }),
+    n(
+      ["calories", "tdee"],
+      {
+        cat: "tools",
+        usage: "calories <male|female> <age> <kg> <cm> [activity 1.2-1.9]",
+        desc: "Estimate daily calorie needs (Mifflin-St Jeor).",
+      },
+      async (e) => {
+        const [t, a, s, l, u] = [e.argv[0], ...e.argv.slice(1).map(num)];
+        if (!/^(male|female|m|f)$/i.test(t || "") || !(a > 0 && s > 0 && l > 0))
+          throw new UserError(`Usage: *${d(e)}calories male 25 70 175 1.4*`);
+        const h = 10 * s + 6.25 * l - 5 * a + (/^m/i.test(t) ? 5 : -161),
+          p = u >= 1.2 && u <= 2.2 ? u : 1.4;
+        await e.reply(
+          `🔥 Resting (BMR): *${Math.round(h)} kcal/day*
+🏃 With activity ×${p}: *${Math.round(h * p)} kcal/day*
+
+_An estimate only. Activity: 1.2 desk job • 1.4 light • 1.6 active • 1.8 very active._`,
+          { title: "Calories" },
+        );
+      },
+    ),
+    n(
+      ["water", "hydration"],
+      { cat: "tools", usage: "water <kg>", desc: "Rough daily water target for your body weight." },
+      async (e) => {
+        const t = num(e.argv[0]);
+        if (!(t > 0)) throw new UserError(`Usage: *${d(e)}water 70* (your weight in kg)`);
+        await e.reply(
+          `💧 About *${fmt(t * 0.035, 1)} litres* a day (${Math.round(t * 35)} ml), a bit more when it is hot or you exercise.`,
+          { title: "Water" },
+        );
+      },
+    );
+  const g = c(async (e, t, a, s) => {
+    if (!Number.isFinite(t)) throw new UserError("Give a number to convert.");
+    const l = convert(t, a, s);
+    await e.reply(
+      `🔁 ${fmt(t)} ${a} = *${a.toLowerCase() === "bytes" || unitCategory(s) === "data" ? fmt(l, 4) : fmt(l)} ${s}*`,
+      { title: "Convert" },
+    );
+  }, "convReply");
+  n(
+    ["unitconvert", "uconvert"],
+    {
+      cat: "tools",
+      usage: "unitconvert 10 km mi",
+      desc: "Convert length, weight, volume, area, speed, data size and temperature.",
+    },
+    async (e) => {
+      const [t, a, s] = e.argv;
+      if (!a || !s) throw new UserError(`Usage: *${d(e)}unitconvert 10 km mi*`);
+      await g(e, num(t), a, s);
+    },
+  );
+  for (const [e, t] of [
+    ["length", "length 5 km mi"],
+    ["weight", "weight 70 kg lb"],
+    ["area", "area 3 acre m2"],
+    ["speed", "speed 100 kmh mph"],
+    ["temperature", "temperature 30 c f"],
+  ])
+    n(e, { cat: "tools", usage: t, desc: `Convert ${e} units.` }, async (a) => {
+      const [s, l, u] = a.argv;
+      if (!l || !u) throw new UserError(`Usage: *${d(a)}${t}*`);
+      const h = unitCategory(l.toLowerCase());
+      if (h && h !== (e === "temperature" ? "temp" : e)) throw new UserError(`*${l}* is not a ${e} unit.`);
+      await g(a, num(s), l, u);
+    });
+  m("speed", "speedconvert"),
+    n(
+      "volume",
+      {
+        cat: "tools",
+        usage: "volume 2 l gal • or reply to audio: volume 1.5",
+        desc: "Convert volume units, or change the loudness of a replied audio/video.",
+      },
+      async (e) => {
+        if (e.argv.length >= 3) return g(e, num(e.argv[0]), e.argv[1], e.argv[2]);
+        const t = i.get("audiovolume");
+        if (!t) throw new UserError(`Usage: *${d(e)}volume 2 l gal*`);
+        return t.run(e);
+      },
+    );
+  const f = c(
+    (e, t, a, s) => n(e, { cat: "tools", usage: `${e} <number>`, desc: s }, async (l) => g(l, num(l.argv[0]), t, a)),
+    "quick",
+  );
+  f("km", "km", "mi", "Kilometres to miles."),
+    f("miles", "mi", "km", "Miles to kilometres."),
+    f("kg", "kg", "lb", "Kilograms to pounds."),
+    f("pounds", "lb", "kg", "Pounds to kilograms."),
+    f("celsius", "c", "f", "Celsius to Fahrenheit."),
+    f("fahrenheit", "f", "c", "Fahrenheit to Celsius."),
+    f("liters", "l", "gal", "Litres to US gallons."),
+    f("gallons", "gal", "l", "US gallons to litres."),
+    n(
+      ["bytes", "filesize"],
+      { cat: "tools", usage: "bytes <number>", desc: "Turn a byte count into KB/MB/GB." },
+      async (e) => {
+        const t = num(e.argv[0]);
+        if (!(t >= 0)) throw new UserError(`Usage: *${d(e)}bytes 1048576*`);
+        await e.reply(`💾 ${fmt(t)} bytes = *${prettyBytes(t)}*`, { title: "Bytes" });
+      },
+    ),
+    n("mb", { cat: "tools", usage: "mb <megabytes>", desc: "Megabytes to KB / GB." }, async (e) => {
+      const t = num(e.argv[0]);
+      if (!(t >= 0)) throw new UserError(`Usage: *${d(e)}mb 2048*`);
+      await e.reply(`💾 ${fmt(t)} MB = *${fmt(t * 1024, 2)} KB* = *${fmt(t / 1024, 4)} GB*`, { title: "MB" });
+    }),
+    n("gb", { cat: "tools", usage: "gb <gigabytes>", desc: "Gigabytes to MB / TB." }, async (e) => {
+      const t = num(e.argv[0]);
+      if (!(t >= 0)) throw new UserError(`Usage: *${d(e)}gb 2*`);
+      await e.reply(`💾 ${fmt(t)} GB = *${fmt(t * 1024, 2)} MB* = *${fmt(t / 1024, 6)} TB*`, { title: "GB" });
+    }),
+    n(
+      ["random", "randomnumber", "rand"],
+      { cat: "tools", usage: "random [min] [max]", desc: "A random whole number (default 1-100)." },
+      async (e) => {
+        let [t, a] = e.argv.map(num);
+        Number.isFinite(t) ? Number.isFinite(a) || ((a = t), (t = 1)) : ((t = 1), (a = 100)),
+          t > a && ([t, a] = [a, t]),
+          await e.reply(`🎲 *${t + Math.floor(Math.random() * (a - t + 1))}*  _(between ${t} and ${a})_`, {
+            title: "Random",
+          });
+      },
+    ),
+    n(
+      "randomchoice",
+      { cat: "tools", usage: "randomchoice pizza | burger | salad", desc: "Pick one option at random." },
+      async (e) => {
+        const t = need(e, "randomchoice pizza | burger | salad")
+          .split(/\s*[|,]\s*|\s+or\s+/i)
+          .filter(Boolean);
+        if (t.length < 2) throw new UserError("Give at least two options separated by | or commas.");
+        await e.reply(`🎯 I pick: *${pick(t)}*`, { title: "Random choice" });
+      },
+    ),
+    n("randomword", { cat: "tools", desc: "A random word." }, (e) =>
+      e.reply(`🔤 *${pick(WORDS)}*`, { title: "Random word" }),
+    ),
+    n("randomemoji", { cat: "tools", desc: "A random emoji." }, (e) =>
+      e.reply(pick(EMOJIS), { title: "Random emoji" }),
+    ),
+    n("randomname", { cat: "tools", desc: "A random full name." }, (e) =>
+      e.reply(`🧑 *${pick(FIRST)} ${pick(LAST)}*`, { title: "Random name" }),
+    ),
+    n(
+      "randomstring",
+      { cat: "tools", usage: "randomstring [length]", desc: "A random letters-and-digits string (default 16)." },
+      async (e) => {
+        const t = Math.min(200, Math.max(1, Math.floor(num(e.argv[0])) || 16)),
+          a = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+        await e.reply("`" + Array.from({ length: t }, () => a[crypto.randomInt(a.length)]).join("") + "`", {
+          title: "Random string",
+        });
+      },
+    ),
+    n("randomcolor", { cat: "tools", desc: "A random colour swatch." }, async (e) => {
+      const t = hex([crypto.randomInt(256), crypto.randomInt(256), crypto.randomInt(256)]);
+      await e.image(await swatch([t], 400, 200), `🎨 ${t}`);
+    }),
+    n(
+      ["token", "randomtoken"],
+      { cat: "tools", usage: "token [bytes]", desc: "A secure random hex token (default 32 bytes)." },
+      async (e) => {
+        const t = Math.min(128, Math.max(4, Math.floor(num(e.argv[0])) || 32));
+        await e.reply("`" + crypto.randomBytes(t).toString("hex") + "`", { title: "Token" });
+      },
+    );
+  const y = {
+      base64: [(e) => Buffer.from(e).toString("base64"), (e) => Buffer.from(e, "base64").toString("utf8")],
+      hex: [(e) => Buffer.from(e).toString("hex"), (e) => Buffer.from(e.replace(/\s+/g, ""), "hex").toString("utf8")],
+      binary: [
+        (e) => [...Buffer.from(e)].map((t) => t.toString(2).padStart(8, "0")).join(" "),
+        (e) =>
+          Buffer.from(
+            e
+              .trim()
+              .split(/\s+/)
+              .map((t) => parseInt(t, 2))
+              .filter(Number.isFinite),
+          ).toString("utf8"),
+      ],
+      url: [encodeURIComponent, decodeURIComponent],
+      morse: [toMorse, fromMorse],
+    },
+    v = c((e, t) => {
+      const [a, ...s] = e.input().trim().split(/\s+/),
+        l = s.join(" ");
+      if (!y[(a || "").toLowerCase()] || !l)
+        throw new UserError(`Usage: *${d(e)}${t ? "decode" : "encode"} <${Object.keys(y).join("|")}> <text>*`);
+      let u;
+      try {
+        u = y[a.toLowerCase()][t](l);
+      } catch {
+        throw new UserError("That text is not valid for that format.");
+      }
+      return e.reply(u || "(empty)", { title: t ? "Decoded" : "Encoded" });
+    }, "encDec");
+  n("encode", { cat: "tools", usage: "encode <base64|hex|binary|url|morse> <text>", desc: "Encode text." }, (e) =>
+    v(e, 0),
+  ),
+    n("decode", { cat: "tools", usage: "decode <base64|hex|binary|url|morse> <text>", desc: "Decode text." }, (e) =>
+      v(e, 1),
+    );
+  for (const e of ["hex", "binary"])
+    n(e, { cat: "tools", usage: `${e} <text or ${e}>`, desc: `Text to ${e}, or ${e} back to text.` }, async (t) => {
+      const a = need(t, `${e} hello`),
+        s =
+          e === "hex"
+            ? /^([0-9a-f]{2}\s*)+$/i.test(a) && a.replace(/\s/g, "").length % 2 === 0
+            : /^([01]{8}\s*)+$/.test(a);
+      await t.reply(s ? y[e][1](a) : y[e][0](a), { title: e });
+    });
+  for (const e of ["md5", "sha256", "sha1", "sha512"])
+    n(e, { cat: "tools", usage: `${e} <text>`, desc: `${e.toUpperCase()} hash of some text.` }, async (t) =>
+      t.reply(
+        "`" +
+          crypto
+            .createHash(e)
+            .update(need(t, `${e} hello`))
+            .digest("hex") +
+          "`",
+        { title: e.toUpperCase() },
+      ),
+    );
+  n(
+    ["morse", "morsecode"],
+    { cat: "tools", usage: "morse <text or morse>", desc: "Text to Morse code, or Morse back to text." },
+    async (e) => {
+      const t = need(e, "morse hello world");
+      await e.reply(/^[.\-/\s]+$/.test(t) ? fromMorse(t) : toMorse(t), { title: "Morse" });
+    },
+  );
+  const b = c(
+    (e, t, a) =>
+      n(e, { cat: "tools", usage: `${e} <text>`, desc: a }, (s) => s.reply(t(need(s, `${e} hello`)), { title: e })),
+    "styled",
+  );
+  b("boldtext", STYLES.bold, "𝐁𝐨𝐥𝐝 text."),
+    b("italictext", STYLES.italic, "𝐼𝑡𝑎𝑙𝑖𝑐 text."),
+    b("smalltext", smallCaps, "Small-caps text."),
+    b("upside", upsideDown, "Upside-down text."),
+    b("zalgo", (e) => zalgo(e, 5), "Z̷a̸l̶g̵o̷ glitch text."),
+    b("glitchtext", (e) => zalgo(e, 2), "Light glitch text."),
+    n(
+      ["fonts", "font"],
+      { cat: "tools", usage: "fonts <text>", desc: "Show your text in many Unicode font styles." },
+      async (e) => {
+        const t = need(e, "fonts hello");
+        await e.reply(
+          [
+            ...Object.entries(STYLES).map(([a, s]) => `*${a}*: ${s(t)}`),
+            `*smallcaps*: ${smallCaps(t)}`,
+            `*upside*: ${upsideDown(t)}`,
+          ].join(`
+`),
+          { title: "Fonts" },
+        );
+      },
+    ),
+    n(
+      ["colorinfo", "colourinfo"],
+      {
+        cat: "tools",
+        usage: "colorinfo #ff8800 | rgb(255,136,0) | red",
+        desc: "HEX, RGB and HSL of a colour, with a swatch.",
+      },
+      async (e) => {
+        const t = parseColor(need(e, "colorinfo #ff8800"));
+        if (!t) throw new UserError("I could not read that colour. Try #ff8800, rgb(255,136,0) or a name like red.");
+        const [a, s, l] = hsl(t);
+        await e.image(
+          await swatch([hex(t)], 400, 160),
+          `🎨 HEX *${hex(t)}*
+RGB *${t.join(", ")}*
+HSL *${a}°, ${s}%, ${l}%*`,
+        );
+      },
+    ),
+    n(
+      "colorpicker",
+      {
+        cat: "tools",
+        usage: "colorpicker [#hex]",
+        desc: "Pick a colour: a random one, or the shades of one you give.",
+      },
+      async (e) => {
+        const t = e.argv[0]
+          ? parseColor(e.argv[0])
+          : [crypto.randomInt(256), crypto.randomInt(256), crypto.randomInt(256)];
+        if (!t) throw new UserError("I could not read that colour.");
+        const [a, s] = hsl(t),
+          l = [20, 35, 50, 65, 80].map((u) => hex(fromHsl(a, s, u)));
+        await e.image(await swatch(l, 750, 200), `🎨 Base *${hex(t)}* — five shades from dark to light`);
+      },
+    ),
+    n(
+      "palette",
+      {
+        cat: "tools",
+        usage: "palette [#hex]",
+        desc: "A five-colour palette built around a colour (random if none given).",
+      },
+      async (e) => {
+        const t = e.argv[0]
+          ? parseColor(e.argv[0])
+          : [crypto.randomInt(256), crypto.randomInt(256), crypto.randomInt(256)];
+        if (!t) throw new UserError("I could not read that colour.");
+        const [a, s, l] = hsl(t),
+          u = [a, a + 30, a + 180, a + 210, a - 30].map((h, p) =>
+            hex(fromHsl((h + 360) % 360, s, p === 2 ? Math.min(90, l + 15) : l)),
+          );
+        await e.image(await swatch(u, 750, 200), `🎨 Palette: ${u.join("  ")}`);
+      },
+    ),
+    n(
+      ["gradient", "cssgradient"],
+      { cat: "tools", usage: "gradient #ff0000 #0000ff", desc: "A two-colour gradient image plus its CSS." },
+      async (e) => {
+        const t = parseColor(e.argv[0]),
+          a = parseColor(e.argv[1]);
+        if (!t || !a) throw new UserError(`Usage: *${d(e)}gradient #ff0000 #0000ff*`);
+        const s = `<svg xmlns="http://www.w3.org/2000/svg" width="700" height="300"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${hex(t)}"/><stop offset="1" stop-color="${hex(a)}"/></linearGradient></defs><rect width="700" height="300" fill="url(#g)"/></svg>`;
+        await e.image(
+          await U.sharp()(Buffer.from(s)).png().toBuffer(),
+          `background: linear-gradient(135deg, ${hex(t)}, ${hex(a)});`,
+        );
+      },
+    ),
+    n("shadow", { cat: "tools", usage: "shadow [x] [y] [blur] [#color]", desc: "CSS box-shadow code." }, (e) => {
+      const [t = 0, a = 4, s = 12, l = "rgba(0,0,0,.25)"] = e.argv;
+      return e.reply(`\`\`\`box-shadow: ${t}px ${a}px ${s}px ${l};\`\`\``, { title: "CSS shadow" });
+    }),
+    n("border", { cat: "tools", usage: "border [width] [style] [#color] [radius]", desc: "CSS border code." }, (e) => {
+      const [t = 1, a = "solid", s = "#333", l = 8] = e.argv;
+      return e.reply(
+        `\`\`\`border: ${t}px ${a} ${s};
+border-radius: ${l}px;\`\`\``,
+        { title: "CSS border" },
+      );
+    }),
+    n(
+      "flexbox",
+      { cat: "tools", usage: "flexbox [row|column] [center|space-between|...]", desc: "CSS flexbox snippet." },
+      (e) => {
+        const [t = "row", a = "center"] = e.argv;
+        return e.reply(
+          "```.container {\n  display: flex;\n  flex-direction: " +
+            t +
+            `;
+  justify-content: ` +
+            a +
+            ";\n  align-items: center;\n  gap: 16px;\n}```",
+          { title: "CSS flexbox" },
+        );
+      },
+    ),
+    n("grid", { cat: "tools", usage: "grid [columns] [gap]", desc: "CSS grid snippet." }, (e) => {
+      const t = Math.min(12, Math.max(1, Math.floor(num(e.argv[0])) || 3));
+      return e.reply(
+        "```.grid {\n  display: grid;\n  grid-template-columns: repeat(" +
+          t +
+          `, 1fr);
+  gap: ` +
+          (e.argv[1] || 16) +
+          "px;\n}```",
+        { title: "CSS grid" },
+      );
+    });
+  const k = c((e, t) => {
+    const a = need(e, `${e.cmd} {"a":1}`);
+    let s;
+    try {
+      s = JSON.parse(a);
+    } catch (l) {
+      throw new UserError("That is not valid JSON: " + String(l.message).slice(0, 120));
+    }
+    return e.reply("```" + JSON.stringify(s, null, t) + "```", { title: t ? "JSON" : "JSON (minified)" });
+  }, "json");
+  n(
+    ["jsonformat", "beautify", "format", "prettyjson"],
+    { cat: "tools", usage: "jsonformat <json>", desc: "Pretty-print JSON (also reads a replied message)." },
+    (e) => k(e, 2),
+  ),
+    n(["jsonminify", "minify"], { cat: "tools", usage: "jsonminify <json>", desc: "Minify JSON." }, (e) => k(e, 0)),
+    n(
+      "validate",
+      {
+        cat: "tools",
+        usage: "validate <email|url|json|ip|phone> <value>",
+        desc: "Check whether a value is a valid email, URL, JSON, IP address or phone number.",
+      },
+      async (e) => {
+        const [t, ...a] = e.input().trim().split(/\s+/),
+          s = a.join(" "),
+          l = {
+            email: c((u) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(u), "email"),
+            url: c((u) => {
+              try {
+                return ["http:", "https:"].includes(new URL(u).protocol);
+              } catch {
+                return !1;
+              }
+            }, "url"),
+            json: c((u) => {
+              try {
+                return JSON.parse(u), !0;
+              } catch {
+                return !1;
+              }
+            }, "json"),
+            ip: c((u) => require("net").isIP(u) > 0, "ip"),
+            phone: c((u) => /^\+?\d{8,15}$/.test(u.replace(/[\s()-]/g, "")), "phone"),
+          };
+        if (!l[(t || "").toLowerCase()] || !s)
+          throw new UserError(`Usage: *${d(e)}validate <${Object.keys(l).join("|")}> <value>*`);
+        await e.reply(l[t.toLowerCase()](s) ? `✅ Valid ${t}` : `❌ Not a valid ${t}`, { title: "Validate" });
+      },
+    ),
+    n(
+      "regex",
+      {
+        cat: "tools",
+        usage: "regex <pattern> | <text>",
+        desc: "Test a regular expression against some text, e.g. regex \\d+ | a1b22c333",
+      },
+      async (e) => {
+        const [t, ...a] = need(e, "regex \\d+ | a1b22c333").split("|"),
+          s = a.join("|").trim();
+        if (!s) throw new UserError(`Usage: *${d(e)}regex \\d+ | a1b22c333*`);
+        let l;
+        try {
+          l = new RegExp(t.trim(), "g");
+        } catch (w) {
+          throw new UserError("Bad pattern: " + w.message);
+        }
+        const u = [];
+        let h;
+        const p = Date.now();
+        for (
+          ;
+          (h = l.exec(s)) &&
+          u.length < 20 &&
+          (u.push(
+            `• "${h[0]}" at ${h.index}${
+              h.length > 1
+                ? " groups: " +
+                  h
+                    .slice(1)
+                    .map((w) => `"${w}"`)
+                    .join(", ")
+                : ""
+            }`,
+          ),
+          h[0] === "" && l.lastIndex++,
+          !(Date.now() - p > 500));
+
+        );
+        await e.reply(
+          u.length
+            ? `🔎 ${u.length} match(es)
+${u.join(`
+`)}`
+            : "🔎 No matches.",
+          { title: "Regex" },
+        );
+      },
+    ),
+    n(
+      ["passwordstrength", "checkpassword", "pwcheck"],
+      {
+        cat: "tools",
+        usage: "passwordstrength <password>",
+        desc: "Rate a password (do not use a real one in a group).",
+      },
+      async (e) => {
+        const t = need(e, "passwordstrength Tr0ub4dor&3");
+        let a = 0;
+        /[a-z]/.test(t) && (a += 26),
+          /[A-Z]/.test(t) && (a += 26),
+          /\d/.test(t) && (a += 10),
+          /[^A-Za-z0-9]/.test(t) && (a += 32);
+        const s = Math.round(t.length * Math.log2(a || 1)),
+          l = /^(password|123456|qwerty|admin|letmein|welcome|iloveyou)/i.test(t),
+          u = l || s < 36 ? "🔴 Weak" : s < 60 ? "🟠 Fair" : s < 80 ? "🟡 Good" : "🟢 Strong",
+          h = [
+            t.length < 12 && "use 12+ characters",
+            !/[A-Z]/.test(t) && "add capitals",
+            !/\d/.test(t) && "add digits",
+            !/[^A-Za-z0-9]/.test(t) && "add symbols",
+            l && "avoid common passwords",
+          ].filter(Boolean);
+        await e.reply(
+          `🔐 ${u}
+Length ${t.length} • about ${s} bits
+${h.length ? "💡 " + h.join(", ") : "👍 Looks good."}
+
+_Checked on the bot only; delete this message and never share real passwords in chats._`,
+          { title: "Password check" },
+        );
+      },
+    ),
+    m("password", "passwordgen", "generatepassword", "genpass"),
+    n(
+      "otp",
+      {
+        cat: "tools",
+        usage: "otp [base32 secret]",
+        desc: "No secret: a random 6-digit code. With a TOTP secret: the current authenticator code.",
+      },
+      async (e) => {
+        const t = e.argv[0];
+        if (!t) return e.reply(`🔢 *${String(crypto.randomInt(1e6)).padStart(6, "0")}*`, { title: "Random code" });
+        const a = 30 - (Math.floor(Date.now() / 1e3) % 30);
+        await e.reply(
+          `🔢 *${totp(t)}*  _(valid for ~${a}s)_
+
+_Delete your message afterwards, a secret in chat is no longer secret._`,
+          { title: "TOTP" },
+        );
+      },
+    );
+  const S = c((e) => {
+    const t = e.trim().split(".");
+    if (t.length !== 3) throw new UserError("That does not look like a JWT (three dot-separated parts).");
+    try {
+      return [JSON.parse(unb64u(t[0])), JSON.parse(unb64u(t[1])), t];
+    } catch {
+      throw new UserError("Could not decode that JWT.");
+    }
+  }, "jwtParts");
+  n(
+    ["jwt", "jwtdecode"],
+    { cat: "tools", usage: "jwtdecode <token>", desc: "Decode a JWT header and payload (does not verify it)." },
+    async (e) => {
+      const [t, a] = S(need(e, "jwtdecode <token>")),
+        s = a.exp
+          ? `
+⏰ Expires: ${new Date(a.exp * 1e3).toISOString()}${a.exp * 1e3 < Date.now() ? " (expired)" : ""}`
+          : "";
+      await e.reply(
+        "Header:\n```" +
+          JSON.stringify(t, null, 2) +
+          "```\nPayload:\n```" +
+          JSON.stringify(a, null, 2) +
+          "```" +
+          s +
+          `
+
+_Decoded only — not verified._`,
+        { title: "JWT" },
+      );
+    },
+  ),
+    n(
+      "jwtverify",
+      {
+        cat: "tools",
+        usage: "jwtverify <token> <secret>",
+        desc: "Verify an HS256/HS384/HS512 JWT signature with a shared secret.",
+      },
+      async (e) => {
+        const [t, ...a] = e.argv;
+        if (!t || !a.length) throw new UserError(`Usage: *${d(e)}jwtverify <token> <secret>*`);
+        const [s, , l] = S(t),
+          u = { HS256: "sha256", HS384: "sha384", HS512: "sha512" }[s.alg];
+        if (!u) throw new UserError(`I can only verify HS256/384/512 tokens (this one is ${s.alg || "unknown"}).`);
+        const h = crypto.createHmac(u, a.join(" ")).update(`${l[0]}.${l[1]}`).digest("base64url"),
+          p = Buffer.from(h),
+          w = Buffer.from(l[2]);
+        await e.reply(
+          p.length === w.length && crypto.timingSafeEqual(p, w)
+            ? "✅ Signature is valid."
+            : "❌ Signature does NOT match.",
+          { title: "JWT verify" },
+        );
+      },
+    ),
+    n("timestamp", { cat: "tools", desc: "The current Unix timestamp and ISO time." }, (e) =>
+      e.reply(
+        `🕒 Unix: *${Math.floor(Date.now() / 1e3)}*
+Millis: *${Date.now()}*
+ISO: *${new Date().toISOString()}*`,
+        { title: "Timestamp" },
+      ),
+    ),
+    n(
+      ["unix", "epoch"],
+      { cat: "tools", usage: "unix <seconds|date>", desc: "Unix time to a date, or a date to Unix time." },
+      async (e) => {
+        const t = need(e, "unix 1700000000"),
+          a = /^\d{9,13}$/.test(t) ? new Date(t.length > 11 ? Number(t) : Number(t) * 1e3) : new Date(t);
+        if (Number.isNaN(a.getTime()))
+          throw new UserError("I could not read that date. Try 1700000000 or 2026-01-31 14:00.");
+        await e.reply(
+          `🕒 ${a.toISOString()}
+Unix: *${Math.floor(a.getTime() / 1e3)}*
+Your zone: ${a.toLocaleString("en-GB", { timeZone: e.tz ? e.tz() : "UTC" })}`,
+          { title: "Unix time" },
+        );
+      },
+    ),
+    n(
+      "timeconvert",
+      {
+        cat: "tools",
+        usage: "timeconvert 14:30 nairobi newyork",
+        desc: "Convert a clock time between zones or cities (today's date).",
+      },
+      async (e) => {
+        const [t, a, s] = e.argv,
+          l = (t || "").match(/^(\d{1,2}):(\d{2})$/),
+          u = toTz(a),
+          h = toTz(s);
+        if (!l || !u || !h)
+          throw new UserError(
+            `Usage: *${d(e)}timeconvert 14:30 nairobi newyork* (cities or zones like Africa/Nairobi)`,
+          );
+        const p = new Date(),
+          w = Object.fromEntries(
+            new Intl.DateTimeFormat("en-US", { timeZone: u, year: "numeric", month: "2-digit", day: "2-digit" })
+              .formatToParts(p)
+              .map((A) => [A.type, A.value]),
+          ),
+          M = zonedToUtc(Number(w.year), Number(w.month), Number(w.day), Number(l[1]), Number(l[2]), u),
+          j = new Intl.DateTimeFormat("en-GB", {
+            timeZone: h,
+            weekday: "short",
+            day: "2-digit",
+            month: "short",
+            hour: "2-digit",
+            minute: "2-digit",
+            hourCycle: "h23",
+          }).format(new Date(M));
+        await e.reply(`🌍 ${t} in ${u} = *${j}* in ${h}`, { title: "Time convert" });
+      },
+    ),
+    n(
+      ["worldclock", "clock"],
+      {
+        cat: "tools",
+        usage: "worldclock [city city ...]",
+        desc: "Current time in major cities (or the ones you list).",
+      },
+      async (e) => {
+        const t = e.argv.length
+          ? e.argv.map((a) => [a, toTz(a)]).filter((a) => a[1])
+          : [
+              ["Nairobi", "Africa/Nairobi"],
+              ["London", "Europe/London"],
+              ["New York", "America/New_York"],
+              ["Dubai", "Asia/Dubai"],
+              ["Mumbai", "Asia/Kolkata"],
+              ["Tokyo", "Asia/Tokyo"],
+              ["Sydney", "Australia/Sydney"],
+            ];
+        if (!t.length)
+          throw new UserError(
+            "I did not recognise those cities. Try nairobi, london, newyork, dubai, tokyo or a zone like Africa/Lagos.",
+          );
+        await e.reply(
+          t.map(
+            ([a, s]) =>
+              `🕒 *${a}*: ${new Intl.DateTimeFormat("en-GB", { timeZone: s, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date())}`,
+          ).join(`
+`),
+          { title: "World clock" },
+        );
+      },
+    );
+  const $ = c(async (e, t, a) => e.image(await require("qrcode").toBuffer(t, { width: 600, margin: 2 }), a), "qrImg");
+  m("qr", "qrcode", "toqr", "fromqr"),
+    n("textqr", { cat: "tools", usage: "textqr <text>", desc: "QR code for any text." }, (e) =>
+      $(e, need(e, "textqr hello"), "📱 QR code"),
+    ),
+    n("urlqr", { cat: "tools", usage: "urlqr <link>", desc: "QR code for a web link." }, (e) => {
+      let t = need(e, "urlqr example.com");
+      return /^https?:\/\//i.test(t) || (t = "https://" + t), $(e, t, `🔗 ${t}`);
+    }),
+    n(
+      "emailqr",
+      { cat: "tools", usage: "emailqr <address> [subject]", desc: "QR code that opens a new email." },
+      (e) => {
+        const [t, ...a] = e.argv;
+        if (!t || !t.includes("@")) throw new UserError(`Usage: *${d(e)}emailqr me@example.com Hello*`);
+        return $(e, `mailto:${t}${a.length ? "?subject=" + encodeURIComponent(a.join(" ")) : ""}`, `✉️ ${t}`);
+      },
+    ),
+    n(
+      "wifiqr",
+      {
+        cat: "tools",
+        usage: "wifiqr <network name> <password> [WPA|WEP|nopass]",
+        desc: "QR code that joins a Wi-Fi network when scanned.",
+      },
+      async (e) => {
+        const t = e.argv;
+        if (t.length < 2)
+          throw new UserError(`Usage: *${d(e)}wifiqr HomeWifi mypassword WPA* (names with spaces: use underscores)`);
+        const a = /^(WPA|WEP|nopass)$/i.test(t[t.length - 1]) && t.length > 2 ? t.pop().toUpperCase() : "WPA",
+          s = c((l) => l.replace(/([\\;,":])/g, "\\$1"), "esc");
+        await $(
+          e,
+          `WIFI:T:${a === "NOPASS" ? "nopass" : a};S:${s(t[0].replace(/_/g, " "))};P:${s(t.slice(1).join(" "))};;`,
+          `📶 ${t[0].replace(/_/g, " ")} — scan to join
+_Delete this message if the password is private._`,
+        );
+      },
+    ),
+    n(
+      "locationqr",
+      { cat: "tools", usage: "locationqr <lat> <lon>", desc: "QR code that opens a map location." },
+      (e) => {
+        const [t, a] = e.argv.map(num);
+        if (!(Math.abs(t) <= 90 && Math.abs(a) <= 180)) throw new UserError(`Usage: *${d(e)}locationqr -1.286 36.817*`);
+        return $(e, `geo:${t},${a}`, `📍 ${t}, ${a}`);
+      },
+    ),
+    n(
+      ["contactcard", "makevcard"],
+      {
+        cat: "tools",
+        usage: "contactcard <name> | <phone> [| email]",
+        desc: "Create a contact card (.vcf) you can share.",
+      },
+      async (e) => {
+        const [t, a, s] = need(e, "contactcard Jane Doe | +254700000000")
+          .split("|")
+          .map((u) => u.trim());
+        if (!t || !/^\+?\d{6,15}$/.test((a || "").replace(/[\s()-]/g, "")))
+          throw new UserError(`Usage: *${d(e)}contactcard Jane Doe | +254700000000 | jane@mail.com*`);
+        const l = `BEGIN:VCARD
+VERSION:3.0
+FN:${t}
+TEL;TYPE=CELL:${a}
+${
+  s
+    ? `EMAIL:${s}
+`
+    : ""
+}END:VCARD
+`;
+        await e.doc(Buffer.from(l), `${t.replace(/[^\w ]/g, "")}.vcf`, "text/vcard");
+      },
+    );
+}),
+  (module.exports.helpers = {
+    convert,
+    parseColor,
+    hsl,
+    toMorse,
+    fromMorse,
+    totp,
+    zonedToUtc,
+    STYLES,
+    prettyBytes,
+    swatch,
+    fmt,
+  });

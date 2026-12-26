@@ -1,11 +1,7 @@
 #!/usr/bin/env node
 /**
- * TREVIX XD — WhatsApp automation worker.
- *
- * Boots configuration, PostgreSQL, migrations, storage, the command engine and
- * the multi-session manager. It runs as a Render Background Worker, or as a Web
- * Service: when PORT is set (Render sets it for web services) a minimal health
- * server is opened so the deploy passes the port scan.
+ * TREVIX XD — boots PostgreSQL, the command engine, the WhatsApp sessions and
+ * the linking page (a single Render web service).
  */
 
 import { pathToFileURL } from 'node:url';
@@ -14,213 +10,115 @@ import { createLogger } from './logger.js';
 import { Database } from './database/connection.js';
 import { runMigrations } from './database/migrator.js';
 import { Repository } from './database/repository.js';
-import { StorageManager } from './storage/manager.js';
+import { PostgresAuthStore } from './auth/auth-store.js';
 import { Metrics } from './monitoring/metrics.js';
-import { HealthMonitor } from './monitoring/health.js';
-import { createCommandRegistry } from './commands/registry.js';
-import { CooldownManager, RateLimiter } from './commands/cooldown.js';
-import { CommandExecutor } from './commands/executor.js';
-import { GroupModerator } from './bot/moderation.js';
-import { MessageHandler } from './bot/message-handler.js';
+import { loadWaVersion } from './bot/connection.js';
 import { SessionManager } from './bot/session-manager.js';
-import { startWebServer } from './monitoring/web-server.js';
+import { createEngine } from './engine/bridge.js';
+import { createPairingService } from './web/pairing-service.js';
+import { startWebServer } from './web/server.js';
 
-const SHUTDOWN_TIMEOUT_MS = 30_000;
+const SHUTDOWN_TIMEOUT_MS = 25_000;
+const KEEP_ALIVE_MS = 10 * 60_000;
 
-async function seedOwners(repository, config, logger) {
-    if (config.ownerJids.length === 0) return;
-    const sessions = await repository.listSessions();
-    for (const session of sessions) {
-        const owners = await repository.getOwners(session.id);
-        const merged = [...new Set([...owners, ...config.ownerJids])];
-        if (merged.length !== owners.length) {
-            await repository.setOwners(session.id, merged);
-            logger.info({ sessionId: session.id, owners: merged.length }, 'Owner list seeded from OWNER_JIDS');
-        }
-    }
+/** Optional: restore a bot from the SESSION_ID that was sent to its WhatsApp. */
+export async function importSessionId({ value, config, logger, repository, engine }) {
+    const { phone, creds, keys } = engine.decodeSession(value);
+    if ((await repository.listSessions()).some((row) => row.phone === phone && row.enabled)) return;
+    const id = `wa-${phone}-env`;
+    await repository.createSession({ id, label: phone, phone, authMethod: 'pair', enabled: false });
+    const authStore = await PostgresAuthStore.create({ sessionId: id, repository, encryptionKey: config.auth.encryptionKey, logger });
+    Object.assign(authStore.creds, creds);
+    await authStore.saveCreds();
+    await authStore.set(keys);
+    await authStore.close();
+    await repository.setSessionEnabled(id, true);
+    logger.info('SESSION_ID imported');
 }
 
 export async function bootstrap() {
     const config = loadConfig();
-    const { logger, fileStream } = await createLogger(config);
-
-    logger.info(
-        {
-            app: config.appName,
-            version: config.version,
-            tagline: config.tagline,
-            node: process.version,
-            nodeEnv: config.nodeEnv,
-            maxActiveSessions: config.maxActiveSessions
-        },
-        '══════════════════════════════════════════════════════════════'
-    );
+    const { logger } = await createLogger(config);
     logger.info(`${config.appName} — ${config.tagline}`);
-    logger.info('══════════════════════════════════════════════════════════════');
 
-    // Bind first, so slow database or session startup cannot fail the port scan.
-    const webServer = process.env.PORT
-        ? await startWebServer({ port: Number(process.env.PORT), logger, config })
-        : null;
+    // Bind first, so a slow database cannot fail Render's port check.
+    const webServer = await startWebServer({ port: Number(process.env.PORT || 3000), logger });
 
     const database = new Database(config, logger);
     await database.connect();
-    const migrations = await runMigrations(database, { logger });
-    if (migrations.length > 0) {
-        logger.info(
-            { migrations: migrations.map((migration) => `${migration.file}:${migration.status}`) },
-            'Migrations processed'
-        );
-    }
+    await runMigrations(database, { logger });
     const repository = new Repository(database);
-    await seedOwners(repository, config, logger);
 
-    const storage = new StorageManager({ config, logger, repository, logStream: fileStream });
-    await storage.init();
-
-    const metrics = new Metrics({ logger });
-    const registry = await createCommandRegistry({ logger });
-    if (registry.errors.length > 0) {
-        logger.warn(
-            { errors: registry.errors.map((error) => ({ file: error.file, error: error.error })) },
-            'Some command modules failed to load; the rest of the bot continues normally'
-        );
+    // Remove link attempts that a restart interrupted.
+    for (const row of await repository.listSessions()) {
+        if (!row.enabled && row.label === 'pending') await repository.deleteSession(row.id);
     }
-    logger.info(registry.stats(), 'Command registry loaded');
 
-    const cooldowns = new CooldownManager({
-        defaultCooldownSeconds: config.message.defaultCooldownSeconds
-    });
-    const rateLimiter = new RateLimiter({
-        max: config.rateLimit.max,
-        windowMs: config.rateLimit.windowMs
-    });
-    const executor = new CommandExecutor({
-        config,
-        logger,
-        repository,
-        registry,
-        metrics,
-        cooldowns,
-        rateLimiter,
-        storage
-    });
-    const moderation = new GroupModerator({ repository, logger });
-    const messageHandler = new MessageHandler({
-        config,
-        logger,
-        repository,
-        executor,
-        moderation,
-        metrics
-    });
-
+    const engine = createEngine({ repository, logger, waVersion: loadWaVersion });
     const sessionManager = new SessionManager({
         config,
         logger,
         repository,
         database,
         encryptionKey: config.auth.encryptionKey,
-        metrics
-    });
-    sessionManager.setDependencies({
-        messageHandler,
-        moderation,
-        commandEngine: { registry, executor }
+        metrics: new Metrics({ logger }),
+        engine,
+        waVersion: loadWaVersion
     });
 
-    const health = new HealthMonitor({ config, logger, database, sessionManager, metrics, storage });
+    if (process.env.SESSION_ID?.trim()) {
+        await importSessionId({ value: process.env.SESSION_ID, config, logger, repository, engine }).catch((error) =>
+            logger.error({ err: error }, 'Could not use SESSION_ID')
+        );
+    }
 
     await sessionManager.start();
-    webServer?.attach({ repository, sessionManager });
-    storage.startSchedulers();
-    health.start();
+    const pairing = createPairingService({ config, logger, repository, sessionManager, engine });
+    webServer.attach({ repository, pairing, commandCount: engine.commandCount });
 
-    const app = {
-        config,
-        logger,
-        database,
-        repository,
-        storage,
-        metrics,
-        registry,
-        executor,
-        moderation,
-        messageHandler,
-        sessionManager,
-        health,
-        fileStream
-    };
+    // Free Render web services sleep without traffic, which would silence the bot.
+    const publicUrl = process.env.RENDER_EXTERNAL_URL;
+    if (publicUrl && process.env.KEEP_ALIVE !== 'false') {
+        setInterval(() => {
+            fetch(`${publicUrl}/healthz`, { signal: AbortSignal.timeout(15_000) }).catch(() => {});
+        }, KEEP_ALIVE_MS).unref();
+    }
 
-    let shuttingDown = false;
+    let stopping = false;
     const shutdown = async (reason, exitCode = 0) => {
-        if (shuttingDown) return;
-        shuttingDown = true;
-        app.shuttingDown = true;
-        logger.warn({ reason }, 'Graceful shutdown initiated');
-        const forceTimer = setTimeout(() => {
-            logger.error('Graceful shutdown timed out; forcing exit');
-            process.exit(1);
-        }, SHUTDOWN_TIMEOUT_MS);
-        forceTimer.unref?.();
-
+        if (stopping) return;
+        stopping = true;
+        logger.warn({ reason }, 'Shutting down');
+        setTimeout(() => process.exit(1), SHUTDOWN_TIMEOUT_MS).unref();
         try {
-            webServer?.close();
-            health.stop();
-            cooldowns.clear();
-            rateLimiter.clear();
+            webServer.close();
+            await engine.shutdown();
             await sessionManager.shutdown({ reason });
-            await storage.close();
             await database.close();
-            logger.info('Shutdown complete');
-            clearTimeout(forceTimer);
             process.exit(exitCode);
         } catch (error) {
             logger.error({ err: error }, 'Shutdown failed');
-            clearTimeout(forceTimer);
             process.exit(1);
         }
     };
-    app.shutdown = shutdown;
-
-    process.once('SIGTERM', () => shutdown('SIGTERM', 0));
-    process.once('SIGINT', () => shutdown('SIGINT', 0));
-
+    process.once('SIGTERM', () => shutdown('SIGTERM'));
+    process.once('SIGINT', () => shutdown('SIGINT'));
+    // Exiting from a command (restart) must still save state.
     process.on('uncaughtException', (error) => {
         logger.fatal({ err: error }, 'Uncaught exception');
-        shutdown('uncaughtException', 1).catch(() => process.exit(1));
+        shutdown('uncaughtException', 1);
     });
     process.on('unhandledRejection', (reason) => {
         logger.error({ err: reason instanceof Error ? reason : new Error(String(reason)) }, 'Unhandled rejection');
     });
 
-    const heartbeatTimer = setInterval(() => {
-        logger.info(
-            {
-                sessions: sessionManager.sessions.size,
-                connected: [...sessionManager.sessions.values()].filter(
-                    (session) => session.status === 'connected'
-                ).length,
-                memoryRssMb: Math.round((process.memoryUsage().rss / 1_048_576) * 10) / 10,
-                metrics: metrics.summary()
-            },
-            'Worker heartbeat'
-        );
-    }, 5 * 60_000);
-    heartbeatTimer.unref?.();
-
-    logger.info(
-        { activeSessions: sessionManager.activeCount, commands: registry.stats().commands },
-        'TREVIX XD is running'
-    );
-    return app;
+    logger.info({ commands: engine.commandCount, sessions: sessionManager.activeCount }, 'TREVIX XD is running');
+    return { sessionManager, engine, shutdown };
 }
 
-const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
-if (isMain) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
     bootstrap().catch((error) => {
-        // eslint-disable-next-line no-console
-        console.error(`[TREVIX XD] Fatal startup error: ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
+        console.error(`[TREVIX XD] Fatal startup error: ${error?.stack ?? error}`);
         process.exit(1);
     });
 }

@@ -1,0 +1,349 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var m = Object.defineProperty;
+var y = (e, r) => m(e, "name", { value: r, configurable: !0 });
+const GLYPHS = {
+  A: [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
+  B: ["####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."],
+  C: [".####", "#....", "#....", "#....", "#....", "#....", ".####"],
+  D: ["####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."],
+  E: ["#####", "#....", "#....", "####.", "#....", "#....", "#####"],
+  F: ["#####", "#....", "#....", "####.", "#....", "#....", "#...."],
+  G: [".####", "#....", "#....", "#.###", "#...#", "#...#", ".###."],
+  H: ["#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
+  I: ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "#####"],
+  J: ["..###", "...#.", "...#.", "...#.", "...#.", "#..#.", ".##.."],
+  K: ["#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#"],
+  L: ["#....", "#....", "#....", "#....", "#....", "#....", "#####"],
+  M: ["#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"],
+  N: ["#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#"],
+  O: [".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
+  P: ["####.", "#...#", "#...#", "####.", "#....", "#....", "#...."],
+  Q: [".###.", "#...#", "#...#", "#...#", "#.#.#", "#..#.", ".##.#"],
+  R: ["####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"],
+  S: [".####", "#....", "#....", ".###.", "....#", "....#", "####."],
+  T: ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."],
+  U: ["#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
+  V: ["#...#", "#...#", "#...#", "#...#", "#...#", ".#.#.", "..#.."],
+  W: ["#...#", "#...#", "#...#", "#.#.#", "#.#.#", "##.##", "#...#"],
+  X: ["#...#", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "#...#"],
+  Y: ["#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."],
+  Z: ["#####", "....#", "...#.", "..#..", ".#...", "#....", "#####"],
+  0: [".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."],
+  1: ["..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."],
+  2: [".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"],
+  3: ["####.", "....#", "....#", ".###.", "....#", "....#", "####."],
+  4: ["...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."],
+  5: ["#####", "#....", "####.", "....#", "....#", "#...#", ".###."],
+  6: [".###.", "#....", "#....", "####.", "#...#", "#...#", ".###."],
+  7: ["#####", "....#", "...#.", "..#..", ".#...", ".#...", ".#..."],
+  8: [".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."],
+  9: [".###.", "#...#", "#...#", ".####", "....#", "....#", ".###."],
+  " ": [".....", ".....", ".....", ".....", ".....", ".....", "....."],
+  ".": [".....", ".....", ".....", ".....", ".....", ".##..", ".##.."],
+  ":": [".....", ".##..", ".##..", ".....", ".##..", ".##..", "....."],
+  "-": [".....", ".....", ".....", "#####", ".....", ".....", "....."],
+  "/": ["....#", "...#.", "...#.", "..#..", ".#...", ".#...", "#...."],
+  "+": [".....", "..#..", "..#..", "#####", "..#..", "..#..", "....."],
+  "!": ["..#..", "..#..", "..#..", "..#..", "..#..", ".....", "..#.."],
+  "?": [".###.", "#...#", "....#", "...#.", "..#..", ".....", "..#.."],
+  ",": [".....", ".....", ".....", ".....", ".##..", "..#..", ".#..."],
+  "*": [".....", ".....", ".###.", ".###.", ".###.", ".....", "....."],
+  "=": [".....", ".....", "#####", ".....", "#####", ".....", "....."],
+  "%": ["##..#", "##.#.", "...#.", "..#..", ".#...", ".#.##", "#..##"],
+};
+function text(e, r, o, t, a, $ = "start") {
+  const h = [...String(e).toUpperCase()].map((f) => (GLYPHS[f] ? f : f === "•" ? "*" : " ")),
+    c = h.length * 6 * t - t;
+  let d = $ === "middle" ? r - c / 2 : $ === "end" ? r - c : r;
+  d = Math.round(d);
+  let n = "";
+  for (const f of h)
+    GLYPHS[f].forEach((k, u) => {
+      for (let i = 0; i < 5; i++) k[i] === "#" && (n += `M${d + i * t} ${o + u * t}h${t}v${t}h${-t}z`);
+    }),
+      (d += 6 * t);
+  return `<path d="${n}" fill="${a}"/>`;
+}
+y(text, "text");
+const T = {
+    bgTop: "#14554a",
+    bgBot: "#0a2b26",
+    border: "#2f9a7c",
+    title: "#3df5a0",
+    sub: "#a4ead0",
+    muted: "#6fc4a6",
+    panel: "#08201c",
+    panelBorder: "#22796a",
+    grid: "#10372f",
+    btn: "#16493f",
+    btnBorder: "#2f8f77",
+    icon: "#c9ffe9",
+    greens: ["#34e08f", "#2ecc71", "#10b981", "#6ee7b7", "#22c55e", "#4ade80", "#16a34a"],
+    apple: "#ff5a5f",
+    box: "#d19a4a",
+  },
+  W = 420;
+function icon(e, r, o) {
+  const t = T.icon;
+  switch (e) {
+    case "left":
+      return `<polygon points="${r + 7},${o - 9} ${r - 8},${o} ${r + 7},${o + 9}" fill="${t}"/>`;
+    case "right":
+      return `<polygon points="${r - 7},${o - 9} ${r + 8},${o} ${r - 7},${o + 9}" fill="${t}"/>`;
+    case "up":
+      return `<polygon points="${r - 9},${o + 6} ${r + 9},${o + 6} ${r},${o - 9}" fill="${t}"/>`;
+    case "down":
+      return `<polygon points="${r - 9},${o - 6} ${r + 9},${o - 6} ${r},${o + 9}" fill="${t}"/>`;
+    case "rotate":
+      return `<path d="M${r + 9} ${o} A9 9 0 1 1 ${r} ${o - 9}" fill="none" stroke="${t}" stroke-width="3.2" stroke-linecap="round"/><polygon points="${r - 2},${o - 15} ${r + 6},${o - 9} ${r - 2},${o - 3}" fill="${t}"/>`;
+    case "undo":
+      return `<path d="M${r - 9} ${o} A9 9 0 1 0 ${r} ${o - 9}" fill="none" stroke="${t}" stroke-width="3.2" stroke-linecap="round"/><polygon points="${r + 2},${o - 15} ${r - 6},${o - 9} ${r + 2},${o - 3}" fill="${t}"/>`;
+    case "drop":
+      return `<polygon points="${r - 9},${o - 10} ${r + 9},${o - 10} ${r},${o - 1}" fill="${t}"/><polygon points="${r - 9},${o + 1} ${r + 9},${o + 1} ${r},${o + 10}" fill="${t}"/>`;
+    default:
+      return "";
+  }
+}
+y(icon, "icon");
+function buttons(e, r) {
+  const o = e.length,
+    t = o > 4 ? 50 : 62,
+    a = o > 4 ? 10 : 12,
+    $ = o * t + (o - 1) * a;
+  let h = Math.round((W - $) / 2),
+    c = "";
+  for (const d of e)
+    (c += `<rect x="${h}" y="${r}" width="${t}" height="58" rx="14" fill="${T.btn}" stroke="${T.btnBorder}" stroke-width="1.5"/>`),
+      (c += icon(d.icon, h + t / 2, r + 24)),
+      (c += text(d.key, h + t / 2, r + 43, 2, T.muted, "middle")),
+      (h += t + a);
+  return c;
+}
+y(buttons, "buttons");
+function shell({
+  title: e,
+  subtitle: r,
+  panelW: o,
+  panelH: t,
+  body: a,
+  keys: $,
+  hints: h,
+  overlay: c,
+  restartLabel: d = "R  RESTART",
+}) {
+  const n = Math.round((W - o) / 2),
+    f = 92,
+    k = f + t + 22,
+    u = k + 58 + 20,
+    i = u + h.length * 22 + 8,
+    s = i + 40 + 26,
+    x = c
+      ? `
+    <rect x="${n}" y="${f}" width="${o}" height="${t}" rx="14" fill="#04120f" opacity="0.6"/>
+    ${text(c.title, W / 2, f + t / 2 - 26, 4, T.title, "middle")}
+    ${c.sub ? text(c.sub, W / 2, f + t / 2 + 18, 2, T.sub, "middle") : ""}
+    ${c.hint ? text(c.hint, W / 2, f + t / 2 + 46, 2, T.muted, "middle") : ""}`
+      : "";
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${s}" viewBox="0 0 ${W} ${s}" shape-rendering="geometricPrecision">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${T.bgTop}"/><stop offset="1" stop-color="${T.bgBot}"/></linearGradient>
+    <linearGradient id="glow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.35"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
+  </defs>
+  <rect x="1.5" y="1.5" width="${W - 3}" height="${s - 3}" rx="30" fill="url(#bg)" stroke="${T.border}" stroke-width="3"/>
+  ${text(e, W / 2, 28, 4, T.title, "middle")}
+  ${text(r, W / 2, 64, 2, T.sub, "middle")}
+  <rect x="${n}" y="${f}" width="${o}" height="${t}" rx="14" fill="${T.panel}" stroke="${T.panelBorder}" stroke-width="2"/>
+  <g transform="translate(${n},${f})">${a}</g>
+  ${x}
+  ${buttons($, k)}
+  ${h.map((p, w) => text(p, W / 2, u + w * 22, 2, T.muted, "middle")).join("")}
+  <rect x="${W / 2 - 68}" y="${i}" width="136" height="40" rx="20" fill="#0f3a32" stroke="${T.btnBorder}" stroke-width="1.5"/>
+  ${text(d, W / 2, i + 13, 2, T.sub, "middle")}
+</svg>`;
+}
+y(shell, "shell");
+function cell(e, r, o, t, a = !1) {
+  return a
+    ? `<rect x="${e + 2}" y="${r + 2}" width="${o - 4}" height="${o - 4}" rx="4" fill="none" stroke="${t}" stroke-opacity="0.55" stroke-width="2"/>`
+    : `<rect x="${e + 1}" y="${r + 1}" width="${o - 2}" height="${o - 2}" rx="4" fill="${t}"/><rect x="${e + 1}" y="${r + 1}" width="${o - 2}" height="${(o - 2) * 0.55}" rx="4" fill="url(#glow)"/>`;
+}
+y(cell, "cell");
+function gridLines(e, r, o, t) {
+  let a = "";
+  for (let $ = 0; $ <= e; $++) a += `M${t + $ * o} ${t}v${r * o}`;
+  for (let $ = 0; $ <= r; $++) a += `M${t} ${t + $ * o}h${e * o}`;
+  return `<path d="${a}" stroke="${T.grid}" stroke-width="1" fill="none"/>`;
+}
+y(gridLines, "gridLines");
+function tetrisSvg(e, r, o) {
+  const { cellsOf: t, fits: a, SHAPES: $, TW: h, TH: c } = r,
+    d = 26,
+    n = 10,
+    f = h * d + n * 2,
+    k = c * d + n * 2,
+    u = y((l) => T.greens[Object.keys($).indexOf(l) % T.greens.length] || T.greens[0], "colour");
+  let i = gridLines(h, c, d, n);
+  for (let l = 0; l < c; l++)
+    for (let p = 0; p < h; p++) {
+      const w = e.board[l][p];
+      w && (i += cell(n + p * d, n + l * d, d, $[w] ? u(w) : T.greens[2]));
+    }
+  if (!e.over && e.cur) {
+    let l = e.cur.y;
+    for (; a(e, e.cur.type, e.cur.rot, e.cur.x, l + 1); ) l++;
+    if (l !== e.cur.y)
+      for (const [p, w] of t(e.cur.type, e.cur.rot))
+        i += cell(n + (e.cur.x + p) * d, n + (l + w) * d, d, u(e.cur.type), !0);
+    for (const [p, w] of t(e.cur.type, e.cur.rot))
+      e.cur.y + w >= 0 && (i += cell(n + (e.cur.x + p) * d, n + (e.cur.y + w) * d, d, u(e.cur.type)));
+  }
+  const s = t(e.next, 0),
+    x = 9;
+  return (
+    (i += `<rect x="${f - 60}" y="6" width="54" height="34" rx="6" fill="#0c2a25" opacity="0.9"/>`),
+    s.forEach(([l, p]) => {
+      i += `<rect x="${f - 56 + l * x + 4}" y="${10 + p * x}" width="${x - 1}" height="${x - 1}" rx="2" fill="${u(e.next)}"/>`;
+    }),
+    shell({
+      title: "TETRIS",
+      subtitle: `SCORE ${e.score} * LINES ${e.lines}`,
+      panelW: f,
+      panelH: k,
+      body: i,
+      overlay: o,
+      keys: [
+        { icon: "left", key: "A" },
+        { icon: "rotate", key: "W" },
+        { icon: "right", key: "D" },
+        { icon: "down", key: "S" },
+      ],
+      hints: ["SEND A D W S OR 4 6 8 2", "X OR 5 = DROP"],
+    })
+  );
+}
+y(tetrisSvg, "tetrisSvg");
+function snakeSvg(e, r, o, t) {
+  const { SN: a } = r,
+    $ = 34,
+    h = 8,
+    c = a.W * $ + h * 2,
+    d = a.H * $ + h * 2;
+  let n = gridLines(a.W, a.H, $, h);
+  if (e.food) {
+    const k = h + e.food[0] * $ + $ / 2,
+      u = h + e.food[1] * $ + $ / 2;
+    n += `<circle cx="${k}" cy="${u + 1}" r="${$ * 0.34}" fill="${T.apple}"/><circle cx="${k - 4}" cy="${u - 4}" r="3" fill="#fff" opacity="0.45"/><path d="M${k} ${u - $ * 0.32}q4 -8 9 -8" stroke="#4ade80" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+  }
+  const f = e.snake.length;
+  return (
+    e.snake.forEach(([k, u], i) => {
+      const s = h + k * $,
+        x = h + u * $;
+      if (i === 0) {
+        n += `<rect x="${s + 1}" y="${x + 1}" width="${$ - 2}" height="${$ - 2}" rx="11" fill="${e.over ? "#ef4444" : "#7cffc4"}"/>`;
+        const l = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[e.dir] || [1, 0],
+          p = l[0] ? [0, 0] : [-6, 6],
+          w = l[1] ? [0, 0] : [-6, 6];
+        for (let b = 0; b < 2; b++) {
+          const S = s + $ / 2 + l[0] * 6 + (l[0] ? 0 : p[b]),
+            M = x + $ / 2 + l[1] * 6 + (l[1] ? 0 : w[b]);
+          n += e.over
+            ? `<path d="M${S - 3} ${M - 3}l6 6m0 -6l-6 6" stroke="#04120f" stroke-width="2"/>`
+            : `<circle cx="${S}" cy="${M}" r="3.4" fill="#04120f"/>`;
+        }
+      } else {
+        const l = T.greens[i % 2],
+          p = i === f - 1 ? 5 : 2;
+        n += `<rect x="${s + p}" y="${x + p}" width="${$ - p * 2}" height="${$ - p * 2}" rx="9" fill="${l}"/>`;
+      }
+    }),
+    shell({
+      title: "SNAKE",
+      subtitle: `SCORE ${e.score}${t ? ` * BEST ${t}` : ""}`,
+      panelW: c,
+      panelH: d,
+      body: n,
+      overlay: o,
+      keys: [
+        { icon: "left", key: "A" },
+        { icon: "up", key: "W" },
+        { icon: "down", key: "S" },
+        { icon: "right", key: "D" },
+      ],
+      hints: ["SEND A W S D OR 4 8 2 6", "CHAIN MOVES: 6662"],
+    })
+  );
+}
+y(snakeSvg, "snakeSvg");
+function sokobanSvg(e, r, o) {
+  const t = Math.min(46, Math.floor(330 / Math.max(e.w, e.h))),
+    a = 14,
+    $ = Math.max(e.w * t + a * 2, 250),
+    h = Math.max(e.h * t + a * 2, 150),
+    c = Math.round(($ - e.w * t) / 2),
+    d = Math.round((h - e.h * t) / 2);
+  let n = "";
+  for (let f = 0; f < e.h; f++)
+    for (let k = 0; k < e.w; k++) {
+      const u = `${k},${f}`,
+        i = c + k * t,
+        s = d + f * t;
+      if (e.walls.has(u)) {
+        n += `<rect x="${i + 1}" y="${s + 1}" width="${t - 2}" height="${t - 2}" rx="5" fill="#2d6a5a"/><path d="M${i + 2} ${s + t / 2}h${t - 4}M${i + t / 2} ${s + 2}v${t / 2 - 2}M${i + t / 4} ${s + t / 2}v${t / 2 - 2}M${i + t * 0.75} ${s + t / 2}v${t / 2 - 2}" stroke="#1c4a3f" stroke-width="2" fill="none"/>`;
+        continue;
+      }
+      if (
+        ((() => {
+          let l = !1,
+            p = !1;
+          for (let w = k - 1; w >= 0; w--)
+            if (e.walls.has(`${w},${f}`)) {
+              l = !0;
+              break;
+            }
+          for (let w = k + 1; w < e.w; w++)
+            if (e.walls.has(`${w},${f}`)) {
+              p = !0;
+              break;
+            }
+          return l && p;
+        })() &&
+          (n += `<rect x="${i + 1}" y="${s + 1}" width="${t - 2}" height="${t - 2}" rx="4" fill="#0d2d28" stroke="${T.grid}" stroke-width="1"/>`),
+        e.goals.has(u) &&
+          !e.boxes.has(u) &&
+          (n += `<circle cx="${i + t / 2}" cy="${s + t / 2}" r="${t * 0.22}" fill="none" stroke="${T.title}" stroke-width="3"/><circle cx="${i + t / 2}" cy="${s + t / 2}" r="${t * 0.07}" fill="${T.title}"/>`),
+        e.boxes.has(u))
+      ) {
+        const l = e.goals.has(u);
+        (n += `<rect x="${i + 4}" y="${s + 4}" width="${t - 8}" height="${t - 8}" rx="6" fill="${l ? "#34e08f" : T.box}" stroke="${l ? "#0a7a4c" : "#8a5a1a"}" stroke-width="3"/>`),
+          (n += l
+            ? `<path d="M${i + t * 0.3} ${s + t * 0.52}l${t * 0.14} ${t * 0.16}l${t * 0.26} -${t * 0.3}" stroke="#06382a" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`
+            : `<path d="M${i + 9} ${s + 9}L${i + t - 9} ${s + t - 9}M${i + t - 9} ${s + 9}L${i + 9} ${s + t - 9}" stroke="#8a5a1a" stroke-width="2.5"/>`);
+      }
+      e.p[0] === k &&
+        e.p[1] === f &&
+        (n += `<circle cx="${i + t / 2}" cy="${s + t / 2}" r="${t * 0.36}" fill="#e6fff4" stroke="#34e08f" stroke-width="3"/><circle cx="${i + t / 2 - 5}" cy="${s + t / 2 - 2}" r="2.6" fill="#04120f"/><circle cx="${i + t / 2 + 5}" cy="${s + t / 2 - 2}" r="2.6" fill="#04120f"/><path d="M${i + t / 2 - 5} ${s + t / 2 + 5}q5 4 10 0" stroke="#04120f" stroke-width="2" fill="none" stroke-linecap="round"/>`);
+    }
+  return shell({
+    title: "SOKOBAN",
+    subtitle: `LEVEL ${e.level + 1}/${r} * MOVES ${e.moves}`,
+    panelW: $,
+    panelH: h,
+    body: n,
+    overlay: o,
+    keys: [
+      { icon: "left", key: "A" },
+      { icon: "up", key: "W" },
+      { icon: "down", key: "S" },
+      { icon: "right", key: "D" },
+      { icon: "undo", key: "Z" },
+    ],
+    hints: ["PUSH EVERY BOX ONTO A TARGET", "SEND A W S D OR 4 8 2 6"],
+  });
+}
+y(sokobanSvg, "sokobanSvg");
+async function toPng(e, r) {
+  return r(Buffer.from(e), { density: 130 }).png({ compressionLevel: 9 }).toBuffer();
+}
+y(toPng, "toPng"), (module.exports = { text, tetrisSvg, snakeSvg, sokobanSvg, toPng, W });

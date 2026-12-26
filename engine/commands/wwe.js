@@ -1,0 +1,151 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var u = Object.defineProperty;
+var o = (n, e) => u(n, "name", { value: e, configurable: !0 });
+const U = require("../lib/util"),
+  { UserError, bold } = U,
+  TOPICS = {
+    news: { q: "WWE", title: "WWE News" },
+    results: { q: "WWE results", title: "WWE Results" },
+    raw: { q: "WWE Raw results", title: "WWE Raw" },
+    smackdown: { q: "WWE SmackDown results", title: "WWE SmackDown" },
+    nxt: { q: "WWE NXT results", title: "WWE NXT" },
+    ple: { q: "WWE premium live event results", title: "WWE Premium Live Events" },
+    schedule: { q: "WWE upcoming events schedule", title: "WWE Schedule" },
+    card: { q: "WWE match card preview", title: "WWE Match Cards" },
+    champions: { q: "WWE champions title change", title: "WWE Champions" },
+    rumors: { q: "WWE rumors backstage news", title: "WWE Rumors" },
+    wrestlemania: { q: "WrestleMania", title: "WrestleMania" },
+  },
+  ALIAS = {
+    smack: "smackdown",
+    sd: "smackdown",
+    ple: "ple",
+    ppv: "ple",
+    events: "schedule",
+    upcoming: "schedule",
+    champs: "champions",
+    titles: "champions",
+    rumours: "rumors",
+    mania: "wrestlemania",
+    cards: "card",
+    result: "results",
+    latest: "news",
+  },
+  dec = o(
+    (n) =>
+      String(n || "")
+        .replace(/<!\[CDATA\[|\]\]>/g, "")
+        .replace(/&amp;/g, "&")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .trim(),
+    "dec",
+  ),
+  tag = o((n, e) => dec((n.match(new RegExp(`<${e}>([\\s\\S]*?)</${e}>`)) || [])[1] || ""), "tag");
+function parseRss(n, e) {
+  return [...String(n).matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, e).map((s) => {
+    const t = tag(s[1], "title"),
+      r = t.lastIndexOf(" - ");
+    return {
+      title: r > 20 ? t.slice(0, r) : t,
+      source: r > 20 ? t.slice(r + 3) : "",
+      link: tag(s[1], "link"),
+      date: tag(s[1], "pubDate"),
+    };
+  });
+}
+o(parseRss, "parseRss");
+async function headlines(n, e = 7) {
+  const s = process.env.NEWS_REGION || "KE",
+    t = o(
+      (l) =>
+        U.getText(`https://news.google.com/rss/search?q=${encodeURIComponent(l)}&hl=en-${s}&gl=${s}&ceid=${s}:en`, {
+          timeout: 12e3,
+        }),
+      "get",
+    );
+  let r = parseRss(await t(`${n} when:7d`), e);
+  return r.length || (r = parseRss(await t(n), e)), r;
+}
+o(headlines, "headlines"),
+  (module.exports = ({ def: n }) => {
+    n(
+      ["wwe", "raw", "smackdown", "nxt", "wrestling"],
+      {
+        cat: "sports",
+        heavy: !0,
+        usage: "wwe [news|results|raw|smackdown|nxt|ple|schedule|card|champions|rumors|wrestlemania|<anything>]",
+        desc: "All of WWE: latest news, Raw / SmackDown / NXT results, premium live events, schedule, match cards, champions and rumors. Example: wwe raw  •  wwe roman reigns",
+      },
+      async (e) => {
+        let s = ["raw", "smackdown", "nxt"].includes(e.cmd) ? e.cmd : null,
+          t = "";
+        if (s) t = e.args;
+        else {
+          const a = (e.argv[0] || "").toLowerCase(),
+            c = TOPICS[a] ? a : ALIAS[a];
+          c ? ((s = c), (t = e.argv.slice(1).join(" "))) : e.argv.length ? ((s = "news"), (t = e.args)) : (s = "news");
+        }
+        const r = TOPICS[s],
+          l = t ? `WWE ${t}` : r.q,
+          i = await headlines(l);
+        if (!i.length) throw new UserError("No WWE stories found right now. Try *" + e.var("PREFIX") + "wwe results*.");
+        const m = i.map(
+            (a, c) => `${bold(`${c + 1}.`)} ${a.title}${
+              a.source
+                ? `
+_${a.source}_`
+                : ""
+            }
+🔗 ${a.link}`,
+          ).join(`
+
+`),
+          w = Object.keys(TOPICS)
+            .filter((a) => a !== s)
+            .slice(0, 8)
+            .join(" • ");
+        await e.reply(
+          `${m}
+
+💡 ${w}`,
+          { title: t ? `WWE: ${t}` : r.title },
+        );
+      },
+    ),
+      n(
+        ["sportnews", "footynews", "transfers"],
+        {
+          cat: "sports",
+          heavy: !0,
+          usage: "sportnews [team|league|topic]  •  transfers [team]",
+          desc: "Latest sports headlines. Example: sportnews arsenal  •  transfers  •  sportnews kpl",
+        },
+        async (e) => {
+          const s = e.args || (e.cmd === "transfers" ? "" : "football"),
+            t = e.cmd === "transfers" ? `${s} football transfer news` : s,
+            r = await headlines(t.trim() || "football transfer news");
+          if (!r.length) throw new UserError("No stories found for that topic right now.");
+          await e.reply(
+            r.map(
+              (l, i) => `${bold(`${i + 1}.`)} ${l.title}${
+                l.source
+                  ? `
+_${l.source}_`
+                  : ""
+              }
+🔗 ${l.link}`,
+            ).join(`
+
+`),
+            { title: e.cmd === "transfers" ? "Transfer news" : `Sports news${e.args ? ": " + e.args : ""}` },
+          );
+        },
+      );
+  }),
+  (module.exports._test = { parseRss, TOPICS }),
+  (module.exports.headlines = headlines),
+  (module.exports.extra = !0);

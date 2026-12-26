@@ -1,0 +1,135 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var n = Object.defineProperty;
+var d = (l, t) => n(l, "name", { value: t, configurable: !0 });
+class Store {
+  static {
+    d(this, "Store");
+  }
+  constructor(t, e) {
+    (this.request = t), (this.logger = e), (this.cache = new Map()), (this.available = !0), (this.warned = !1);
+  }
+  slot(t) {
+    let e = this.cache.get(t);
+    return (
+      e || ((e = { data: {}, dirty: new Set(), deleted: new Set(), timer: null, loaded: !1 }), this.cache.set(t, e)), e
+    );
+  }
+  isMissingTable(t) {
+    return t && (t.supabaseStatus === 404 || ["PGRST205", "42P01", "PGRST204"].includes(t.supabaseCode || t.code));
+  }
+  markUnavailable(t) {
+    (this.available = !1),
+      this.warned ||
+        ((this.warned = !0),
+        this.logger.warn(
+          { error: t?.message },
+          "Local settings persistence unavailable; settings are kept in memory only. Check local file permissions and the data folder.",
+        ));
+  }
+  async load(t) {
+    const e = this.slot(t);
+    if (!e.loaded) {
+      e.loaded = !0;
+      try {
+        const a = await this.request("tanda_data", {
+          query: { select: "key,value", session_id: `eq.${t}`, limit: "5000" },
+        });
+        for (const s of Array.isArray(a) ? a : []) s.key in e.data || (e.data[s.key] = s.value);
+      } catch (a) {
+        this.isMissingTable(a)
+          ? this.markUnavailable(a)
+          : ((e.loaded = !1), this.logger.warn({ error: a.message, sid: t }, "Could not load settings"));
+      }
+    }
+  }
+  get(t, e, a) {
+    const s = this.slot(t).data[e];
+    return s ?? a;
+  }
+  ref(t, e, a) {
+    const s = this.slot(t);
+    return (
+      (s.data[e] === void 0 || s.data[e] === null) && ((s.data[e] = a), s.dirty.add(e), this.schedule(t)), s.data[e]
+    );
+  }
+  set(t, e, a) {
+    const s = this.slot(t);
+    return (s.data[e] = a), s.dirty.add(e), s.deleted.delete(e), this.schedule(t), a;
+  }
+  touch(t, e) {
+    const a = this.slot(t);
+    e in a.data && (a.dirty.add(e), this.schedule(t));
+  }
+  del(t, e) {
+    const a = this.slot(t);
+    delete a.data[e], a.dirty.delete(e), a.deleted.add(e), this.schedule(t);
+  }
+  update(t, e, a, s) {
+    const r = structuredClone(this.get(t, e, a)),
+      i = s(r);
+    return this.set(t, e, r), i;
+  }
+  keys(t, e = "") {
+    return Object.keys(this.slot(t).data).filter((a) => a.startsWith(e));
+  }
+  schedule(t) {
+    const e = this.slot(t);
+    e.timer ||
+      !this.available ||
+      ((e.timer = setTimeout(() => this.flush(t).catch(() => {}), 1500)), e.timer.unref?.());
+  }
+  async flush(t) {
+    const e = this.slot(t);
+    if ((clearTimeout(e.timer), (e.timer = null), !this.available)) {
+      e.dirty.clear(), e.deleted.clear();
+      return;
+    }
+    const a = [...e.dirty],
+      s = [...e.deleted];
+    e.dirty.clear(), e.deleted.clear();
+    try {
+      a.length &&
+        (await this.request("tanda_data", {
+          method: "POST",
+          query: { on_conflict: "session_id,key" },
+          prefer: "resolution=merge-duplicates,return=minimal",
+          body: a.map((r) => ({
+            session_id: t,
+            key: r,
+            value: e.data[r] ?? null,
+            updated_at: new Date().toISOString(),
+          })),
+        }));
+      for (const r of s)
+        await this.request("tanda_data", {
+          method: "DELETE",
+          query: { session_id: `eq.${t}`, key: `eq.${r}` },
+          prefer: "return=minimal",
+        });
+    } catch (r) {
+      if (this.isMissingTable(r)) {
+        this.markUnavailable(r);
+        return;
+      }
+      a.forEach((i) => e.dirty.add(i)), s.forEach((i) => e.deleted.add(i)), this.schedule(t);
+    }
+  }
+  async flushAll() {
+    await Promise.all([...this.cache.keys()].map((t) => this.flush(t).catch(() => {})));
+  }
+  export(t) {
+    return structuredClone(this.slot(t).data);
+  }
+  async purge(t) {
+    if ((this.cache.delete(t), !!this.available))
+      try {
+        await this.request("tanda_data", {
+          method: "DELETE",
+          query: { session_id: `eq.${t}` },
+          prefer: "return=minimal",
+        });
+      } catch {}
+  }
+}
+module.exports = { Store };

@@ -1,0 +1,244 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var d = Object.defineProperty;
+var t = (e, r) => d(e, "name", { value: r, configurable: !0 });
+const fs = require("fs"),
+  path = require("path"),
+  DATA_DIR = process.env.TREVIX_DATA_DIR || path.join(__dirname, "..", "data"),
+  SETTINGS_FILE = path.join(DATA_DIR, "env-settings.json"),
+  BACKUP_DIR = path.join(DATA_DIR, "env-backups"),
+  MAX_BACKUPS = 20,
+  isHttpsUrl = t((e) => {
+    try {
+      return new URL(e).protocol === "https:";
+    } catch {
+      return !1;
+    }
+  }, "isHttpsUrl"),
+  isTimezone = t((e) => {
+    try {
+      return new Intl.DateTimeFormat("en", { timeZone: e }), !0;
+    } catch {
+      return !1;
+    }
+  }, "isTimezone"),
+  DEFAULTS = {
+    BOT_NAME: "TREVIX XD",
+    OWNER_NAME: "",
+    CHANNEL_URL: "https://whatsapp.com/channel/0029VbDqBjyFnSzHeIHAzH3m",
+    TIMEZONE: "Africa/Nairobi",
+    FOOTER_TEXT: "decan konnect",
+    HOST_ADMINS: "",
+    LOG_LEVEL: "info",
+    MAX_DOWNLOAD_MB: "150",
+    MAX_MEDIA_MINUTES: "60",
+    MAX_MEDIA_MB: "100",
+    MAX_VIDEO_MB: "700",
+    MAX_MOVIE_MB: "1500",
+    MAX_MOVIE_MINUTES: "300",
+    MAX_APK_MB: "400",
+  },
+  LOG_LEVELS = ["fatal", "error", "warn", "info", "debug", "trace", "silent"],
+  ALLOWED = {
+    BOT_NAME: {
+      label: "Bot name",
+      requiresRestart: !0,
+      validate: t((e) => (e.length >= 1 && e.length <= 60 ? null : "Bot name must be 1-60 characters."), "validate"),
+    },
+    OWNER_NAME: {
+      label: "Owner display name",
+      requiresRestart: !0,
+      allowEmpty: !0,
+      validate: t((e) => (e.length <= 60 ? null : "Owner name must be 60 characters or fewer."), "validate"),
+    },
+    CHANNEL_URL: {
+      label: "Channel URL",
+      requiresRestart: !0,
+      allowEmpty: !0,
+      validate: t((e) => (e === "" || isHttpsUrl(e) ? null : "Channel URL must be a valid https:// link."), "validate"),
+    },
+    TIMEZONE: {
+      label: "Timezone",
+      requiresRestart: !0,
+      validate: t((e) => (isTimezone(e) ? null : "Unknown IANA timezone, e.g. Africa/Nairobi."), "validate"),
+    },
+    FOOTER_TEXT: {
+      label: "Footer",
+      requiresRestart: !0,
+      validate: t((e) => (e.length <= 40 ? null : "Footer must be 40 characters or fewer."), "validate"),
+    },
+    HOST_ADMINS: {
+      label: "Host admins (comma-separated phone numbers)",
+      requiresRestart: !1,
+      allowEmpty: !0,
+      validate: t(
+        (e) => (e.length <= 300 && /^[\d,\s+]*$/.test(e) ? null : "Host admins must be comma-separated phone numbers."),
+        "validate",
+      ),
+    },
+    MAX_DOWNLOAD_MB: {
+      label: "Max download size (MB)",
+      requiresRestart: !1,
+      validate: t(
+        (e) =>
+          /^\d+$/.test(e) && +e >= 5 && +e <= 1e3
+            ? null
+            : "Max download size must be a whole number from 5 to 1000 MB.",
+        "validate",
+      ),
+    },
+    MAX_MEDIA_MINUTES: {
+      label: "Max video/audio length (minutes)",
+      requiresRestart: !1,
+      validate: t(
+        (e) => (/^\d+$/.test(e) && +e >= 1 && +e <= 600 ? null : "Max media length must be 1 to 600 minutes."),
+        "validate",
+      ),
+    },
+    MAX_MEDIA_MB: {
+      label: "Max video/audio file size (MB)",
+      requiresRestart: !1,
+      validate: t(
+        (e) =>
+          /^\d+$/.test(e) && +e >= 5 && +e <= 1e3 ? null : "Max media size must be a whole number from 5 to 1000 MB.",
+        "validate",
+      ),
+    },
+    MAX_VIDEO_MB: {
+      label: "Max video size for .video .insta .fb … (MB)",
+      requiresRestart: !1,
+      validate: t(
+        (e) =>
+          /^\d+$/.test(e) && +e >= 5 && +e <= 4e3
+            ? null
+            : "Max video size for .video .insta .fb … (MB) must be a whole number from 5 to 4000.",
+        "validate",
+      ),
+    },
+    MAX_MOVIE_MB: {
+      label: "Max movie/drama/cartoon size (MB)",
+      requiresRestart: !1,
+      validate: t(
+        (e) =>
+          /^\d+$/.test(e) && +e >= 5 && +e <= 2e3
+            ? null
+            : "Max movie/drama/cartoon size (MB) must be a whole number from 5 to 2000.",
+        "validate",
+      ),
+    },
+    MAX_APK_MB: {
+      label: "Max APK size (MB)",
+      requiresRestart: !1,
+      validate: t(
+        (e) =>
+          /^\d+$/.test(e) && +e >= 5 && +e <= 2e3 ? null : "Max APK size (MB) must be a whole number from 5 to 2000.",
+        "validate",
+      ),
+    },
+    MAX_MOVIE_MINUTES: {
+      label: "Max movie/episode length (minutes)",
+      requiresRestart: !1,
+      validate: t(
+        (e) => (/^\d+$/.test(e) && +e >= 5 && +e <= 720 ? null : "Movie length must be 5 to 720 minutes."),
+        "validate",
+      ),
+    },
+    LOG_LEVEL: {
+      label: "Log level",
+      requiresRestart: !0,
+      validate: t(
+        (e) => (LOG_LEVELS.includes(e) ? null : `Log level must be one of: ${LOG_LEVELS.join(", ")}.`),
+        "validate",
+      ),
+    },
+  };
+function ensureDirs() {
+  fs.mkdirSync(DATA_DIR, { recursive: !0 }), fs.mkdirSync(BACKUP_DIR, { recursive: !0 });
+}
+t(ensureDirs, "ensureDirs");
+function readRaw() {
+  try {
+    const e = JSON.parse(fs.readFileSync(SETTINGS_FILE, "utf8"));
+    return e && typeof e == "object" && !Array.isArray(e) ? e : {};
+  } catch {
+    return {};
+  }
+}
+t(readRaw, "readRaw");
+function current() {
+  const e = readRaw(),
+    r = {};
+  for (const s of Object.keys(ALLOWED)) r[s] = (s in e ? e[s] : process.env[s] || DEFAULTS[s]) ?? "";
+  return r;
+}
+t(current, "current");
+function describe() {
+  const e = current();
+  return Object.entries(ALLOWED).map(([r, s]) => ({
+    key: r,
+    label: s.label,
+    requiresRestart: s.requiresRestart,
+    value: e[r],
+  }));
+}
+t(describe, "describe");
+function backup() {
+  ensureDirs();
+  const e = new Date().toISOString().replace(/[:.]/g, "-"),
+    r = path.join(BACKUP_DIR, `env-settings-${e}.json`),
+    s = fs.existsSync(SETTINGS_FILE) ? fs.readFileSync(SETTINGS_FILE, "utf8") : "{}";
+  fs.writeFileSync(r, s);
+  const o = fs
+    .readdirSync(BACKUP_DIR)
+    .filter((i) => i.startsWith("env-settings-"))
+    .sort();
+  for (; o.length > MAX_BACKUPS; ) fs.unlinkSync(path.join(BACKUP_DIR, o.shift()));
+  return r;
+}
+t(backup, "backup");
+function update(e) {
+  if (!e || typeof e != "object" || Array.isArray(e)) throw new Error("Invalid settings payload.");
+  const r = Object.keys(e);
+  if (!r.length) throw new Error("No settings to update.");
+  const s = {};
+  for (const n of r) {
+    if (!Object.prototype.hasOwnProperty.call(ALLOWED, n)) throw new Error(`"${n}" is not an editable setting.`);
+    const a = e[n];
+    if (typeof a != "string") throw new Error(`"${n}" must be a string.`);
+    if (a.length > 300) throw new Error(`"${n}" is too long.`);
+    const u = a.trim(),
+      c = ALLOWED[n].validate(u);
+    if (c) throw new Error(c);
+    s[n] = u;
+  }
+  ensureDirs();
+  const o = backup(),
+    i = readRaw(),
+    l = [];
+  for (const [n, a] of Object.entries(s)) (i[n] = a), ALLOWED[n].requiresRestart ? l.push(n) : (process.env[n] = a);
+  return (
+    fs.writeFileSync(SETTINGS_FILE, JSON.stringify(i, null, 2)),
+    { saved: Object.keys(s), restartNeeded: l, backupFile: path.relative(path.join(__dirname, ".."), o) }
+  );
+}
+t(update, "update");
+function reset(e) {
+  if (!Object.prototype.hasOwnProperty.call(ALLOWED, e)) throw new Error(`"${e}" is not an editable setting.`);
+  ensureDirs();
+  const r = backup(),
+    s = readRaw();
+  return (
+    delete s[e],
+    fs.writeFileSync(SETTINGS_FILE, JSON.stringify(s, null, 2)),
+    ALLOWED[e].requiresRestart || delete process.env[e],
+    { reset: e, requiresRestart: ALLOWED[e].requiresRestart, backupFile: path.relative(path.join(__dirname, ".."), r) }
+  );
+}
+t(reset, "reset");
+function applyToEnv() {
+  const e = readRaw();
+  for (const r of Object.keys(ALLOWED))
+    r in e && typeof e[r] == "string" && (e[r] !== "" || ALLOWED[r].allowEmpty) && (process.env[r] = e[r]);
+}
+t(applyToEnv, "applyToEnv"),
+  (module.exports = { ALLOWED, DEFAULTS, describe, update, reset, backup, applyToEnv, SETTINGS_FILE });

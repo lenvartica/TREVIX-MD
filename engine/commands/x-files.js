@@ -1,0 +1,893 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var T = Object.defineProperty;
+var m = (s, l) => T(s, "name", { value: l, configurable: !0 });
+const zlib = require("zlib"),
+  path = require("path"),
+  U = require("../lib/util"),
+  { UserError, bold } = U,
+  CRC = (() => {
+    const s = new Uint32Array(256);
+    for (let l = 0; l < 256; l++) {
+      let c = l;
+      for (let o = 0; o < 8; o++) c = c & 1 ? 3988292384 ^ (c >>> 1) : c >>> 1;
+      s[l] = c >>> 0;
+    }
+    return s;
+  })(),
+  crc32 = m((s) => {
+    let l = 4294967295;
+    for (let c = 0; c < s.length; c++) l = CRC[(l ^ s[c]) & 255] ^ (l >>> 8);
+    return (l ^ 4294967295) >>> 0;
+  }, "crc32");
+function makeZip(s) {
+  const l = [],
+    c = [];
+  let o = 0;
+  const r = new Date(),
+    f = (r.getHours() << 11) | (r.getMinutes() << 5) | (r.getSeconds() >> 1),
+    d = ((r.getFullYear() - 1980) << 9) | ((r.getMonth() + 1) << 5) | r.getDate();
+  for (const k of s) {
+    const $ = Buffer.from(k.name, "utf8"),
+      w = k.data,
+      v = zlib.deflateRawSync(w),
+      I = v.length >= w.length,
+      E = I ? w : v,
+      L = I ? 0 : 8,
+      N = crc32(w),
+      g = Buffer.alloc(30);
+    g.writeUInt32LE(67324752, 0),
+      g.writeUInt16LE(20, 4),
+      g.writeUInt16LE(2048, 6),
+      g.writeUInt16LE(L, 8),
+      g.writeUInt16LE(f, 10),
+      g.writeUInt16LE(d, 12),
+      g.writeUInt32LE(N, 14),
+      g.writeUInt32LE(E.length, 18),
+      g.writeUInt32LE(w.length, 22),
+      g.writeUInt16LE($.length, 26),
+      l.push(g, $, E);
+    const e = Buffer.alloc(46);
+    e.writeUInt32LE(33639248, 0),
+      e.writeUInt16LE(20, 4),
+      e.writeUInt16LE(20, 6),
+      e.writeUInt16LE(2048, 8),
+      e.writeUInt16LE(L, 10),
+      e.writeUInt16LE(f, 12),
+      e.writeUInt16LE(d, 14),
+      e.writeUInt32LE(N, 16),
+      e.writeUInt32LE(E.length, 20),
+      e.writeUInt32LE(w.length, 24),
+      e.writeUInt16LE($.length, 28),
+      e.writeUInt32LE(o, 42),
+      c.push(e, $),
+      (o += 30 + $.length + E.length);
+  }
+  const p = Buffer.concat(c),
+    h = Buffer.alloc(22);
+  return (
+    h.writeUInt32LE(101010256, 0),
+    h.writeUInt16LE(s.length, 8),
+    h.writeUInt16LE(s.length, 10),
+    h.writeUInt32LE(p.length, 12),
+    h.writeUInt32LE(o, 16),
+    Buffer.concat([...l, p, h])
+  );
+}
+m(makeZip, "makeZip");
+function readZip(s) {
+  let l = -1;
+  for (let f = s.length - 22; f >= Math.max(0, s.length - 65557); f--)
+    if (s.readUInt32LE(f) === 101010256) {
+      l = f;
+      break;
+    }
+  if (l < 0) throw new UserError("That does not look like a ZIP file.");
+  const c = s.readUInt16LE(l + 10);
+  let o = s.readUInt32LE(l + 16);
+  const r = [];
+  for (let f = 0; f < c && o + 46 <= s.length && s.readUInt32LE(o) === 33639248; f++) {
+    const d = s.readUInt16LE(o + 8),
+      p = s.readUInt16LE(o + 10),
+      h = s.readUInt32LE(o + 20),
+      k = s.readUInt32LE(o + 24),
+      $ = s.readUInt16LE(o + 28),
+      w = s.readUInt16LE(o + 30),
+      v = s.readUInt16LE(o + 32),
+      I = s.readUInt32LE(o + 42);
+    r.push({
+      name: s.toString(d & 2048 ? "utf8" : "latin1", o + 46, o + 46 + $),
+      flags: d,
+      method: p,
+      csize: h,
+      usize: k,
+      off: I,
+    }),
+      (o += 46 + $ + w + v);
+  }
+  return r;
+}
+m(readZip, "readZip");
+function extract(s, l, c) {
+  if (l.flags & 1) throw new UserError(`"${l.name}" is password-protected, which I cannot open.`);
+  if (l.usize > c) throw new UserError(`"${l.name}" is too large (${U.fmtBytes(l.usize)}).`);
+  const o = l.off,
+    r = s.readUInt16LE(o + 26),
+    f = s.readUInt16LE(o + 28),
+    d = o + 30 + r + f,
+    p = s.subarray(d, d + l.csize);
+  if (l.method === 0) return Buffer.from(p);
+  if (l.method === 8) return zlib.inflateRawSync(p, { maxOutputLength: c });
+  throw new UserError(`"${l.name}" uses a compression method I do not support.`);
+}
+m(extract, "extract");
+const safeName = m(
+    (s) =>
+      path
+        .basename(String(s).replace(/\\/g, "/"))
+        .replace(/[\u0000-\u001f<>:"|?*]/g, "_")
+        .slice(0, 100) || "file",
+    "safeName",
+  ),
+  ITUNES = "https://itunes.apple.com",
+  SEEDS = [
+    "pop hits",
+    "afrobeats",
+    "bongo flava",
+    "hip hop classics",
+    "rock anthems",
+    "r&b slow jams",
+    "dancehall",
+    "gospel worship",
+    "country road",
+    "reggae",
+    "latin hits",
+    "amapiano",
+    "90s hits",
+    "2000s pop",
+    "rap 2010s",
+  ],
+  clean = m(
+    (s) =>
+      String(s || "")
+        .toLowerCase()
+        .replace(/\(.*?\)|\[.*?\]|feat\.?.*$|ft\.?.*$|- .*$/g, "")
+        .replace(/[^\p{L}\p{N} ]/gu, " ")
+        .replace(/\s+/g, " ")
+        .trim(),
+    "clean",
+  );
+function guessMatch(s, l) {
+  const c = clean(s),
+    o = clean(l);
+  if (!c || !o) return !1;
+  if (c === o) return !0;
+  if (c.length >= 4 && (o.includes(c) || c.includes(o)))
+    return c.length / o.length > 0.55 || (o.includes(c) && c.split(" ").length >= Math.min(2, o.split(" ").length));
+  const r = o.split(" "),
+    f = new Set(c.split(" "));
+  return r.length >= 2 && r.filter((d) => f.has(d)).length / r.length >= 0.75;
+}
+m(guessMatch, "guessMatch"),
+  (module.exports = ({ def: s, alias: l, registry: c, hooks: o }) => {
+    const r = m((e, t, a) => {
+        const i = [].concat(e).filter((n) => !c.has(n.toLowerCase()));
+        i.length && s(i, t, a);
+      }, "def"),
+      f = m((e, ...t) => {
+        if (!c.has(e)) return;
+        const a = t.filter((i) => !c.has(i.toLowerCase()));
+        a.length && l(e, ...a);
+      }, "alias"),
+      d = m((e) => e.var("PREFIX"), "P"),
+      p = m((e, t, a) => {
+        const i = c.get(t);
+        if (!i) throw new UserError(`The ${t} command is not available.`);
+        return i.run(
+          Object.assign(Object.create(e), {
+            cmd: t,
+            args: a,
+            argv: a.split(/\s+/).filter(Boolean),
+            input: m(() => a, "input"),
+          }),
+        );
+      }, "delegate"),
+      h = m(async (e, t = "Reply to a file with this command.") => {
+        const a = await e.media().catch(() => null);
+        if (!a) throw new UserError(t);
+        return a;
+      }, "fileMedia"),
+      k = m(async (e, t = {}) => {
+        try {
+          return await U.getJson(e, { timeout: 15e3, ...t });
+        } catch {
+          throw new UserError("That service did not answer just now. Please try again in a moment.");
+        }
+      }, "J");
+    r(
+      "zip",
+      {
+        cat: "media",
+        heavy: !0,
+        usage: "zip [name] (reply to a file) • zip notes.txt some text",
+        desc: "Put a replied file into a ZIP, or turn typed text into a zipped .txt file.",
+      },
+      async (e) => {
+        const t = await e.media().catch(() => null);
+        let a;
+        if (t)
+          a = [
+            {
+              name: safeName(t.fileName || `file.${(t.mime || "").split("/")[1]?.split(";")[0] || "bin"}`),
+              data: t.buffer,
+            },
+          ];
+        else {
+          const n = e.input().trim();
+          if (!n) throw new UserError(`Reply to a file with *${d(e)}zip*, or send *${d(e)}zip notes.txt your text*`);
+          const u = n.match(/^(\S+\.[A-Za-z0-9]{1,5})\s+([\s\S]+)$/);
+          a = [{ name: safeName(u ? u[1] : "text.txt"), data: Buffer.from(u ? u[2] : n, "utf8") }];
+        }
+        const i = makeZip(a);
+        await e.doc(i, `${a[0].name.replace(/\.[^.]+$/, "") || "archive"}.zip`, "application/zip");
+      },
+    );
+    const $ = m(async (e) => {
+      const t = await h(e, "Reply to a ZIP file with this command.");
+      if (t.buffer.length > 60 * 1024 * 1024) throw new UserError("That ZIP is too large for me (max 60 MB).");
+      return { buf: t.buffer, ents: readZip(t.buffer) };
+    }, "zipOf");
+    r(
+      ["ziplist", "filelist"],
+      { cat: "media", heavy: !0, desc: "List what is inside a ZIP. Reply to the ZIP." },
+      async (e) => {
+        const { ents: t } = await $(e),
+          a = t.filter((i) => !i.name.endsWith("/"));
+        await e.reply(
+          `🗜️ ${a.length} file(s), ${U.fmtBytes(a.reduce((i, n) => i + n.usize, 0))} unpacked
+
+${a.slice(0, 60).map((i, n) => `${n + 1}. ${i.name} — ${U.fmtBytes(i.usize)}${i.flags & 1 ? " 🔒" : ""}`).join(`
+`)}${
+            a.length > 60
+              ? `
+… and ${a.length - 60} more`
+              : ""
+          }
+
+Open one with *${d(e)}unzip <number>*`,
+          { title: "ZIP contents" },
+        );
+      },
+    ),
+      r(
+        ["unzip", "extract", "fileextract"],
+        {
+          cat: "media",
+          heavy: !0,
+          usage: "unzip [number | all]",
+          desc: "Open a ZIP: send one file from it (by number) or up to 8 files. Reply to the ZIP.",
+        },
+        async (e) => {
+          const { buf: t, ents: a } = await $(e),
+            i = a.filter((y) => !y.name.endsWith("/"));
+          if (!i.length) throw new UserError("That ZIP is empty.");
+          if (i.reduce((y, M) => y + M.usize, 0) > 400 * 1024 * 1024)
+            throw new UserError("That ZIP unpacks to too much data.");
+          const u = (e.argv[0] || "all").toLowerCase(),
+            b = /^\d+$/.test(u) ? [i[Number(u) - 1]].filter(Boolean) : i.slice(0, 8);
+          if (!b.length) throw new UserError(`There is no file number ${u}. Use *${d(e)}ziplist* to see them.`);
+          let z = 0,
+            S = 40 * 1024 * 1024;
+          for (const y of b) {
+            if (y.usize > S) {
+              await e.reply(`⏭️ Skipped "${y.name}" (too big for the remaining limit).`);
+              continue;
+            }
+            const M = extract(t, y, 30 * 1024 * 1024);
+            (S -= M.length), await e.doc(M, safeName(y.name), "application/octet-stream"), z++;
+          }
+          !/^\d+$/.test(u) &&
+            i.length > 8 &&
+            (await e.reply(`📦 Sent the first ${z} of ${i.length} files. Use *${d(e)}unzip <number>* for the others.`));
+        },
+      ),
+      r(
+        ["gzip", "filecompress", "compressfile"],
+        { cat: "media", heavy: !0, desc: "Compress a replied file to .gz." },
+        async (e) => {
+          const t = await h(e),
+            a = zlib.gzipSync(t.buffer, { level: 9 }),
+            i = safeName(t.fileName || "file");
+          await e.doc(a, `${i}.gz`, "application/gzip"),
+            await e.reply(
+              `🗜️ ${U.fmtBytes(t.buffer.length)} → *${U.fmtBytes(a.length)}* (${Math.round((1 - a.length / t.buffer.length) * 100)}% smaller)`,
+            );
+        },
+      ),
+      r(
+        ["filepreview", "preview"],
+        {
+          cat: "media",
+          heavy: !0,
+          usage: "filepreview [lines]",
+          desc: "Peek inside a replied text, code, CSV, JSON, PDF or ZIP file.",
+        },
+        async (e) => {
+          const t = await h(e),
+            a = Math.min(80, Math.max(5, Math.floor(Number(e.argv[0])) || 30)),
+            i = t.fileName || "";
+          if (/pdf/i.test(t.mime || "") || /\.pdf$/i.test(i)) {
+            const b = await require("pdf-parse")(t.buffer);
+            return e.reply(
+              `📄 ${b.numpages} page(s)
+
+${
+  String(b.text)
+    .replace(
+      /\s+\n/g,
+      `
+`,
+    )
+    .trim()
+    .slice(0, 1800) || "(no readable text)"
+}`,
+              { title: "PDF preview" },
+            );
+          }
+          if (/zip/i.test(t.mime || "") || /\.zip$/i.test(i)) return p(e, "ziplist", "");
+          const n = t.buffer.subarray(0, 2e5);
+          if (n.includes(0))
+            throw new UserError(
+              "That looks like a binary file, so I cannot show it as text. Try *" +
+                d(e) +
+                "filecheck* for its details.",
+            );
+          const u = n.toString("utf8").split(/\r?\n/);
+          await e.reply(
+            "```" +
+              u
+                .slice(0, a)
+                .join(
+                  `
+`,
+                )
+                .slice(0, 3e3) +
+              "```" +
+              (u.length > a
+                ? `
+_…${u.length - a}+ more lines_`
+                : ""),
+            { title: i || "Preview" },
+          );
+        },
+      ),
+      r(
+        "fileconvert",
+        {
+          cat: "media",
+          heavy: !0,
+          usage: "fileconvert <format> (reply to image / audio / video)",
+          desc: "Convert a replied image, audio or video to another format.",
+        },
+        async (e) => {
+          const t = await h(e),
+            a = (e.argv[0] || "").toLowerCase();
+          if (!a)
+            throw new UserError(
+              `Usage: *${d(e)}fileconvert <format>* — image: png jpg webp • audio: mp3 wav flac ogg m4a • video: mp4 webm gif mkv`,
+            );
+          const i = t.kind || (t.mime || "").split("/")[0],
+            n = { image: "imageconvert", sticker: "imageconvert", audio: "audioconvert", video: "videoconvert" }[i];
+          if (!n) throw new UserError("I can convert images, audio and video.");
+          await p(e, n, a);
+        },
+      ),
+      r(
+        ["senddocument", "sendfile", "sharefile", "transferfile", "filetransfer"],
+        {
+          cat: "media",
+          heavy: !0,
+          usage: "senddocument (reply to media)",
+          desc: "Re-send a replied photo/video/audio as a document, keeping full quality.",
+        },
+        async (e) => {
+          const t = await h(e),
+            a = (t.mime || "application/octet-stream").split("/")[1]?.split(";")[0]?.replace("jpeg", "jpg") || "bin";
+          await e.doc(t.buffer, safeName(t.fileName || `file.${a}`), t.mime || "application/octet-stream");
+        },
+      ),
+      r(
+        "sendimage",
+        { cat: "media", heavy: !0, desc: "Send a replied image document or sticker as a normal photo." },
+        async (e) => {
+          const t = await e.needMedia(["image", "sticker", "document"], "Reply to an image file or sticker."),
+            a = await U.sharp()(t.buffer)
+              .rotate()
+              .png()
+              .toBuffer()
+              .catch(() => {
+                throw new UserError("That file is not an image I can read.");
+              });
+          await e.image(a, "");
+        },
+      ),
+      r(
+        "sendvideo",
+        { cat: "media", heavy: !0, desc: "Send a replied video file/GIF as a normal playable video." },
+        async (e) => {
+          const t = await e.needMedia(["video", "document"], "Reply to a video file.");
+          await e.video(
+            await U.ff(t.buffer, {
+              inExt: "mp4",
+              outExt: "mp4",
+              args: [
+                "-vf",
+                "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-crf",
+                "28",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-movflags",
+                "+faststart",
+                "-t",
+                "180",
+              ],
+            }),
+          );
+        },
+      ),
+      r(
+        "sendaudio",
+        { cat: "media", heavy: !0, desc: "Send a replied audio/video file as a playable audio message." },
+        async (e) => {
+          const t = await e.needMedia(["audio", "video", "document"], "Reply to an audio or video file.");
+          await e.audio(
+            await U.ff(t.buffer, {
+              inExt: "bin",
+              outExt: "mp3",
+              args: ["-vn", "-t", "600", "-c:a", "libmp3lame", "-b:a", "128k"],
+            }),
+            !1,
+          );
+        },
+      );
+    const w = m(async (e) => {
+        const t = await e.needMedia(["sticker"], "Reply to a sticker with this command."),
+          a = await U.sharp()(t.buffer, { animated: !0 }).metadata();
+        if ((a.pages || 1) > 1)
+          throw new UserError("That is an animated sticker. This command works on still stickers only.");
+        const i = await U.readExif(t.buffer).catch(() => null);
+        return {
+          buf: t.buffer,
+          meta: a,
+          pack: i?.["sticker-pack-name"] || e.var("STICKER_PACK") || "TREVIX XD",
+          author: i?.["sticker-pack-publisher"] || e.var("STICKER_AUTHOR") || "",
+        };
+      }, "stk"),
+      v = m(
+        async (e, t, a) => e.sticker(await U.withExif(await a.webp({ quality: 85 }).toBuffer(), t.pack, t.author)),
+        "reSticker",
+      );
+    r(
+      "stickerinfo",
+      {
+        cat: "sticker",
+        heavy: !0,
+        desc: "Details of a sticker: size, animated or not, pack and author. Reply to a sticker.",
+      },
+      async (e) => {
+        const t = await e.needMedia(["sticker"], "Reply to a sticker."),
+          a = await U.sharp()(t.buffer, { animated: !0 }).metadata(),
+          i = await U.readExif(t.buffer).catch(() => null);
+        await e.reply(
+          `🏷️ Pack: *${i?.["sticker-pack-name"] || "—"}*
+✍️ Author: *${i?.["sticker-pack-publisher"] || "—"}*
+📐 ${a.width} × ${a.pageHeight || a.height} px • ${a.pages > 1 ? `🎞️ animated (${a.pages} frames)` : "still"}
+💾 ${U.fmtBytes(t.buffer.length)}`,
+          { title: "Sticker info" },
+        );
+      },
+    ),
+      r(
+        "stickerresize",
+        {
+          cat: "sticker",
+          heavy: !0,
+          usage: "stickerresize <size 64-512>",
+          desc: "Shrink a still sticker's content inside the 512 canvas (smaller artwork). Reply to a sticker.",
+        },
+        async (e) => {
+          const t = await w(e),
+            a = Math.min(512, Math.max(64, Math.floor(Number(e.argv[0])) || 320)),
+            i = await U.sharp()(t.buf)
+              .resize(a, a, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
+              .png()
+              .toBuffer();
+          await v(
+            e,
+            t,
+            U.sharp()({
+              create: { width: 512, height: 512, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+            }).composite([{ input: i, gravity: "center" }]),
+          );
+        },
+      ),
+      r(
+        "stickercrop",
+        {
+          cat: "sticker",
+          heavy: !0,
+          desc: "Crop a still sticker to fill the square (no transparent borders). Reply to a sticker.",
+        },
+        async (e) => {
+          const t = await w(e),
+            a = await U.sharp()(t.buf)
+              .trim()
+              .png()
+              .toBuffer()
+              .catch(() => t.buf);
+          await v(e, t, U.sharp()(a).resize(512, 512, { fit: "cover" }));
+        },
+      ),
+      r(
+        "stickerrotate",
+        {
+          cat: "sticker",
+          heavy: !0,
+          usage: "stickerrotate [degrees, default 90]",
+          desc: "Rotate a still sticker. Reply to a sticker.",
+        },
+        async (e) => {
+          const t = await w(e),
+            a = Number(e.argv[0]);
+          await v(
+            e,
+            t,
+            U.sharp()(
+              await U.sharp()(t.buf)
+                .rotate(Number.isFinite(a) ? a : 90, { background: { r: 0, g: 0, b: 0, alpha: 0 } })
+                .png()
+                .toBuffer(),
+            ).resize(512, 512, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } }),
+          );
+        },
+      ),
+      r(
+        "stickerflip",
+        {
+          cat: "sticker",
+          heavy: !0,
+          usage: "stickerflip [h|v]",
+          desc: "Mirror a still sticker (h = left-right, default; v = upside-down). Reply to a sticker.",
+        },
+        async (e) => {
+          const t = await w(e),
+            a = U.sharp()(t.buf);
+          await v(e, t, /^v/i.test(e.argv[0] || "") ? a.flip() : a.flop());
+        },
+      ),
+      r(
+        "stickercompress",
+        { cat: "sticker", heavy: !0, desc: "Make a still sticker's file smaller. Reply to a sticker." },
+        async (e) => {
+          const t = await w(e),
+            a = await U.withExif(await U.sharp()(t.buf).webp({ quality: 45, effort: 6 }).toBuffer(), t.pack, t.author);
+          await e.sticker(a), await e.reply(`📦 ${U.fmtBytes(t.buf.length)} → *${U.fmtBytes(a.length)}*`);
+        },
+      ),
+      r("webp", { cat: "sticker", heavy: !0, desc: "Convert a replied image to a .webp file." }, (e) =>
+        p(e, "imageconvert", "webp"),
+      );
+    const I = m(
+        async (e, t = 6) =>
+          (await k(`${ITUNES}/search?media=music&entity=song&limit=${t}&term=${encodeURIComponent(e)}`)).results || [],
+        "songs",
+      ),
+      E = m((e) => `${Math.floor(e / 6e4)}:${String(Math.floor((e % 6e4) / 1e3)).padStart(2, "0")}`, "mins");
+    r(
+      ["musicsearch", "songsearch"],
+      {
+        cat: "audio",
+        heavy: !0,
+        usage: "musicsearch <song or artist>",
+        desc: "Search songs on Apple Music / iTunes (title, artist, album, link). Get the audio with .play.",
+      },
+      async (e) => {
+        const t = e.input().trim();
+        if (!t) throw new UserError(`Usage: *${d(e)}musicsearch ed sheeran perfect*`);
+        const a = await I(t);
+        await e.reply(
+          a.length
+            ? a.map(
+                (i, n) => `${n + 1}. 🎵 *${i.trackName}*
+   👤 ${i.artistName} • 💿 ${i.collectionName || "—"} • ⏱️ ${E(i.trackTimeMillis || 0)} • ${String(i.releaseDate).slice(0, 4)}
+   ${i.trackViewUrl}`,
+              ).join(`
+
+`) +
+                `
+
+▶️ Download: *${d(e)}play <song name>*`
+            : "No songs found.",
+          { title: "Music" },
+        );
+      },
+    ),
+      r(
+        "album",
+        { cat: "audio", heavy: !0, usage: "album <album name>", desc: "Album details and track list." },
+        async (e) => {
+          const t = e.input().trim();
+          if (!t) throw new UserError(`Usage: *${d(e)}album 25 adele*`);
+          const a = (await k(`${ITUNES}/search?media=music&entity=album&limit=1&term=${encodeURIComponent(t)}`))
+            .results?.[0];
+          if (!a) throw new UserError("No album found.");
+          const i =
+            (await k(`${ITUNES}/lookup?id=${a.collectionId}&entity=song`)).results?.filter(
+              (n) => n.wrapperType === "track",
+            ) || [];
+          await e.reply(
+            `💿 *${a.collectionName}*
+👤 ${a.artistName} • ${a.primaryGenreName} • ${String(a.releaseDate).slice(0, 4)}
+🎵 ${a.trackCount} tracks
+
+${i.slice(0, 20).map((n) => `${n.trackNumber}. ${n.trackName}`).join(`
+`)}${
+              i.length > 20
+                ? `
+…`
+                : ""
+            }
+
+${a.collectionViewUrl}`,
+            { title: "Album" },
+          );
+        },
+      ),
+      r(
+        "artist",
+        { cat: "audio", heavy: !0, usage: "artist <name>", desc: "Artist details and top albums." },
+        async (e) => {
+          const t = e.input().trim();
+          if (!t) throw new UserError(`Usage: *${d(e)}artist burna boy*`);
+          const a = (await k(`${ITUNES}/search?media=music&entity=musicArtist&limit=1&term=${encodeURIComponent(t)}`))
+            .results?.[0];
+          if (!a) throw new UserError("No artist found.");
+          const i =
+            (await k(`${ITUNES}/lookup?id=${a.artistId}&entity=album&limit=8`)).results?.filter(
+              (n) => n.wrapperType === "collection",
+            ) || [];
+          await e.reply(
+            `🎤 *${a.artistName}*
+🎼 ${a.primaryGenreName || "—"}
+
+💿 *Albums*
+${
+  i.map((n) => `• ${n.collectionName} (${String(n.releaseDate).slice(0, 4)})`).join(`
+`) || "—"
+}
+
+${a.artistLinkUrl}`,
+            { title: "Artist" },
+          );
+        },
+      );
+    const L = m(
+      (e, t, a = []) =>
+        r(
+          [e, ...a],
+          {
+            cat: "game",
+            heavy: !0,
+            usage: `${e} [genre or artist]`,
+            desc: `Hear a 30-second clip and guess the ${t}. First correct answer wins coins.`,
+          },
+          async (i) => {
+            if (i.rt.games.has(i.chat)) throw new UserError("A game is already running in this chat. Finish it first.");
+            const n = i.input().trim() || SEEDS[Math.floor(Math.random() * SEEDS.length)],
+              u = (await I(n, 40)).filter((y) => y.previewUrl && y.trackName && y.artistName);
+            if (!u.length) throw new UserError("I could not find songs for that. Try another genre or artist.");
+            const b = u[Math.floor(Math.random() * u.length)],
+              z = t === "song" ? b.trackName : t === "artist" ? b.artistName : b.collectionName || b.trackName,
+              S = (await U.download(b.previewUrl)).buffer;
+            i.rt.games.set(i.chat, { type: "x-song", kind: t, answer: z, ans: z, deadline: Date.now() + 6e4 }),
+              await i.audio(
+                await U.ff(S, { inExt: "m4a", outExt: "mp3", args: ["-vn", "-c:a", "libmp3lame", "-b:a", "96k"] }),
+                !1,
+              ),
+              await i.reply(
+                `🎧 Guess the *${t}*! Type your answer (60 seconds).${
+                  t !== "artist"
+                    ? `
+💡 Hint: it starts with “${z[0].toUpperCase()}”`
+                    : ""
+                }`,
+                { title: "Music quiz" },
+              );
+          },
+        ),
+      "quiz",
+    );
+    L("songguess", "song", ["musicquiz"]),
+      L("artistguess", "artist"),
+      L("albumguess", "album"),
+      o.push({
+        name: "x-songquiz",
+        run: m(async (e) => {
+          const t = e.rt.games.get(e.chat);
+          if (
+            !t ||
+            t.type !== "x-song" ||
+            !e.fresh ||
+            !e.text ||
+            e.text.startsWith(e.prefix || ".") ||
+            !guessMatch(e.text, t.answer)
+          )
+            return !1;
+          e.rt.games.delete(e.chat);
+          let a = e.name || "Player";
+          return (
+            e.update(
+              `trevix_player_${e.senderNum}`,
+              {
+                name: a,
+                level: 1,
+                xp: 0,
+                coins: 100,
+                wins: 0,
+                losses: 0,
+                lastDaily: 0,
+                lastHunt: 0,
+                inventory: ["Starter Dagger"],
+              },
+              (i) => {
+                (i.coins = (i.coins || 0) + 30),
+                  (i.wins = (i.wins || 0) + 1),
+                  (i.xp = (i.xp || 0) + 10),
+                  (a = i.name || a);
+              },
+            ),
+            await e.reply(`✅ Correct, *${a}*! It was *${t.answer}*. +30 coins`, { title: "Winner" }),
+            !0
+          );
+        }, "run"),
+      }),
+      r(
+        "player",
+        {
+          cat: "sports",
+          heavy: !0,
+          usage: "player <name>",
+          desc: "Find an athlete (ESPN): sport, team and a profile link.",
+        },
+        async (e) => {
+          const t = e.input().trim();
+          if (!t) throw new UserError(`Usage: *${d(e)}player lionel messi*`);
+          const a = await k(
+              `https://site.web.api.espn.com/apis/common/v3/search?limit=6&type=player&query=${encodeURIComponent(t)}`,
+            ),
+            i = (a.items || a.results?.flatMap((n) => n.contents || []) || []).slice(0, 6);
+          if (!i.length) {
+            const n = await require("../lib/websearch")
+              .ddg(`${t} athlete profile site:espn.com`, 4)
+              .catch(() => []);
+            if (!n.length) throw new UserError("No player found.");
+            return e.reply(
+              n.map(
+                (u) => `🏅 *${u.title}*
+   ${u.link}`,
+              ).join(`
+
+`),
+              { title: "Player" },
+            );
+          }
+          await e.reply(
+            i.map(
+              (
+                n,
+              ) => `🏅 *${n.displayName || n.name}*${n.sport ? ` — ${n.sport}` : ""}${n.league ? ` (${n.league})` : ""}
+   ${n.subtitle || n.description || ""}${
+     n.link?.web || n.link?.href
+       ? `
+   ${n.link.web || n.link.href}`
+       : ""
+   }`,
+            ).join(`
+
+`),
+            { title: "Players" },
+          );
+        },
+      );
+    const N = [
+        [/(?:^|\.)(?:tiktok\.com)$|^vm\.tiktok\.com$|^vt\.tiktok\.com$/, "tiktok"],
+        [/(?:^|\.)instagram\.com$/, "insta"],
+        [/(?:^|\.)(?:facebook\.com|fb\.watch|fb\.com)$/, "fb"],
+        [/(?:^|\.)(?:twitter\.com|x\.com|t\.co)$/, "twitter"],
+        [/(?:^|\.)(?:pinterest\.[a-z.]+|pin\.it)$/, "pinterest"],
+        [/(?:^|\.)(?:reddit\.com|redd\.it)$/, "reddit"],
+        [/(?:^|\.)mediafire\.com$/, "mediafire"],
+        [/(?:^|\.)(?:youtube\.com|youtu\.be|music\.youtube\.com)$/, "ytv"],
+        [/(?:^|\.)spotify\.com$/, "spotify"],
+        [/(?:^|\.)(?:drive|docs)\.google\.com$/, "gdrive"],
+      ],
+      g = m((e) => (e.match(/\/d\/([\w-]{20,})/) || e.match(/[?&]id=([\w-]{20,})/) || [])[1], "driveId");
+    r(
+      "gdrive",
+      {
+        cat: "media",
+        heavy: !0,
+        usage: "gdrive <Google Drive share link>",
+        desc: "Download a public Google Drive file (up to the bot's size limit).",
+      },
+      async (e) => {
+        const t = U.findUrl(e.input()) || e.input().trim(),
+          a = g(t);
+        if (!a)
+          throw new UserError(
+            `Usage: *${d(e)}gdrive https://drive.google.com/file/d/…/view* (the file must be shared with “anyone with the link”)`,
+          );
+        await p(e, "upload", `https://drive.google.com/uc?export=download&confirm=t&id=${a}`);
+      },
+    ),
+      r(
+        [
+          "download",
+          "videodl",
+          "downloadmedia",
+          "downloadfile",
+          "downloadvideo",
+          "downloadimage",
+          "downloadpdf",
+          "downloadzip",
+          "dl",
+        ],
+        {
+          cat: "media",
+          heavy: !0,
+          usage: "download <link> [audio]",
+          desc: "Download from almost any link: I pick TikTok, Instagram, Facebook, X/Twitter, Pinterest, Reddit, YouTube, Spotify, MediaFire, Google Drive or a direct file link.",
+        },
+        async (e) => {
+          const t = U.findUrl(e.input());
+          if (!t) throw new UserError(`Usage: *${d(e)}download <link>* (add the word *audio* for YouTube music)`);
+          let a;
+          try {
+            a = new URL(t).hostname.toLowerCase();
+          } catch {
+            throw new UserError("That link is not valid.");
+          }
+          let i = (N.find(([n]) => n.test(a)) || [null, "upload"])[1];
+          i === "ytv" && /\baudio\b/i.test(e.input()) && (i = "yta"), await p(e, i, t);
+        },
+      ),
+      r(
+        "downloadaudio",
+        {
+          cat: "media",
+          heavy: !0,
+          usage: "downloadaudio <link or song name>",
+          desc: "Download the audio of a link (YouTube, TikTok …) or a song by name.",
+        },
+        async (e) => {
+          const t = e.input().trim();
+          if (!t) throw new UserError(`Usage: *${d(e)}downloadaudio <link or song name>*`);
+          const a = U.findUrl(t);
+          if (!a || /youtu/.test(a)) return p(e, a ? "yta" : "play", a || t);
+          await e.reply(
+            "ℹ️ Only YouTube links and song names can be downloaded as audio directly. Downloading the video — reply to it with *" +
+              d(e) +
+              "mp3* to get the audio.",
+          ),
+            await p(e, "download", a);
+        },
+      );
+  }),
+  (module.exports.helpers = { makeZip, readZip, crc32, guessMatch });

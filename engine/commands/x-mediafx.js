@@ -1,0 +1,687 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var S = Object.defineProperty;
+var u = (p, b) => S(p, "name", { value: b, configurable: !0 });
+const fs = require("fs"),
+  os = require("os"),
+  path = require("path"),
+  { spawnSync } = require("child_process"),
+  U = require("../lib/util"),
+  { UserError, ff } = U,
+  V264 = [
+    "-c:v",
+    "libx264",
+    "-preset",
+    "veryfast",
+    "-crf",
+    "28",
+    "-pix_fmt",
+    "yuv420p",
+    "-c:a",
+    "aac",
+    "-b:a",
+    "128k",
+    "-movflags",
+    "+faststart",
+  ],
+  even = "scale=trunc(iw/2)*2:trunc(ih/2)*2";
+function probe(p, b = "bin") {
+  const h = U.tmp(b);
+  try {
+    fs.writeFileSync(h, p);
+    const r = spawnSync(U.ffmpegBin(), ["-hide_banner", "-i", h], { encoding: "utf8", timeout: 3e4 }),
+      c = String(r.stderr || ""),
+      d = c.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/),
+      v = {
+        seconds: d ? Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]) : null,
+        bitrate: (c.match(/bitrate:\s*(\d+)\s*kb\/s/) || [])[1],
+      },
+      n = c.match(/Stream #[^\n]*Video:\s*([^,\s(]+)[^\n]*?,\s*(\d{2,5})x(\d{2,5})[^\n]*?(?:,\s*([\d.]+)\s*fps)?/);
+    n && Object.assign(v, { vcodec: n[1], width: Number(n[2]), height: Number(n[3]), fps: n[4] ? Number(n[4]) : null });
+    const m = c.match(/Stream #[^\n]*Audio:\s*([^,\s(]+)[^\n]*?,\s*(\d+)\s*Hz,\s*([^,\n]+)/);
+    return m && Object.assign(v, { acodec: m[1], hz: Number(m[2]), channels: m[3].trim() }), v;
+  } finally {
+    U.rm(h);
+  }
+}
+u(probe, "probe");
+const clock = u(
+    (p) => (p == null ? "?" : `${Math.floor(p / 60)}:${String(Math.floor(p % 60)).padStart(2, "0")}`),
+    "clock",
+  ),
+  NOTES = {
+    c: 0,
+    "c#": 1,
+    db: 1,
+    d: 2,
+    "d#": 3,
+    eb: 3,
+    e: 4,
+    f: 5,
+    "f#": 6,
+    gb: 6,
+    g: 7,
+    "g#": 8,
+    ab: 8,
+    a: 9,
+    "a#": 10,
+    bb: 10,
+    b: 11,
+  };
+(module.exports = ({ def: p, alias: b, registry: h }) => {
+  const r = u((e, t, a) => {
+      const o = [].concat(e).filter((i) => !h.has(i.toLowerCase()));
+      o.length && p(o, t, a);
+    }, "def"),
+    c = u((e, ...t) => {
+      if (!h.has(e)) return;
+      const a = t.filter((o) => !h.has(o.toLowerCase()));
+      a.length && b(e, ...a);
+    }, "alias"),
+    d = u((e) => e.var("PREFIX"), "P"),
+    v = u((e) => e.needMedia(["audio", "video"], "Reply to an audio, voice note or video with this command."), "aud"),
+    n = u((e) => e.needMedia(["video"], "Reply to a video with this command."), "vid"),
+    m = u((e, t, a, o) => {
+      const i = Number(e);
+      return Number.isFinite(i) && i >= a && i <= o ? i : t;
+    }, "num"),
+    l = u(
+      (e, t, a, o = []) =>
+        r([e, ...o], { cat: "audio", heavy: !0, desc: `${a}. Reply to audio/video.` }, async (i) => {
+          const s = await v(i);
+          await i.audio(
+            await ff(s.buffer, {
+              inExt: "bin",
+              outExt: "mp3",
+              args: [
+                "-vn",
+                "-t",
+                "300",
+                "-af",
+                typeof t == "function" ? t(i) : t,
+                "-c:a",
+                "libmp3lame",
+                "-b:a",
+                "128k",
+              ],
+            }),
+            !1,
+          );
+        }),
+      "afx",
+    );
+  l(
+    "audiovolume",
+    (e) => `volume=${m(e.argv[0], 1.5, 0.1, 5)},alimiter=limit=0.97`,
+    "Change loudness, e.g. audiovolume 2 (0.1-5)",
+  ),
+    l("echo", "aecho=0.8:0.9:500|1000:0.3|0.25", "Add an echo"),
+    l("reverb", "aecho=0.8:0.88:40|70|110:0.35|0.25|0.2", "Add room reverb"),
+    l(
+      "equalizer",
+      (e) => `bass=g=${m(e.argv[0], 8, -20, 20)},treble=g=${m(e.argv[1], 6, -20, 20)}`,
+      "Adjust bass and treble in dB, e.g. equalizer 8 4",
+    ),
+    l("noiseremove", "highpass=f=80,afftdn=nf=-25", "Reduce background noise", ["audioclean", "denoise"]),
+    l(
+      "audioenhance",
+      "highpass=f=70,afftdn=nf=-28,acompressor=threshold=-20dB:ratio=3,loudnorm=I=-16:TP=-1.5:LRA=11",
+      "Clean up and level out speech",
+    ),
+    l("audionormalize", "loudnorm=I=-16:TP=-1.5:LRA=11", "Normalize loudness"),
+    l("malevoice", "asetrate=44100*0.82,aresample=44100,atempo=1.22", "Deeper, more masculine voice"),
+    l("femalevoice", "asetrate=44100*1.22,aresample=44100,atempo=0.82", "Higher, more feminine voice"),
+    l("childvoice", "asetrate=44100*1.45,aresample=44100,atempo=0.69", "Child-like voice"),
+    l(
+      "voicechanger",
+      (e) => {
+        const a = 2 ** (m(e.argv[0], 4, -12, 12) / 12);
+        return `asetrate=44100*${a.toFixed(4)},aresample=44100,atempo=${(1 / a).toFixed(4)}`;
+      },
+      "Shift the voice by semitones, e.g. voicechanger -5 or 7",
+    ),
+    c("deep", "deepvoice"),
+    c("robot", "robotvoice"),
+    c("transcribe", "audiotext", "audiotranscribe"),
+    c("cut", "cutaudio", "audiocut", "audiotrim");
+  const y = {
+    mp3: { codec: ["-c:a", "libmp3lame", "-b:a", "192k"], mime: "audio/mpeg", asAudio: !0 },
+    m4a: { codec: ["-c:a", "aac", "-b:a", "192k"], mime: "audio/mp4", asAudio: !0 },
+    aac: { codec: ["-c:a", "aac", "-b:a", "192k"], mime: "audio/aac" },
+    wav: { codec: ["-c:a", "pcm_s16le"], mime: "audio/wav" },
+    flac: { codec: ["-c:a", "flac"], mime: "audio/flac" },
+    ogg: { codec: ["-c:a", "libvorbis", "-q:a", "5"], mime: "audio/ogg" },
+    opus: { codec: ["-c:a", "libopus", "-b:a", "96k"], mime: "audio/opus" },
+  };
+  async function k(e, t) {
+    const a = y[t],
+      o = await v(e),
+      i = await ff(o.buffer, { inExt: "bin", outExt: t === "aac" ? "aac" : t, args: ["-vn", "-t", "900", ...a.codec] });
+    if (a.asAudio) return e.audio(i, !1, a.mime);
+    await e.doc(i, `audio.${t}`, a.mime);
+  }
+  u(k, "convertAudio");
+  for (const e of ["m4a", "aac", "wav", "flac", "ogg", "opus"])
+    r(e, { cat: "audio", heavy: !0, desc: `Convert audio/video to ${e.toUpperCase()}. Reply to audio/video.` }, (t) =>
+      k(t, e),
+    );
+  r("mp3convert", { cat: "audio", heavy: !0, desc: "Convert audio to MP3. Reply to audio/video." }, (e) => k(e, "mp3")),
+    r(
+      ["audioconvert", "audioformat"],
+      {
+        cat: "audio",
+        heavy: !0,
+        usage: `audioconvert <${Object.keys(y).join("|")}>`,
+        desc: "Convert audio to another format. Reply to audio/video.",
+      },
+      async (e) => {
+        const t = (e.argv[0] || "").toLowerCase();
+        if (!y[t]) throw new UserError(`Usage: *${d(e)}audioconvert wav* (formats: ${Object.keys(y).join(", ")})`);
+        await k(e, t);
+      },
+    ),
+    r(
+      "audioinfo",
+      { cat: "audio", heavy: !0, desc: "Duration, codec and quality of an audio file. Reply to audio/video." },
+      async (e) => {
+        const t = await v(e),
+          a = probe(t.buffer);
+        await e.reply(
+          `🎧 Duration: *${clock(a.seconds)}*
+🔊 Codec: *${a.acodec || "?"}*${a.hz ? ` • ${a.hz} Hz • ${a.channels}` : ""}
+📶 Bitrate: *${a.bitrate ? a.bitrate + " kb/s" : "?"}*
+💾 Size: *${U.fmtBytes(t.buffer.length)}*`,
+          { title: "Audio info" },
+        );
+      },
+    ),
+    r(
+      "audiosplit",
+      {
+        cat: "audio",
+        heavy: !0,
+        usage: "audiosplit [seconds per part, default 30]",
+        desc: "Split audio into parts (max 6). Reply to audio/video.",
+      },
+      async (e) => {
+        const t = await v(e),
+          a = m(e.argv[0], 30, 5, 600),
+          o = probe(t.buffer).seconds || a,
+          i = Math.min(6, Math.ceil(o / a));
+        for (let s = 0; s < i; s++)
+          await e.audio(
+            await ff(t.buffer, {
+              inExt: "bin",
+              outExt: "mp3",
+              args: ["-vn", "-ss", String(s * a), "-t", String(a), "-c:a", "libmp3lame", "-b:a", "128k"],
+            }),
+            !1,
+          );
+        await e.reply(`✂️ Sent ${i} part(s) of ${a}s${o > i * a ? ` (first ${i * a}s of ${clock(o)})` : ""}.`);
+      },
+    ),
+    r(
+      ["audiojoin", "mergeaudio", "audiomerge"],
+      {
+        cat: "audio",
+        heavy: !0,
+        usage: "audiojoin add (reply to audio) • audiojoin • audiojoin clear",
+        desc: 'Join several audios: reply to each with "audiojoin add", then send "audiojoin".',
+      },
+      async (e) => {
+        e.rt.mergeAudio = e.rt.mergeAudio || new Map();
+        const t = e.chat + e.senderNum,
+          a = e.rt.mergeAudio.get(t) || [],
+          o = (e.argv[0] || "").toLowerCase();
+        if (o === "clear") return e.rt.mergeAudio.delete(t), e.reply("🧹 Audio queue cleared.");
+        if (o === "add") {
+          const f = await v(e);
+          if (a.length >= 8) throw new UserError("You can join up to 8 audios.");
+          return (
+            a.push(f.buffer),
+            e.rt.mergeAudio.set(t, a),
+            e.reply(`➕ Added audio ${a.length}. Add more, or send *${d(e)}audiojoin* to join them.`)
+          );
+        }
+        if (a.length < 2) throw new UserError(`Add at least 2 audios first: reply to each with *${d(e)}audiojoin add*`);
+        const i = a.map((f, g) => {
+            const w = U.tmp("bin");
+            return fs.writeFileSync(w, f), w;
+          }),
+          s = U.tmp("mp3");
+        try {
+          await U.ffmpeg([
+            ...i.flatMap((f) => ["-i", f]),
+            "-filter_complex",
+            `${i.map((f, g) => `[${g}:a]`).join("")}concat=n=${i.length}:v=0:a=1[a]`,
+            "-map",
+            "[a]",
+            "-c:a",
+            "libmp3lame",
+            "-b:a",
+            "128k",
+            s,
+          ]),
+            await e.audio(fs.readFileSync(s), !1);
+        } finally {
+          U.rm(...i, s), e.rt.mergeAudio.delete(t);
+        }
+      },
+    ),
+    r(
+      "renamemp3",
+      {
+        cat: "audio",
+        heavy: !0,
+        usage: "renamemp3 <title> | <artist>",
+        desc: "Set the title/artist of an MP3 and send it back with that file name. Reply to audio.",
+      },
+      async (e) => {
+        const [t, a = ""] = e
+          .input()
+          .split("|")
+          .map((s) => s.trim());
+        if (!t) throw new UserError(`Usage: *${d(e)}renamemp3 My Song | My Artist*`);
+        const o = await v(e),
+          i = await ff(o.buffer, {
+            inExt: "bin",
+            outExt: "mp3",
+            args: [
+              "-vn",
+              "-c:a",
+              "libmp3lame",
+              "-b:a",
+              "192k",
+              "-metadata",
+              `title=${t}`,
+              ...(a ? ["-metadata", `artist=${a}`] : []),
+            ],
+          });
+        await e.doc(i, `${(a ? a + " - " : "") + t}.mp3`.replace(/[\\/:*?"<>|]/g, ""), "audio/mpeg");
+      },
+    ),
+    r(
+      "metronome",
+      {
+        cat: "audio",
+        heavy: !0,
+        usage: "metronome <bpm 30-240> [seconds 5-60]",
+        desc: "Generate a metronome click track.",
+      },
+      async (e) => {
+        const t = m(e.argv[0], 100, 30, 240),
+          a = m(e.argv[1], 20, 5, 60),
+          o = U.tmp("mp3");
+        try {
+          await U.ffmpeg([
+            "-f",
+            "lavfi",
+            "-i",
+            `aevalsrc=sin(2*PI*1200*t)*exp(-60*mod(t\\,${(60 / t).toFixed(5)})):s=44100:d=${a}`,
+            "-c:a",
+            "libmp3lame",
+            "-b:a",
+            "96k",
+            o,
+          ]),
+            await e.audio(fs.readFileSync(o), !1);
+        } finally {
+          U.rm(o);
+        }
+      },
+    ),
+    r(
+      "tuner",
+      {
+        cat: "audio",
+        heavy: !0,
+        usage: "tuner <note like A4, E2, C#3>",
+        desc: "Play a reference tone for a musical note (A4 = 440 Hz).",
+      },
+      async (e) => {
+        const t = (e.argv[0] || "A4").toLowerCase().match(/^([a-g][#b]?)(\d)$/);
+        if (!t || !(t[1] in NOTES))
+          throw new UserError(`Usage: *${d(e)}tuner A4* (notes A-G, optional # or b, octave 0-8)`);
+        const a = 440 * 2 ** ((NOTES[t[1]] + 12 * Number(t[2]) - 57) / 12),
+          o = U.tmp("mp3");
+        try {
+          await U.ffmpeg([
+            "-f",
+            "lavfi",
+            "-i",
+            `sine=f=${a.toFixed(2)}:d=6`,
+            "-af",
+            "afade=t=out:st=5:d=1",
+            "-c:a",
+            "libmp3lame",
+            "-b:a",
+            "96k",
+            o,
+          ]),
+            await e.audio(fs.readFileSync(o), !1),
+            await e.reply(`🎼 ${(e.argv[0] || "A4").toUpperCase()} = *${a.toFixed(2)} Hz*`);
+        } finally {
+          U.rm(o);
+        }
+      },
+    ),
+    r(
+      "videoinfo",
+      { cat: "video", heavy: !0, desc: "Resolution, length, codec and size of a video. Reply to a video." },
+      async (e) => {
+        const t = await n(e),
+          a = probe(t.buffer, "mp4");
+        await e.reply(
+          `🎬 Length: *${clock(a.seconds)}*
+📐 Size: *${a.width || "?"} × ${a.height || "?"}*${a.fps ? ` • ${a.fps} fps` : ""}
+🎞️ Video: *${a.vcodec || "?"}*
+🔊 Audio: *${a.acodec || "none"}*
+📶 Bitrate: *${a.bitrate ? a.bitrate + " kb/s" : "?"}*
+💾 File: *${U.fmtBytes(t.buffer.length)}*`,
+          { title: "Video info" },
+        );
+      },
+    );
+  const $ = {
+    mp4: { ext: "mp4", args: V264, mime: "video/mp4" },
+    webm: {
+      ext: "webm",
+      args: ["-c:v", "libvpx-vp9", "-crf", "34", "-b:v", "0", "-c:a", "libopus"],
+      mime: "video/webm",
+    },
+    mkv: { ext: "mkv", args: V264.slice(0, -2), mime: "video/x-matroska" },
+    avi: {
+      ext: "avi",
+      args: ["-c:v", "mpeg4", "-q:v", "5", "-c:a", "libmp3lame", "-b:a", "128k"],
+      mime: "video/x-msvideo",
+    },
+    mov: { ext: "mov", args: V264, mime: "video/quicktime" },
+    gif: {
+      ext: "gif",
+      args: [
+        "-vf",
+        "fps=12,scale=480:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse",
+        "-an",
+        "-t",
+        "15",
+      ],
+      mime: "image/gif",
+    },
+  };
+  async function A(e, t) {
+    const a = $[t],
+      o = await n(e),
+      i = t === "gif" ? [] : ["-vf", even],
+      s = await ff(o.buffer, {
+        inExt: "mp4",
+        outExt: a.ext,
+        args: t === "gif" ? a.args : [...i, "-t", "180", ...a.args],
+      });
+    if (t === "mp4") return e.video(s);
+    await e.doc(s, `video.${a.ext}`, a.mime);
+  }
+  u(A, "convertVideo"),
+    r(
+      ["videoconvert", "videoformat"],
+      {
+        cat: "video",
+        heavy: !0,
+        usage: `videoconvert <${Object.keys($).join("|")}>`,
+        desc: "Convert a video to another format. Reply to a video.",
+      },
+      async (e) => {
+        const t = (e.argv[0] || "").toLowerCase();
+        if (!$[t]) throw new UserError(`Usage: *${d(e)}videoconvert webm* (formats: ${Object.keys($).join(", ")})`);
+        await A(e, t);
+      },
+    );
+  for (const [e, t] of [
+    ["mp4convert", "mp4"],
+    ["mkvconvert", "mkv"],
+    ["avi", "avi"],
+    ["mov", "mov"],
+    ["webm", "webm"],
+    ["gifconvert", "gif"],
+  ])
+    r(e, { cat: "video", heavy: !0, desc: `Convert a video to ${t.toUpperCase()}. Reply to a video.` }, (a) => A(a, t));
+  r("videomute", { cat: "video", heavy: !0, desc: "Remove the sound from a video. Reply to a video." }, async (e) => {
+    const t = await n(e);
+    await e.video(await ff(t.buffer, { inExt: "mp4", outExt: "mp4", args: ["-an", "-c:v", "copy"] }));
+  }),
+    r(
+      "videoflip",
+      {
+        cat: "video",
+        heavy: !0,
+        usage: "videoflip [h|v]",
+        desc: "Mirror a video horizontally (h, default) or flip it upside down (v). Reply to a video.",
+      },
+      async (e) => {
+        const t = await n(e);
+        await e.video(
+          await ff(t.buffer, {
+            inExt: "mp4",
+            outExt: "mp4",
+            args: ["-vf", /^v/i.test(e.argv[0] || "") ? "vflip" : "hflip", ...V264],
+          }),
+        );
+      },
+    ),
+    r(
+      "videothumbnail",
+      {
+        cat: "video",
+        heavy: !0,
+        usage: "videothumbnail [time e.g. 0:05]",
+        desc: "Grab one frame of a video as an image. Reply to a video.",
+      },
+      async (e) => {
+        const t = await n(e),
+          a = e.argv[0] ? U.parseTs(e.argv[0]) : 1;
+        await e.image(
+          await ff(t.buffer, {
+            inExt: "mp4",
+            outExt: "jpg",
+            args: ["-ss", String(a ?? 1), "-frames:v", "1", "-q:v", "2"],
+          }),
+          `🖼️ Frame at ${clock(a ?? 1)}`,
+        );
+      },
+    ),
+    r(
+      ["videoframes", "extractframes", "frames"],
+      {
+        cat: "video",
+        heavy: !0,
+        usage: "videoframes [count 1-8]",
+        desc: "Pull evenly spaced frames out of a video as images. Reply to a video.",
+      },
+      async (e) => {
+        const t = await n(e),
+          a = Math.floor(m(e.argv[0], 4, 1, 8)),
+          o = probe(t.buffer, "mp4").seconds || 10;
+        for (let i = 0; i < a; i++) {
+          const s = (o * (i + 0.5)) / a;
+          await e.image(
+            await ff(t.buffer, {
+              inExt: "mp4",
+              outExt: "jpg",
+              args: ["-ss", s.toFixed(2), "-frames:v", "1", "-q:v", "3"],
+            }),
+            `🎞️ ${i + 1}/${a} • ${clock(s)}`,
+          );
+        }
+      },
+    ),
+    r(
+      "videofilter",
+      {
+        cat: "video",
+        heavy: !0,
+        usage: "videofilter <grayscale|sepia|blur|negate|vintage|sharpen|bright|dark>",
+        desc: "Apply a look to a video. Reply to a video.",
+      },
+      async (e) => {
+        const t = {
+            grayscale: "hue=s=0",
+            sepia: "colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131",
+            blur: "boxblur=6:2",
+            negate: "negate",
+            vintage: "curves=vintage,noise=alls=12:allf=t",
+            sharpen: "unsharp=5:5:1.2",
+            bright: "eq=brightness=0.12:saturation=1.3",
+            dark: "eq=brightness=-0.15:contrast=1.1",
+          },
+          a = (e.argv[0] || "").toLowerCase();
+        if (!t[a]) throw new UserError(`Usage: *${d(e)}videofilter sepia* (${Object.keys(t).join(", ")})`);
+        const o = await n(e);
+        await e.video(
+          await ff(o.buffer, { inExt: "mp4", outExt: "mp4", args: ["-t", "60", "-vf", `${t[a]},${even}`, ...V264] }),
+        );
+      },
+    ),
+    r(
+      "videofps",
+      { cat: "video", heavy: !0, usage: "videofps <5-60>", desc: "Change a video's frame rate. Reply to a video." },
+      async (e) => {
+        const t = m(e.argv[0], 0, 5, 60);
+        if (!t) throw new UserError(`Usage: *${d(e)}videofps 24*`);
+        const a = await n(e);
+        await e.video(
+          await ff(a.buffer, { inExt: "mp4", outExt: "mp4", args: ["-t", "90", "-vf", `fps=${t},${even}`, ...V264] }),
+        );
+      },
+    ),
+    r(
+      "videoquality",
+      {
+        cat: "video",
+        heavy: !0,
+        usage: "videoquality <240|360|480|720|1080>",
+        desc: "Resize a video to a height in pixels. Reply to a video.",
+      },
+      async (e) => {
+        const t = Number(e.argv[0]);
+        if (![240, 360, 480, 720, 1080].includes(t))
+          throw new UserError(`Usage: *${d(e)}videoquality 480* (240, 360, 480, 720 or 1080)`);
+        const a = await n(e);
+        await e.video(
+          await ff(a.buffer, { inExt: "mp4", outExt: "mp4", args: ["-t", "120", "-vf", `scale=-2:${t}`, ...V264] }),
+        );
+      },
+    ),
+    r(
+      ["videosplit", "splitvideo"],
+      {
+        cat: "video",
+        heavy: !0,
+        usage: "videosplit [seconds per part, default 30]",
+        desc: "Cut a video into parts (max 5). Reply to a video.",
+      },
+      async (e) => {
+        const t = await n(e),
+          a = m(e.argv[0], 30, 5, 120),
+          o = probe(t.buffer, "mp4").seconds || a,
+          i = Math.min(5, Math.ceil(o / a));
+        for (let s = 0; s < i; s++)
+          await e.video(
+            await ff(t.buffer, {
+              inExt: "mp4",
+              outExt: "mp4",
+              args: ["-ss", String(s * a), "-t", String(a), "-vf", even, ...V264],
+            }),
+            `✂️ Part ${s + 1}/${i}`,
+          );
+      },
+    );
+  async function E(e, t) {
+    const a = await n(e),
+      o = probe(a.buffer, "mp4");
+    if (!o.width) throw new UserError("I could not read that video's size.");
+    const i = o.width - (o.width % 2),
+      s = o.height - (o.height % 2),
+      f = await U.sharp()(Buffer.from(t(i, s)))
+        .png()
+        .toBuffer(),
+      g = U.tmp("png");
+    fs.writeFileSync(g, f);
+    try {
+      await e.video(
+        await ff(a.buffer, {
+          inExt: "mp4",
+          outExt: "mp4",
+          args: u(
+            (w, j) => [
+              "-i",
+              w,
+              "-i",
+              g,
+              "-t",
+              "90",
+              "-filter_complex",
+              `[0:v]scale=${i}:${s}[b];[b][1:v]overlay=0:0`,
+              "-map",
+              "0:a?",
+              ...V264,
+              j,
+            ],
+            "args",
+          ),
+        }),
+      );
+    } finally {
+      U.rm(g);
+    }
+  }
+  u(E, "burn");
+  const R = u((e, t) => {
+    const a = [];
+    let o = "";
+    for (const i of e.split(/\s+/))
+      (o + " " + i).trim().length > t && o ? (a.push(o), (o = i)) : (o = (o + " " + i).trim());
+    return o && a.push(o), a.slice(0, 3);
+  }, "lines");
+  r(
+    "videocaption",
+    {
+      cat: "video",
+      heavy: !0,
+      usage: "videocaption <text>",
+      desc: "Burn a caption into the bottom of a video. Reply to a video.",
+    },
+    async (e) => {
+      const t = e.input().trim();
+      if (!t) throw new UserError(`Usage: *${d(e)}videocaption my caption* (reply to a video)`);
+      await E(e, (a, o) => {
+        const i = Math.round(a / 18),
+          s = R(t, Math.max(10, Math.round(a / (i * 0.55)))),
+          f = o - i * 0.7 - (s.length - 1) * i * 1.2;
+        return `<svg xmlns="http://www.w3.org/2000/svg" width="${a}" height="${o}"><text font-family="Arial, sans-serif" font-size="${i}" font-weight="700" fill="#fff" stroke="#000" stroke-width="${i / 7}" paint-order="stroke" stroke-linejoin="round" text-anchor="middle">${s.map((g, w) => `<tspan x="${a / 2}" y="${f + w * i * 1.2}">${U.escXml(g)}</tspan>`).join("")}</text></svg>`;
+      });
+    },
+  ),
+    r(
+      "videowatermark",
+      {
+        cat: "video",
+        heavy: !0,
+        usage: "videowatermark <text>",
+        desc: "Stamp a text watermark in the corner of a video. Reply to a video.",
+      },
+      async (e) => {
+        const t = e.input().trim();
+        if (!t) throw new UserError(`Usage: *${d(e)}videowatermark © My Brand* (reply to a video)`);
+        await E(e, (a, o) => {
+          const i = Math.max(14, Math.round(a / 26));
+          return `<svg xmlns="http://www.w3.org/2000/svg" width="${a}" height="${o}"><text x="${a - i}" y="${o - i}" font-family="Arial, sans-serif" font-size="${i}" font-weight="700" fill="#fff" fill-opacity="0.75" stroke="#000" stroke-opacity="0.4" stroke-width="${i / 14}" paint-order="stroke" text-anchor="end">${U.escXml(t.slice(0, 40))}</text></svg>`;
+        });
+      },
+    ),
+    c("compress", "videocompress", "compressvideo"),
+    c("trim", "videotrim", "videocut"),
+    c("merge", "videomerge", "mergevideo"),
+    c("rotate", "videorotate"),
+    c("reverse", "videoreverse"),
+    c("mp3", "videoaudio");
+}),
+  (module.exports.helpers = { probe, clock });

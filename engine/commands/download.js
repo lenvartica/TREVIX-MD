@@ -1,0 +1,443 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var N = Object.defineProperty;
+var u = (r, c) => N(r, "name", { value: c, configurable: !0 });
+const crypto = require("crypto"),
+  U = require("../lib/util"),
+  music = require("../lib/music"),
+  interactive = require("../lib/interactive"),
+  { UserError, bold } = U,
+  bm = require("../lib/bigmedia");
+function parseMediaOpts(r) {
+  let c = String(r || ""),
+    l = null,
+    m = !1;
+  return (
+    (c = c.replace(/(?:^|\s)(2160|1440|1080|720|480|360|240)p?(?=\s|$)/i, (y, p) => ((l = Number(p)), " "))),
+    (c = c.replace(/(?:^|\s)(doc|document|file)(?=\s|$)/i, () => ((m = !0), " "))),
+    { text: c.trim(), quality: l, asDoc: m }
+  );
+}
+u(parseMediaOpts, "parseMediaOpts"),
+  (module.exports = ({ def: r, hooks: c }) => {
+    const l = u((e) => e.get("yt_cookies", "") || void 0, "cookies"),
+      m = new Set(["jpg", "jpeg", "png", "webp"]);
+    async function y(e, t, a) {
+      for (const o of t.items.slice(0, 6))
+        m.has(o.ext)
+          ? await e.image(o.buffer, a)
+          : ["mp3", "m4a", "opus", "ogg"].includes(o.ext)
+            ? await e.audio(o.buffer, !1, U.audioMime(o.ext))
+            : await e.video(o.buffer, a);
+    }
+    u(y, "sendItems");
+    async function p(e) {
+      const t = await U.getJson("https://www.tikwm.com/api/?hd=1&url=" + encodeURIComponent(e), {
+          timeout: 2e4,
+          retries: 1,
+        }),
+        a = t?.data;
+      if (!a || (t.code !== 0 && t.code !== void 0)) throw new Error("resolver had no video");
+      const o = a.hdplay || a.play;
+      if (!o) throw new Error("resolver had no video");
+      const n = await bm.downloadToFile(/^https?:/i.test(o) ? o : "https://www.tikwm.com" + o, {
+          ext: "mp4",
+          maxBytes: bm.limits().video * bm.MB,
+        }),
+        s = (/\.([a-z0-9]{2,4})$/i.exec(n.name) || [, "mp4"])[1].toLowerCase();
+      return {
+        items: [{ path: n.path, ext: s, size: n.size }],
+        title: String(a.title || "TikTok video").slice(0, 120),
+        duration: Number(a.duration) || 0,
+        cleanup: n.cleanup,
+      };
+    }
+    u(p, "tiktokFallback");
+    const $ = {
+      fb: ["Facebook video", /facebook\.com|fb\.watch|fb\.com/i],
+      insta: ["Instagram post/reel", /instagram\.com/i],
+      tiktok: ["TikTok video", /tiktok\.com/i],
+      twitter: ["Twitter/X video or image", /twitter\.com|x\.com|t\.co/i],
+      reddit: ["Reddit video", /reddit\.com|redd\.it/i],
+      pinterest: ["Pinterest pin", /pinterest\.|pin\.it/i],
+    };
+    for (const [e, [t, a]] of Object.entries($))
+      r(e, { cat: "download", heavy: !0, usage: `${e} <link>`, desc: `Download a ${t} from its link.` }, async (o) => {
+        const n = parseMediaOpts(o.input()),
+          s = U.findUrl(n.text);
+        if (!s)
+          throw new UserError(
+            `Send a link, e.g. *${o.var("PREFIX")}${e} https://…*  (add *720* for a quality, or *doc* to get it as a document)`,
+          );
+        if (!a.test(s)) throw new UserError(`That doesn't look like a ${t} link.`);
+        await o.react("⏳");
+        let i;
+        try {
+          i = await bm.fetchVideo(s, {
+            quality: n.quality || 1080,
+            cookies: l(o),
+            playlist: e === "insta" ? "1-10" : null,
+          });
+        } catch (d) {
+          if (
+            e !== "tiktok" ||
+            /engine|ffmpeg is missing/i.test(String(d?.message)) ||
+            ((i = await p(s).catch(() => null)), !i)
+          )
+            throw d;
+        }
+        try {
+          await bm.sendItems(o, i, { caption: `📥 ${i.title}`.slice(0, 200), asDoc: n.asDoc, name: i.title }),
+            await o.react("✅");
+        } finally {
+          i.cleanup();
+        }
+      });
+    r(
+      "story",
+      {
+        cat: "download",
+        heavy: !0,
+        usage: "story <instagram username or story link>",
+        desc: "Download Instagram stories (needs owner cookies via .ytlogin).",
+      },
+      async (e) => {
+        const t = e.input().trim();
+        if (!t) throw new UserError("Give an Instagram username or story link.");
+        const a = U.isUrl(t) ? t : `https://www.instagram.com/stories/${t.replace("@", "")}/`,
+          o = await U.ytDownload(a, "video", { cookies: l(e), playlist: "1-5" });
+        await y(e, o, "📥 Story");
+      },
+    );
+    async function C(e, t) {
+      const a = e.input();
+      if (!a) throw new UserError("Give a song/video name or a YouTube link.");
+      if (U.isUrl(a)) return { url: U.findUrl(a), info: null };
+      const [o] = await U.ytSearch(a, 1);
+      if (!o) throw new UserError("No results found.");
+      return { url: o.url, info: o };
+    }
+    u(C, "resolveYt"),
+      r(
+        "play",
+        {
+          cat: "download",
+          heavy: !0,
+          usage: "play <song name or YouTube link>",
+          desc: "Search YouTube and send the song as audio — fast, no preview card. A direct YouTube link is downloaded directly; SoundCloud is used as a fallback for search queries.",
+        },
+        async (e) => {
+          const t = e.input().trim();
+          if (!t)
+            throw new UserError(
+              `Which song? Example: *${e.var("PREFIX")}play burna boy last last* or send a YouTube link.`,
+            );
+          await e.react("🔎");
+          const a = await music.getAudio(t, { cookies: l(e) });
+          await e.audio(a.buffer, !1, U.audioMime(a.ext)), await e.react("✅");
+        },
+      ),
+      r(
+        "song",
+        {
+          cat: "download",
+          heavy: !0,
+          usage: "song <name or YouTube link>",
+          desc: "Search and download a song as an MP3 file, or provide a direct media link.",
+        },
+        async (e) => {
+          const t = e.input().trim();
+          if (!t) throw new UserError(`Which song? Example: *${e.var("PREFIX")}song asake sungba*`);
+          const a = await music.getAudio(t, { cookies: l(e) });
+          await e.doc(a.buffer, g(a.title, a.ext), U.audioMime(a.ext));
+        },
+      ),
+      r(
+        "video",
+        {
+          cat: "download",
+          heavy: !0,
+          usage: "video <name or link> [360|480|720|1080] [doc]",
+          desc: "Download a YouTube video in the quality you choose (default 720p). Long and large videos are sent as documents.",
+        },
+        async (e) => {
+          const t = parseMediaOpts(e.input());
+          if (!t.text)
+            throw new UserError(`Give a video name or link, e.g. *${e.var("PREFIX")}video burna boy last last 1080*`);
+          const a = U.isUrl(t.text) ? U.findUrl(t.text) : (await U.ytSearch(t.text, 1))[0]?.url;
+          if (!a) throw new UserError("No results found.");
+          await e.react("⏳");
+          const o = await bm.fetchVideo(a, { quality: t.quality || 720, cookies: l(e) });
+          try {
+            await bm.sendItems(e, o, { caption: `🎬 ${o.title}`.slice(0, 200), asDoc: t.asDoc, name: o.title }),
+              await e.react("✅");
+          } finally {
+            o.cleanup();
+          }
+        },
+      );
+    const g = u(
+        (e, t = "mp3") =>
+          `${
+            String(e || "song")
+              .replace(/[\\/:*?"<>|\x00-\x1f]/g, "")
+              .trim()
+              .slice(0, 120) || "song"
+          }.${/^[a-z0-9]{2,4}$/i.test(t) ? t.toLowerCase() : "mp3"}`,
+        "mp3Name",
+      ),
+      D = 120 * 1e3,
+      I = 40,
+      k = ["play", "doc", "video", "cancel"],
+      T = u(() => crypto.randomBytes(4).toString("hex"), "genMenuId"),
+      v = u(
+        (e, t) => e.userId === t.senderNum || (t.senderIds || []).some((a) => (e.userIds || []).includes(a)),
+        "sameUser",
+      );
+    function b(e) {
+      const t = Date.now();
+      for (const [a, o] of e.musicMenus) (o.used || t > o.expiresAt) && e.musicMenus.delete(a);
+      for (; e.musicMenus.size > I; ) e.musicMenus.delete(e.musicMenus.keys().next().value);
+    }
+    u(b, "sweepMenus");
+    async function q(e) {
+      if (U.isUrl(e)) return U.findUrl(e);
+      const [t] = await U.ytSearch(e, 1);
+      if (!t) throw new UserError("No results found.");
+      return t.url;
+    }
+    u(q, "resolveVideoUrl"),
+      r(
+        "music",
+        {
+          cat: "download",
+          usage: "music <song name or YouTube link>",
+          desc: "Show a real tappable menu — Play Audio, Send as Document, Download Video, or Cancel — for a song.",
+        },
+        async (e) => {
+          const t = e.input().trim();
+          if (!t) throw new UserError(`Which song? Example: *${e.var("PREFIX")}music burna boy last last*`);
+          const a = e.rt;
+          b(a);
+          for (const i of a.musicMenus.values())
+            if (i.chat === e.chat && v(i, e) && i.query === t && !i.used && Date.now() < i.expiresAt)
+              return e.reply(
+                "⏳ You already have a menu open for that song — pick an option above, or wait for it to expire and try again.",
+              );
+          const o = T(),
+            n = [
+              { id: `mm:${o}:play`, title: "▶ Play Audio", description: "Send the song as audio" },
+              { id: `mm:${o}:doc`, title: "📄 Send as Document", description: "Send the MP3 as a file" },
+              { id: `mm:${o}:video`, title: "🎬 Download Video", description: "Send the matching video" },
+              { id: `mm:${o}:cancel`, title: "❌ Cancel", description: "Dismiss this menu" },
+            ],
+            s = await interactive.sendMenu(e, {
+              body: `🎵 *${t}*
+Choose how you want it:`,
+              title: "Music options",
+              buttonText: "Choose",
+              rows: n,
+            });
+          a.musicMenus.set(o, {
+            id: o,
+            chat: e.chat,
+            userId: e.senderNum,
+            userIds: [...new Set([e.senderNum, ...(e.senderIds || [])].filter(Boolean))],
+            query: t,
+            mode: s,
+            used: !1,
+            createdAt: Date.now(),
+            expiresAt: Date.now() + D,
+          });
+        },
+      ),
+      c.push({
+        name: "musicMenu",
+        run: u(async (e) => {
+          if (!e.fresh || !e.text) return !1;
+          const t = e.rt;
+          b(t);
+          let a, o;
+          const n = /^mm:([0-9a-f]{8}):(play|doc|video|cancel)$/.exec(e.text.trim());
+          if (n) [, a, o] = n;
+          else {
+            const i = e.text.trim().toLowerCase(),
+              d = Number(i),
+              A = {
+                1: "play",
+                play: "play",
+                audio: "play",
+                song: "play",
+                2: "doc",
+                doc: "doc",
+                document: "doc",
+                mp3: "doc",
+                3: "video",
+                video: "video",
+                vid: "video",
+                mp4: "video",
+                4: "cancel",
+                cancel: "cancel",
+                stop: "cancel",
+                close: "cancel",
+              },
+              M = Number.isInteger(d) && d >= 1 && d <= k.length ? k[d - 1] : A[i];
+            if (!M) return !1;
+            const w = [...t.musicMenus.values()].filter(
+              (f) => f.chat === e.chat && (e.isOwner || v(f, e)) && !f.used && Date.now() < f.expiresAt,
+            );
+            if (!w.length || (w.length > 1 && !e.isOwner)) return !1;
+            (a = w[w.length - 1].id), (o = M);
+          }
+          const s = t.musicMenus.get(a);
+          if (!s || s.used || Date.now() > s.expiresAt) return s && t.musicMenus.delete(a), !1;
+          if (s.chat !== e.chat) return !1;
+          if (((s.used = !0), t.musicMenus.delete(a), o === "cancel")) return await e.reply("❌ Cancelled."), !0;
+          await e.react("⏳");
+          try {
+            if (o === "play") {
+              const i = await music.getAudio(s.query, { cookies: l(e) });
+              await e.audio(i.buffer, !1, U.audioMime(i.ext));
+            } else if (o === "doc") {
+              const i = await music.getAudio(s.query, { cookies: l(e) });
+              await e.doc(i.buffer, g(i.title, i.ext), U.audioMime(i.ext));
+            } else if (o === "video") {
+              const i = await q(s.query),
+                d = await U.ytDownload(i, "video", { cookies: l(e) });
+              await e.video(d.buffer, `🎬 ${d.title}`.slice(0, 200));
+            }
+            await e.react("✅");
+          } catch (i) {
+            await e.react("❌"),
+              await e
+                .reply(
+                  i instanceof UserError
+                    ? "⚠️ " + i.message
+                    : `❌ Could not complete that: ${String(i?.message || i).slice(0, 200)}`,
+                )
+                .catch(() => {});
+          }
+          return !0;
+        }, "run"),
+      }),
+      r("yta", { cat: "download", heavy: !0, usage: "yta <youtube link>", desc: "YouTube link → MP3." }, async (e) => {
+        const t = U.findUrl(e.input());
+        if (!t) throw new UserError("Send a YouTube link.");
+        const a = await U.ytDownload(t, "audio", { cookies: l(e) });
+        await e.audio(a.buffer, !1, U.audioMime(a.ext));
+      }),
+      r(
+        "ytv",
+        { cat: "download", heavy: !0, usage: "ytv <youtube link>", desc: "YouTube link → video." },
+        async (e) => {
+          const t = U.findUrl(e.input());
+          if (!t) throw new UserError("Send a YouTube link.");
+          const a = await U.ytDownload(t, "video", { cookies: l(e) });
+          await e.video(a.buffer, `🎬 ${a.title}`.slice(0, 200));
+        },
+      ),
+      r(
+        "spotify",
+        {
+          cat: "download",
+          heavy: !0,
+          usage: "spotify <track link or name>",
+          desc: "Send a Spotify track as MP3 (matched on YouTube).",
+        },
+        async (e) => {
+          const t = e.input().trim();
+          if (!t) throw new UserError("Give a Spotify track link or a song name.");
+          let a = t;
+          const o = U.findUrl(t);
+          if (o) {
+            if (!/spotify\.com|spotify\.link/i.test(o)) throw new UserError("That is not a Spotify link.");
+            a = (await U.getJson("https://open.spotify.com/oembed?url=" + encodeURIComponent(o))).title;
+          }
+          const [n] = await U.ytSearch(a + " audio", 1);
+          if (!n) throw new UserError("Could not find that track.");
+          await e
+            .send(
+              {
+                image: { url: n.thumb },
+                caption: `🎧 ${a}
+${n.url}`,
+              },
+              { quoted: e.msg },
+            )
+            .catch(() => {});
+          const s = await U.ytDownload(n.url, "audio", { cookies: l(e) });
+          await e.audio(s.buffer, !1, U.audioMime(s.ext));
+        },
+      );
+    const h = u(
+        (e, t) =>
+          U.http(`https://image.thum.io/get/width/1280/${t ? "fullpage" : "crop/720"}/noanimate/${e}`, {
+            timeout: 6e4,
+          }),
+        "shot",
+      ),
+      S = u((e) => {
+        const t = U.findUrl(e) || (/^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(e.trim()) ? "https://" + e.trim() : null);
+        if (!t) throw new UserError("Send a website link, e.g. *https://example.com*");
+        return t;
+      }, "normUrl");
+    r(
+      "screenshot",
+      { cat: "download", heavy: !0, usage: "screenshot <website>", desc: "Screenshot of a website." },
+      async (e) => e.image(await h(S(e.input()), !1), "📸 Screenshot"),
+    ),
+      r(
+        "fulls",
+        { cat: "download", heavy: !0, usage: "fulls <website>", desc: "Full-page screenshot of a website." },
+        async (e) => e.doc(await h(S(e.input()), !0), "fullpage.png", "image/png", { caption: "📸 Full page" }),
+      ),
+      (module.exports.shot = h),
+      r(
+        "upload",
+        {
+          cat: "download",
+          heavy: !0,
+          usage: "upload <direct file link>",
+          desc: "Download a file from a direct link and send it here.",
+        },
+        async (e) => {
+          const t = U.findUrl(e.input());
+          if (!t) throw new UserError("Send a direct file link.");
+          const a = await U.download(t, { maxBytes: U.maxDownloadBytes() }),
+            o = a.mime.split("/")[0];
+          if (o === "image") return e.image(a.buffer, a.name);
+          if (o === "video") return e.video(a.buffer, a.name);
+          if (o === "audio") return e.audio(a.buffer, !1, a.mime);
+          await e.doc(a.buffer, a.name, a.mime || "application/octet-stream");
+        },
+      ),
+      r(
+        "mediafire",
+        { cat: "download", heavy: !0, usage: "mediafire <link>", desc: "Download a MediaFire file." },
+        async (e) => {
+          const t = U.findUrl(e.input());
+          if (!t || !/mediafire\.com/i.test(t)) throw new UserError("Send a MediaFire link.");
+          const a = await U.getText(t),
+            o = (a.match(/href="(https?:\/\/download[^"]+)"/i) ||
+              a.match(/aria-label="Download file"[^>]*href="([^"]+)"/i) ||
+              [])[1];
+          if (!o) throw new UserError("Could not find the download link (the file may have been removed).");
+          const n = await U.download(o.replace(/&amp;/g, "&"), { maxBytes: U.maxDownloadBytes() });
+          await e.doc(n.buffer, n.name, n.mime || "application/octet-stream", {
+            caption: `📁 ${n.name} (${U.fmtBytes(n.buffer.length)})`,
+          });
+        },
+      ),
+      r(
+        "apk",
+        {
+          cat: "download",
+          heavy: !0,
+          usage: "apk <app name> • apk <number from apksearch>",
+          desc: "Find an Android app in several sources (Aptoide, F-Droid, GitHub) and send the APK. Falls back to the next source if one fails.",
+        },
+        async (e) => {
+          await require("../lib/appflow").apkCommand(e);
+        },
+      );
+  });

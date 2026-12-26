@@ -1,0 +1,114 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+const U = require("../lib/util"),
+  { UserError, bold } = U;
+module.exports = ({ def: o }) => {
+  o(
+    "block",
+    {
+      cat: "user",
+      owner: !0,
+      usage: "block [@user | reply | number]",
+      desc: "Block a user (in a private chat, blocks that person).",
+    },
+    async (e) => {
+      const t = e.targets(!0);
+      if (!t.length) throw new UserError("Mention, reply to, or give the number of the person to block.");
+      for (const r of t) await e.sock.updateBlockStatus(r, "block");
+      await e.reply(`🚫 Blocked ${t.length} user(s).`);
+    },
+  ),
+    o(
+      "unblock",
+      { cat: "user", owner: !0, usage: "unblock [@user | reply | number]", desc: "Unblock a user." },
+      async (e) => {
+        const t = e.targets(!0);
+        if (!t.length) throw new UserError("Mention, reply to, or give the number of the person to unblock.");
+        for (const r of t) await e.sock.updateBlockStatus(r, "unblock");
+        await e.reply(`✅ Unblocked ${t.length} user(s).`);
+      },
+    ),
+    o(
+      "fullpp",
+      { cat: "user", owner: !0, heavy: !0, desc: "Set the bot's profile picture without cropping. Reply to an image." },
+      async (e) => {
+        const t = await e.needMedia("image"),
+          r = await U.sharp()(t.buffer)
+            .rotate()
+            .resize(720, 720, { fit: "contain", background: "#000000" })
+            .jpeg({ quality: 92 })
+            .toBuffer();
+        await e.sock.updateProfilePicture(e.ownerJid, r), await e.reply("✅ Profile picture updated (full image).");
+      },
+    ),
+    o(
+      "pp",
+      {
+        cat: "user",
+        heavy: !0,
+        usage: "pp (reply to an image to set) • pp [@user] to view",
+        desc: "Reply to an image to set the bot's profile picture (owner), or get anyone's profile picture.",
+      },
+      async (e) => {
+        const t = e.quoted;
+        if (t?.message?.imageMessage || (!t && e.type === "imageMessage")) {
+          if (!e.isOwner) throw new UserError("Only the owner can change the profile picture.");
+          const i = await e.needMedia("image");
+          return (
+            await e.sock.updateProfilePicture(
+              e.ownerJid,
+              await U.sharp()(i.buffer).rotate().jpeg({ quality: 92 }).toBuffer(),
+            ),
+            e.reply("✅ Profile picture updated.")
+          );
+        }
+        const [r] = e.targets(!0),
+          a = r || e.sender;
+        let s;
+        try {
+          s = await e.sock.profilePictureUrl(a, "image");
+        } catch {}
+        if (!s) throw new UserError("No profile picture found (it may be hidden or not set).");
+        await e.send({ image: { url: s }, caption: `🖼️ +${e.jidUser(a)}` }, { quoted: e.msg });
+      },
+    ),
+    o(
+      "jid",
+      { cat: "user", usage: "jid [@user | reply]", desc: "Show the JID of this chat or of a user." },
+      async (e) => {
+        const t = e.targets();
+        await e.reply(
+          t.length
+            ? t.join(`
+`)
+            : e.chat,
+          { title: "JID" },
+        );
+      },
+    ),
+    o(
+      "gjid",
+      { cat: "user", owner: !0, heavy: !0, desc: "List the JIDs of all groups the bot is in (or this group's JID)." },
+      async (e) => {
+        if (e.isGroup && !e.args)
+          return e.reply(
+            `${(await e.group()).subject}
+${e.chat}`,
+            { title: "Group JID" },
+          );
+        const t = Object.values(await e.sock.groupFetchAllParticipating());
+        if (!t.length) return e.reply("I am not in any groups.");
+        await e.reply(
+          t.map(
+            (r, a) => `${a + 1}. ${bold(r.subject)}
+   ${r.id}`,
+          ).join(`
+`),
+          { title: "Group JIDs" },
+        );
+      },
+    ),
+    o("left", { cat: "user", owner: !0, group: !0, desc: "Make the bot leave this group." }, async (e) => {
+      await e.reply("👋 Goodbye everyone!"), await e.sock.groupLeave(e.chat);
+    });
+};

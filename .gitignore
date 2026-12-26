@@ -27,3 +27,7 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# Runtime downloads
+engine/.tmp/
+engine/data/

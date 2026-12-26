@@ -1,0 +1,635 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var I = Object.defineProperty;
+var m = (l, h) => I(l, "name", { value: h, configurable: !0 });
+const fs = require("fs"),
+  path = require("path"),
+  crypto = require("crypto"),
+  U = require("../lib/util"),
+  { UserError, escXml } = U,
+  C128 = [
+    "212222",
+    "222122",
+    "222221",
+    "121223",
+    "121322",
+    "131222",
+    "122213",
+    "122312",
+    "132212",
+    "221213",
+    "221312",
+    "231212",
+    "112232",
+    "122132",
+    "122231",
+    "113222",
+    "123122",
+    "123221",
+    "223211",
+    "221132",
+    "221231",
+    "213212",
+    "223112",
+    "312131",
+    "311222",
+    "321122",
+    "321221",
+    "312212",
+    "322112",
+    "322211",
+    "212123",
+    "212321",
+    "232121",
+    "111323",
+    "131123",
+    "131321",
+    "112313",
+    "132113",
+    "132311",
+    "211313",
+    "231113",
+    "231311",
+    "112133",
+    "112331",
+    "132131",
+    "113123",
+    "113321",
+    "133121",
+    "313121",
+    "211331",
+    "231131",
+    "213113",
+    "213311",
+    "213131",
+    "311123",
+    "311321",
+    "331121",
+    "312113",
+    "312311",
+    "332111",
+    "314111",
+    "221411",
+    "431111",
+    "111224",
+    "111422",
+    "121124",
+    "121421",
+    "141122",
+    "141221",
+    "112214",
+    "112412",
+    "122114",
+    "122411",
+    "142112",
+    "142211",
+    "241211",
+    "221114",
+    "413111",
+    "241112",
+    "134111",
+    "111242",
+    "121142",
+    "121241",
+    "114212",
+    "124112",
+    "124211",
+    "411212",
+    "421112",
+    "421211",
+    "212141",
+    "214121",
+    "412121",
+    "111143",
+    "111341",
+    "131141",
+    "114113",
+    "114311",
+    "411113",
+    "411311",
+    "113141",
+    "114131",
+    "311141",
+    "411131",
+    "211412",
+    "211214",
+    "211232",
+    "2331112",
+  ];
+function code128(l) {
+  const h = [104];
+  let s = 104;
+  [...l].forEach((n, r) => {
+    const p = n.charCodeAt(0) - 32;
+    if (p < 0 || p > 94)
+      throw new UserError("Barcodes support plain letters, digits and common symbols (no emoji or accents).");
+    h.push(p), (s += p * (r + 1));
+  }),
+    h.push(s % 103, 106);
+  const i = h.map((n) => C128[n]).join("");
+  return { modules: i, bars: [...i].map(Number) };
+}
+m(code128, "code128");
+async function barcodePng(l) {
+  const { bars: h } = code128(l),
+    s = 3,
+    i = 10 * s,
+    n = 140;
+  let r = i,
+    p = "";
+  h.forEach((v, k) => {
+    k % 2 === 0 && (p += `<rect x="${r}" y="20" width="${v * s}" height="${n}" fill="#000"/>`), (r += v * s);
+  });
+  const u = r + i,
+    y = n + 70;
+  return U.sharp()(
+    Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${u}" height="${y}"><rect width="${u}" height="${y}" fill="#fff"/>${p}<text x="${u / 2}" y="${n + 52}" font-family="monospace" font-size="26" text-anchor="middle" fill="#000">${escXml(l)}</text></svg>`,
+    ),
+  )
+    .png()
+    .toBuffer();
+}
+m(barcodePng, "barcodePng");
+function solveCount(l, h = 2) {
+  let s = 0;
+  return (
+    m(function i() {
+      if (s >= h) return;
+      let n = -1,
+        r = null;
+      for (let p = 0; p < 81; p++)
+        if (!l[p]) {
+          const u = options(l, p);
+          if (!u.length) return;
+          if ((!r || u.length < r.length) && ((n = p), (r = u), u.length === 1)) break;
+        }
+      if (n < 0) {
+        s++;
+        return;
+      }
+      for (const p of r)
+        if (((l[n] = p), i(), s >= h)) {
+          l[n] = 0;
+          return;
+        }
+      l[n] = 0;
+    }, "rec")(),
+    s
+  );
+}
+m(solveCount, "solveCount");
+function options(l, h) {
+  const s = Math.floor(h / 9),
+    i = h % 9,
+    n = new Set();
+  for (let u = 0; u < 9; u++) n.add(l[s * 9 + u]), n.add(l[u * 9 + i]);
+  const r = s - (s % 3),
+    p = i - (i % 3);
+  for (let u = 0; u < 3; u++) for (let y = 0; y < 3; y++) n.add(l[(r + u) * 9 + p + y]);
+  return [1, 2, 3, 4, 5, 6, 7, 8, 9].filter((u) => !n.has(u));
+}
+m(options, "options");
+function fullGrid() {
+  const l = new Array(81).fill(0);
+  return (
+    m(function h() {
+      let s = -1,
+        i = null;
+      for (let n = 0; n < 81; n++)
+        if (!l[n]) {
+          const r = options(l, n);
+          if (!r.length) return !1;
+          (!i || r.length < i.length) && ((s = n), (i = r));
+        }
+      if (s < 0) return !0;
+      for (const n of i.sort(() => crypto.randomInt(3) - 1)) if (((l[s] = n), h())) return !0;
+      return (l[s] = 0), !1;
+    }, "rec")(),
+    l
+  );
+}
+m(fullGrid, "fullGrid");
+function makeSudoku(l) {
+  const h = fullGrid(),
+    s = [...h],
+    i = [...Array(81).keys()].sort(() => crypto.randomInt(3) - 1);
+  let n = 0;
+  for (const r of i) {
+    if (n >= l) break;
+    const p = s[r];
+    (s[r] = 0), solveCount([...s]) === 1 ? n++ : (s[r] = p);
+  }
+  return { puz: s, sol: h, removed: n };
+}
+m(makeSudoku, "makeSudoku");
+const sudokuText = m((l) => {
+  const h = [];
+  for (let s = 0; s < 9; s++) {
+    let i = "";
+    for (let n = 0; n < 9; n++) i += (n && n % 3 === 0 ? "│ " : "") + (l[s * 9 + n] || "·") + " ";
+    h.push(i.trimEnd()), s % 3 === 2 && s < 8 && h.push("──────┼───────┼──────");
+  }
+  return h.join(`
+`);
+}, "sudokuText");
+function estimateBpm(l, h = 11025) {
+  const s = Math.floor(l.length / 2);
+  if (s < h * 4) throw new UserError("I need at least 4 seconds of audio to measure the tempo.");
+  const i = 128,
+    n = 512,
+    r = Math.floor((s - n) / i),
+    p = new Float64Array(r);
+  for (let f = 0; f < r; f++) {
+    let e = 0;
+    for (let t = 0; t < n; t++) {
+      const o = l.readInt16LE((f * i + t) * 2) / 32768;
+      e += o * o;
+    }
+    p[f] = Math.sqrt(e / n);
+  }
+  const u = new Float64Array(r);
+  for (let f = 1; f < r; f++) u[f] = Math.max(0, p[f] - p[f - 1]);
+  const y = u.reduce((f, e) => f + e, 0) / r;
+  for (let f = 0; f < r; f++) u[f] -= y;
+  const v = h / i;
+  let k = 0,
+    $ = -1 / 0;
+  for (let f = 60; f <= 200; f += 0.5) {
+    const e = (60 / f) * v;
+    let t = 0,
+      o = 0;
+    for (let d = 1; d <= 4; d++) {
+      const w = e * d,
+        g = Math.floor(w),
+        _ = w - g;
+      for (let b = 0; b + g + 1 < r; b++) (t += u[b] * (u[b + g] * (1 - _) + u[b + g + 1] * _)), o++;
+    }
+    const a = Math.exp(-0.5 * (Math.log2(f / 120) / 0.8) ** 2),
+      c = (t / Math.max(1, o)) * (0.6 + 0.4 * a);
+    c > $ && (($ = c), (k = f));
+  }
+  return k;
+}
+m(estimateBpm, "estimateBpm"),
+  (module.exports = ({ def: l, alias: h, registry: s }) => {
+    const i = m((e, t, o) => {
+        const a = [].concat(e).filter((c) => !s.has(c.toLowerCase()));
+        a.length && l(a, t, o);
+      }, "def"),
+      n = m((e, ...t) => {
+        if (!s.has(e)) return;
+        const o = t.filter((a) => !s.has(a.toLowerCase()));
+        o.length && h(e, ...o);
+      }, "alias"),
+      r = m((e) => e.var("PREFIX"), "P"),
+      p = m((e, t, o) => {
+        const a = s.get(t);
+        if (!a) throw new UserError(`The ${t} command is not available.`);
+        return a.run(
+          Object.assign(Object.create(e), {
+            cmd: t,
+            args: o,
+            argv: o.split(/\s+/).filter(Boolean),
+            input: m(() => o, "input"),
+          }),
+        );
+      }, "delegate"),
+      u = m(() => U.sharp(), "sharp");
+    i(
+      "alarmdelete",
+      {
+        cat: "tools",
+        owner: !0,
+        usage: "alarmdelete <number>",
+        desc: "Delete one of your reminders (see .reminder list).",
+      },
+      (e) => p(e, "reminder", `del ${e.input()}`),
+    ),
+      n("weather", "emojiweather"),
+      i(
+        "barcode",
+        {
+          cat: "tools",
+          usage: "barcode <text or number>",
+          desc: "Make a Code 128 barcode image (up to 40 characters).",
+        },
+        async (e) => {
+          const t = e.input().trim();
+          if (!t) throw new UserError(`Usage: *${r(e)}barcode 6001234567890*`);
+          if (t.length > 40) throw new UserError("Barcodes can hold up to 40 characters here.");
+          await e.image(await barcodePng(t), `📊 ${t}`);
+        },
+      ),
+      i(
+        "collage",
+        {
+          cat: "editor",
+          heavy: !0,
+          usage: "collage add (reply to a photo) • collage [columns] • collage clear",
+          desc: 'Build a photo grid: reply to each photo with "collage add" (up to 9), then send "collage".',
+        },
+        async (e) => {
+          e.rt.collage = e.rt.collage || new Map();
+          const t = e.chat + e.senderNum,
+            o = e.rt.collage.get(t) || [],
+            a = (e.argv[0] || "").toLowerCase();
+          if (a === "clear") return e.rt.collage.delete(t), e.reply("🧹 Collage cleared.");
+          if (a === "add") {
+            const b = await e.needMedia(["image"], "Reply to a photo with *collage add*.");
+            if (o.length >= 9) throw new UserError("A collage holds up to 9 photos.");
+            return (
+              o.push(await u()(b.buffer).rotate().resize(600, 600, { fit: "cover" }).jpeg({ quality: 85 }).toBuffer()),
+              e.rt.collage.set(t, o),
+              e.reply(`➕ Photo ${o.length} added. Add more, or send *${r(e)}collage* to build it.`)
+            );
+          }
+          if (o.length < 2) throw new UserError(`Add at least 2 photos first: reply to each with *${r(e)}collage add*`);
+          const c = Math.min(o.length, Math.max(1, Math.floor(Number(a)) || Math.ceil(Math.sqrt(o.length)))),
+            d = Math.ceil(o.length / c),
+            w = 8,
+            g = 600,
+            _ = await u()({
+              create: { width: c * g + (c + 1) * w, height: d * g + (d + 1) * w, channels: 3, background: "#ffffff" },
+            })
+              .composite(
+                o.map((b, M) => ({ input: b, left: w + (M % c) * (g + w), top: w + Math.floor(M / c) * (g + w) })),
+              )
+              .jpeg({ quality: 88 })
+              .toBuffer();
+          e.rt.collage.delete(t), await e.image(_, `🖼️ Collage of ${o.length} photos`);
+        },
+      );
+    const y = m(
+      (e, t, o) =>
+        i(e, { cat: "editor", heavy: !0, desc: `${t} Reply to an image.` }, async (a) => {
+          const c = await a.needMedia(["image"], "Reply to an image with this command."),
+            d = await u()(c.buffer)
+              .rotate()
+              .resize({ width: 1400, height: 1400, fit: "inside", withoutEnlargement: !0 })
+              .toBuffer();
+          await a.image(await o(u()(d)).png().toBuffer(), "🎨");
+        }),
+      "paint",
+    );
+    y("oilpaint", "Oil-painting look (median smoothing + rich colour).", (e) =>
+      e.median(9).modulate({ saturation: 1.35, brightness: 1.03 }).sharpen({ sigma: 1.2 }),
+    ),
+      y("paint", "Soft painted look.", (e) =>
+        e.blur(1.2).median(5).modulate({ saturation: 1.5, brightness: 1.06 }).gamma(1.1),
+      );
+    const v = m(
+      (e, t, o) =>
+        i(e, { cat: "sticker", usage: `${e} (reply to a message)`, desc: o }, async (a) => {
+          await a.sock.sendMessage(a.chat, { react: { text: t, key: a.quoted?.key || a.key } });
+        }),
+      "reactWith",
+    );
+    v("heart", "❤️", "React with a heart to the replied message."),
+      v("blink", "👀", "React with eyes 👀 to the replied message."),
+      i(
+        "unreact",
+        {
+          cat: "sticker",
+          usage: "unreact (reply to a message)",
+          desc: "Remove the bot's reaction from the replied message.",
+        },
+        async (e) => {
+          await e.sock.sendMessage(e.chat, { react: { text: "", key: e.quoted?.key || e.key } });
+        },
+      ),
+      i(
+        "gifsearch",
+        {
+          cat: "sticker",
+          heavy: !0,
+          usage: "gifsearch <words>",
+          desc: "Find a GIF (needs TENOR_API_KEY or GIPHY_API_KEY on the server).",
+        },
+        async (e) => {
+          const t = e.input().trim();
+          if (!t) throw new UserError(`Usage: *${r(e)}gifsearch dancing cat*`);
+          let o;
+          if (process.env.TENOR_API_KEY) {
+            const c =
+              (
+                await U.getJson(
+                  `https://tenor.googleapis.com/v2/search?q=${encodeURIComponent(t)}&key=${process.env.TENOR_API_KEY}&limit=8&media_filter=mp4&contentfilter=medium`,
+                  { timeout: 15e3 },
+                )
+              ).results || [];
+            o = c[crypto.randomInt(Math.max(1, c.length))]?.media_formats?.mp4?.url;
+          } else if (process.env.GIPHY_API_KEY) {
+            const c =
+              (
+                await U.getJson(
+                  `https://api.giphy.com/v1/gifs/search?api_key=${process.env.GIPHY_API_KEY}&q=${encodeURIComponent(t)}&limit=8&rating=pg-13`,
+                  { timeout: 15e3 },
+                )
+              ).data || [];
+            o = c[crypto.randomInt(Math.max(1, c.length))]?.images?.original_mp4?.mp4;
+          } else
+            throw new UserError("GIF search needs a free TENOR_API_KEY (Google Cloud) or GIPHY_API_KEY on the server.");
+          if (!o) throw new UserError("No GIF found for that.");
+          await e.video((await U.download(o)).buffer, `🎞️ ${t}`, { gifPlayback: !0 });
+        },
+      ),
+      i(
+        "shazam",
+        {
+          cat: "audio",
+          heavy: !0,
+          usage: "shazam (reply to a voice note, audio or video)",
+          desc: "Recognise a song from a short clip (needs a free AUDD_API_TOKEN on the server).",
+        },
+        async (e) => {
+          if (!process.env.AUDD_API_TOKEN)
+            throw new UserError("Song recognition needs an AUDD_API_TOKEN (free tier at audd.io) set on the server.");
+          const t = await e.needMedia(["audio", "video"], "Reply to a voice note, audio or video of the song."),
+            o = await U.ff(t.buffer, {
+              inExt: "bin",
+              outExt: "mp3",
+              args: ["-vn", "-t", "20", "-ac", "1", "-c:a", "libmp3lame", "-b:a", "64k"],
+            }),
+            a = new FormData();
+          a.append("api_token", process.env.AUDD_API_TOKEN),
+            a.append("return", "apple_music,spotify"),
+            a.append("file", new Blob([o], { type: "audio/mpeg" }), "clip.mp3");
+          const d = (
+            await U.http("https://api.audd.io/", { method: "POST", body: a, as: "json", timeout: 6e4 }).catch(() => {
+              throw new UserError("The recognition service did not answer. Try again in a moment.");
+            })
+          ).result;
+          if (!d)
+            throw new UserError(
+              "I could not recognise that song. Try a clearer or longer clip with less background noise.",
+            );
+          await e.reply(
+            `🎶 *${d.title}*
+👤 ${d.artist}
+💿 ${d.album || "—"}${d.release_date ? " • " + d.release_date.slice(0, 4) : ""}
+${d.song_link ? "🔗 " + d.song_link : ""}
+
+▶️ Get it with *${r(e)}play ${d.artist} ${d.title}*`,
+            { title: "Song found" },
+          );
+        },
+      );
+    const k = {
+        soundcloud: /(^|\.)soundcloud\.com$|^on\.soundcloud\.com$/,
+        twitch: /(^|\.)twitch\.tv$|^clips\.twitch\.tv$/,
+        snapchat: /(^|\.)snapchat\.com$/,
+      },
+      $ = m(
+        (e, t, o, a) =>
+          i(
+            e,
+            {
+              cat: "download",
+              heavy: !0,
+              usage: `${[].concat(e)[0]} <${a} link>`,
+              desc: `Download ${o === "audio" ? "the audio of" : ""} a ${a} link.`,
+            },
+            async (c) => {
+              const d = U.findUrl(c.input());
+              if (!d) throw new UserError(`Usage: *${r(c)}${[].concat(e)[0]} <${a} link>*`);
+              let w;
+              try {
+                w = new URL(d).hostname.toLowerCase();
+              } catch {
+                throw new UserError("That link is not valid.");
+              }
+              if (!k[t].test(w)) throw new UserError(`That is not a ${a} link.`);
+              if (!c.cooldown(5, "ytsite")) throw new UserError("Please wait a few seconds between downloads.");
+              const g = await U.ytDownload(d, o);
+              o === "audio"
+                ? await c.audio(g.buffer, !1, U.audioMime(g.ext))
+                : await c.video(g.buffer, `🎬 ${g.title}`.slice(0, 200));
+            },
+          ),
+        "ytSite",
+      );
+    $("soundcloud", "soundcloud", "audio", "SoundCloud"),
+      $(["twitchclip", "twitch"], "twitch", "video", "Twitch clip"),
+      $(["snapchat", "snapdl", "snapchatstory"], "snapchat", "video", "Snapchat");
+    async function f(e, t, o) {
+      const a = e.input().trim().split(/\s+/),
+        c = U.findUrl(e.input()),
+        d = (
+          a.find((g) => /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(g) && !g.includes(".")) || (o ? "" : "en")
+        ).toLowerCase();
+      if (!c || !/(youtube\.com|youtu\.be)/i.test(c))
+        throw new UserError(
+          `Usage: *${r(e)}${e.cmd} <YouTube link>${o ? " <language code, e.g. sw>" : " [language code]"}*`,
+        );
+      if (!d) throw new UserError("Add a language code, e.g. *sw* (Swahili), *fr*, *es*, *ar*.");
+      const w = U.tmp();
+      fs.mkdirSync(w, { recursive: !0 });
+      try {
+        await U.ytdlp([
+          "--skip-download",
+          "--write-subs",
+          "--write-auto-subs",
+          "--sub-langs",
+          d,
+          "--sub-format",
+          "vtt/best",
+          "--convert-subs",
+          t,
+          "-o",
+          path.join(w, "s.%(ext)s"),
+          c,
+        ]);
+        const g = fs.readdirSync(w).find((_) => _.endsWith("." + t));
+        if (!g) throw new UserError(`No ${d} subtitles are available for that video.`);
+        await e.doc(
+          fs.readFileSync(path.join(w, g)),
+          `subtitles-${d}.${t}`,
+          t === "srt" ? "application/x-subrip" : "text/vtt",
+        );
+      } finally {
+        U.rm(w);
+      }
+    }
+    m(f, "subs"),
+      i(
+        ["subtitles", "subtitle", "srt"],
+        {
+          cat: "video",
+          heavy: !0,
+          usage: "subtitles <YouTube link> [language]",
+          desc: "Download a YouTube video's captions as an .srt file (default English).",
+        },
+        (e) => f(e, "srt", !1),
+      ),
+      i(
+        "vtt",
+        {
+          cat: "video",
+          heavy: !0,
+          usage: "vtt <YouTube link> [language]",
+          desc: "Download a YouTube video's captions as a .vtt file.",
+        },
+        (e) => f(e, "vtt", !1),
+      ),
+      i(
+        "subtitletranslate",
+        {
+          cat: "video",
+          heavy: !0,
+          usage: "subtitletranslate <YouTube link> <language code>",
+          desc: "YouTube captions auto-translated into another language (.srt).",
+        },
+        (e) => f(e, "srt", !0),
+      ),
+      i(
+        "bpm",
+        { cat: "audio", heavy: !0, desc: "Estimate the tempo (beats per minute) of a song. Reply to audio/video." },
+        async (e) => {
+          const t = await e.needMedia(["audio", "video"], "Reply to a song or audio clip with this command."),
+            o = await U.ff(t.buffer, {
+              inExt: "bin",
+              outExt: "raw",
+              args: ["-vn", "-t", "60", "-ac", "1", "-ar", "11025", "-f", "s16le"],
+            }),
+            a = estimateBpm(o);
+          await e.reply(
+            `🥁 About *${Math.round(a)} BPM*${a < 90 ? `  (could also feel like ${Math.round(a * 2)})` : a > 150 ? `  (could also feel like ${Math.round(a / 2)})` : ""}
+_An estimate from the first minute; it works best on music with a steady beat._`,
+            { title: "Tempo" },
+          );
+        },
+      ),
+      i(
+        "sudoku",
+        {
+          cat: "game",
+          usage: "sudoku [easy|medium|hard] • sudoku solution",
+          desc: 'A sudoku puzzle with a single solution. Send "sudoku solution" to see the answer.',
+        },
+        async (e) => {
+          e.rt.sudoku = e.rt.sudoku || new Map();
+          const t = (e.argv[0] || "").toLowerCase();
+          if (/^sol/.test(t)) {
+            const g = e.rt.sudoku.get(e.chat);
+            if (!g) throw new UserError(`There is no puzzle yet. Send *${r(e)}sudoku* first.`);
+            return e.reply("```" + sudokuText(g.sol) + "```", { title: "Sudoku solution" });
+          }
+          const o = { easy: 36, medium: 44, hard: 52 }[t] || 40,
+            a = Date.now(),
+            { puz: c, sol: d, removed: w } = makeSudoku(o);
+          e.rt.sudoku.set(e.chat, { sol: d, at: Date.now() }),
+            e.rt.sudoku.size > 200 && e.rt.sudoku.delete(e.rt.sudoku.keys().next().value),
+            await e.reply(
+              "```" +
+                sudokuText(c) +
+                `\`\`\`
+🧩 ${81 - w} clues • one unique solution
+Reveal it with *${r(e)}sudoku solution*` +
+                (Date.now() - a > 4e3, ""),
+              { title: "Sudoku" },
+            );
+        },
+      );
+  }),
+  (module.exports.helpers = { code128, makeSudoku, solveCount, estimateBpm, sudokuText });

@@ -1,0 +1,128 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var f = Object.defineProperty;
+var l = (u, p) => f(u, "name", { value: p, configurable: !0 });
+const U = require("../lib/util"),
+  { UserError, bold, sleep } = U;
+module.exports = ({ def: u, hooks: p }) => {
+  const g = l((e) => e.var("PREFIX"), "P");
+  p.push({
+    name: "chatlist",
+    run: l(async (e) => {
+      if (e.isGroup || e.fromMe || !e.fresh || !e.chat.endsWith("@s.whatsapp.net")) return !1;
+      const a = (e.rt.seenChats ||= new Set());
+      return (
+        a.has(e.chat) ||
+          (a.add(e.chat),
+          e.update("chats", [], (s) => {
+            s.includes(e.chat) || (s.push(e.chat), s.length > 500 && s.shift());
+          })),
+        !1
+      );
+    }, "run"),
+  });
+  async function w(e, a) {
+    const n = (e.argv[0] || "").toLowerCase() === "send",
+      o = (n ? e.args.slice(4) : e.args).trim();
+    if (!o)
+      throw new UserError(`Write the message: *${g(e)}${e.cmd} Hello everyone!*
+You will get a preview first.`);
+    let t = [];
+    if (
+      (a === "groups"
+        ? (t = Object.keys(await e.sock.groupFetchAllParticipating().catch(() => ({}))))
+        : (t = e.get("chats", [])),
+      (t = t.filter((r) => r !== e.chat || a === "groups").slice(0, 150)),
+      !t.length)
+    )
+      throw new UserError(
+        a === "groups"
+          ? "I am not in any group."
+          : "No private chats are known yet. I remember people who message me from now on.",
+      );
+    if (!n)
+      return e.reply(
+        `📣 This would reach ${bold(String(t.length))} ${a === "groups" ? "group" : "private chat"}${t.length > 1 ? "s" : ""} (about ${Math.ceil((t.length * 3) / 60)} min).
+
+${bold("Preview")}:
+${o}
+
+Send it with *${g(e)}${e.cmd} send ${o.slice(0, 20)}${o.length > 20 ? "…" : ""}* (use your full text).
+⚠️ Mass messaging can get a WhatsApp number banned. Use it sparingly.`,
+        { title: "Broadcast preview" },
+      );
+    await e.reply(`📣 Sending to ${t.length} chat${t.length > 1 ? "s" : ""}. I will tell you when it is done.`, {
+      title: "Broadcast",
+    }),
+      (async () => {
+        let r = 0,
+          i = 0;
+        for (const h of t) {
+          try {
+            await e.sendTo(h, { text: e.frame(o, "Broadcast") }), r++;
+          } catch {
+            i++;
+          }
+          await sleep(3e3);
+        }
+        await e
+          .sendTo(e.ownerJid, {
+            text: e.frame(
+              `✅ Delivered: ${r}${
+                i
+                  ? `
+⚠️ Failed: ${i}`
+                  : ""
+              }`,
+              "Broadcast done",
+            ),
+          })
+          .catch(() => {});
+      })();
+  }
+  l(w, "run"),
+    u(
+      "broadcast",
+      {
+        cat: "bot",
+        owner: !0,
+        usage: "broadcast <text> (preview) • broadcast send <text>",
+        desc: "Message every private chat the bot knows (preview first, 3 seconds between messages).",
+      },
+      (e) => w(e, "private"),
+    ),
+    u(
+      "broadcastgroup",
+      {
+        cat: "bot",
+        owner: !0,
+        usage: "broadcastgroup <text> (preview) • broadcastgroup send <text>",
+        desc: "Message every group the bot is in (preview first, 3 seconds between messages).",
+      },
+      (e) => w(e, "groups"),
+    );
+  const c = l((e) => {
+      const a = e.targets()[0],
+        s = (e.argv[0] || "").replace(/\D/g, ""),
+        n = a || (s.length >= 7 ? s + "@s.whatsapp.net" : null) || e.quoted?.sender || (e.isGroup ? null : e.chat);
+      if (!n) throw new UserError(`Mention someone, reply to them, or give a number: *${g(e)}${e.cmd} 254712345678*`);
+      return e.jidUser(n);
+    }, "who"),
+    d = l(
+      (e, a, s, n, o) =>
+        u(e, { cat: "user", owner: !0, core: !0, usage: `${e} @user | number | reply`, desc: n }, async (t) => {
+          const r = c(t);
+          if (s && (r === t.entry.phone || r === t.senderNum)) throw new UserError("You cannot do that to yourself.");
+          t.update(a, [], (i) => {
+            const h = i.indexOf(r);
+            s && h < 0 && i.push(r), !s && h >= 0 && i.splice(h, 1);
+          }),
+            await t.reply(`${o} +${r}`, { title: e[0].toUpperCase() + e.slice(1) });
+        }),
+      "listCmd",
+    );
+  d("ban", "banned", !0, "Ban someone from using the bot (they are ignored everywhere).", "🚫 Banned"),
+    d("unban", "banned", !1, "Lift a ban.", "✅ Unbanned"),
+    d("allow", "allowed", !0, "Let someone use the bot even in private mode.", "✅ Allowed"),
+    d("deny", "allowed", !1, "Take back private-mode access.", "⛔ Removed from allowed:");
+};

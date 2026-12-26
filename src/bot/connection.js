@@ -5,7 +5,24 @@
  * memory and network usage predictable on a modest Render worker.
  */
 
-import { Browsers, makeWASocket } from '@whiskeysockets/baileys';
+import { Browsers, fetchLatestBaileysVersion, makeCacheableSignalKeyStore, makeWASocket } from '@whiskeysockets/baileys';
+
+const VERSION_TTL_MS = 6 * 3_600_000;
+let waVersion;
+let waVersionAt = 0;
+
+/** Fetch the current WhatsApp Web version (cached). Falls back to the library default. */
+export async function loadWaVersion() {
+    if (waVersion && Date.now() - waVersionAt < VERSION_TTL_MS) return waVersion;
+    try {
+        const { version } = await fetchLatestBaileysVersion({ signal: AbortSignal.timeout(8_000) });
+        waVersion = version;
+        waVersionAt = Date.now();
+    } catch {
+        /* keep the previous value */
+    }
+    return waVersion;
+}
 
 /**
  * @param {{
@@ -22,13 +39,13 @@ export function createSocket({ authState, logger, config, cachedGroupMetadata, s
     baileysLogger.level = 'warn';
 
     return makeWASocket({
-        auth: authState,
-        printQRInTerminal: false,
-        browser: Browsers.macOS('Chrome'),
+        ...(waVersion ? { version: waVersion } : {}),
+        // Signal keys are cached in memory so replies do not wait on the database.
+        auth: { creds: authState.creds, keys: makeCacheableSignalKeyStore(authState.keys, baileysLogger) },
+        browser: Browsers.ubuntu('Chrome'),
         syncFullHistory: false,
         markOnlineOnConnect: false,
         generateHighQualityLinkPreview: false,
-        emitOwnEvents: false,
         shouldSyncHistoryMessage: () => false,
         getMessage: async () => undefined,
         logger: baileysLogger,
@@ -48,20 +65,4 @@ export function createSocket({ authState, logger, config, cachedGroupMetadata, s
         retryRequestDelayMs: 250,
         maxMsgRetryCount: 5
     });
-}
-
-/** Render a WhatsApp pairing QR to the terminal using Unicode blocks. */
-export async function renderTerminalQR(qr, { sessionId, logger }) {
-    const { default: QRCode } = await import('qrcode');
-    const art = await QRCode.toString(qr, { type: 'terminal', small: true });
-    const banner = [
-        '',
-        '╔══════════════════════════════════════════════════════════════╗',
-        `║  TREVIX XD — scan this QR with WhatsApp → Linked Devices      ║`,
-        `║  Session: ${String(sessionId).padEnd(52)}║`,
-        '╚══════════════════════════════════════════════════════════════╝'
-    ].join('\n');
-    // eslint-disable-next-line no-console
-    console.log(`${banner}\n${art}`);
-    logger.info({ sessionId }, 'QR code rendered to terminal; waiting for scan');
 }

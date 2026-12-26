@@ -1,0 +1,53 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+module.exports = ({ alias: i, registry: t }) => {
+  const o = [
+    ["sticker", "s"],
+    ["photo", "toimg"],
+    ["mp4", "tovideo", "togif"],
+    ["mp3", "extractaudio"],
+    ["yta", "ytmp3"],
+    ["ytv", "ytmp4"],
+    ["insta", "instagram"],
+    ["fb", "facebook"],
+    ["rmbg", "removebg"],
+    ["qr", "readqr"],
+    ["img", "image"],
+    ["song", "playdoc"],
+    ["stats", "info", "bot", "system", "runtime"],
+    ["repo", "repository"],
+    ["jid", "id"],
+    ["left", "leave"],
+    ["pp", "setpp", "getpp"],
+    ["gjid", "groups"],
+    ["ginfo", "groupinfo", "inviteinfo"],
+    ["invite", "grouplink"],
+    ["tagadmins", "tagadmin"],
+    ["close", "lockgroup"],
+    ["open", "unlockgroup"],
+    ["reset", "resetwarn", "clearwarnings"],
+    ["filter", "filters"],
+    ["allvar", "settings", "config"],
+    ["trt", "translate"],
+    ["setschedule", "schedule"],
+    ["task", "todo"],
+    ["avm", "voice"],
+    ["delete", "unsend"],
+    ["dall", "imagine"],
+    ["define", "dictionary"],
+    ["ison", "checknumber"],
+    ["autoviewstatus", "statusview"],
+    ["autoreactstatus", "statuslike"],
+    ["antispam", "antiflood"],
+    ["antigm", "antitag"],
+    ["antiword", "antibadword"],
+    ["update", "checkupdate"],
+    ["ask", "ai"],
+    ["dice", "roll"],
+    ["calc", "eval"],
+  ];
+  for (const [e, ...s] of o) {
+    const a = s.filter((n) => !t.has(n));
+    t.has(e) && a.length && i(e, ...a);
+  }
+};

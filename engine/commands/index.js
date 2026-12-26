@@ -1,0 +1,79 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var i = Object.defineProperty;
+var n = (o, t) => i(o, "name", { value: t, configurable: !0 });
+const fs = require("fs"),
+  path = require("path"),
+  registry = new Map(),
+  categories = new Map(),
+  hooks = [],
+  events = [],
+  tickers = [];
+function def(o, t, s) {
+  typeof t == "function" && ((s = t), (t = {})), (o = [].concat(o).map((a) => a.toLowerCase()));
+  const r = { ...t, names: o, name: o[0], run: s };
+  for (const a of o) {
+    if (registry.has(a)) throw new Error(`Duplicate command name: ${a}`);
+    registry.set(a, r);
+  }
+  const e = r.cat || "misc";
+  categories.has(e) || categories.set(e, []), categories.get(e).push(r);
+}
+n(def, "def");
+function alias(o, ...t) {
+  const s = registry.get(o);
+  if (!s) throw new Error(`alias target missing: ${o}`);
+  for (const r of t.map((e) => e.toLowerCase())) {
+    if (registry.has(r)) throw new Error(`Duplicate command name: ${r}`);
+    registry.set(r, s), s.names.push(r);
+  }
+}
+n(alias, "alias");
+const api = { def, alias, registry, hooks, events, tickers },
+  files = fs
+    .readdirSync(__dirname)
+    .filter((o) => o.endsWith(".js") && o !== "index.js")
+    .sort();
+for (const o of files) require(path.join(__dirname, o))(api);
+hooks.sort((o, t) => (o.priority || 0) - (t.priority || 0));
+const CATEGORY_ORDER = [
+    "ai",
+    "audio",
+    "autoreply",
+    "bot",
+    "budget",
+    "community",
+    "developer",
+    "document",
+    "download",
+    "editor",
+    "game",
+    "group",
+    "logia",
+    "media",
+    "misc",
+    "personal",
+    "plugin",
+    "schedule",
+    "search",
+    "sports",
+    "stats",
+    "sticker",
+    "textmaker",
+    "tools",
+    "user",
+    "vars",
+    "video",
+    "whatsapp",
+  ],
+  commandHooks = Array.isArray(hooks) ? hooks : [],
+  commandEvents = Array.isArray(events) ? events : [],
+  commandTickers = Array.isArray(tickers) ? tickers : [];
+module.exports = {
+  registry,
+  categories,
+  hooks: commandHooks,
+  events: commandEvents,
+  tickers: commandTickers,
+  CATEGORY_ORDER,
+};

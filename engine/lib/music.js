@@ -1,0 +1,68 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var l = Object.defineProperty;
+var a = (n, r) => l(n, "name", { value: r, configurable: !0 });
+const U = require("./util"),
+  SC = require("./searchcache"),
+  { UserError } = U,
+  blocked = a((n) => /bot check|login|sign in|not a bot|403|unavailable|HTTP/i.test(String(n?.message)), "blocked");
+async function getAudio(n, { cookies: r, onInfo: c } = {}) {
+  const o = String(n || "").trim();
+  if (!o) throw new UserError("Give a song name, artist, or a direct media link.");
+  const s = U.findUrl(o);
+  if (s) {
+    const t = (() => {
+        try {
+          return new URL(s).hostname.toLowerCase();
+        } catch {
+          return "";
+        }
+      })(),
+      i = /(^|\.)youtube\.com$|(^|\.)youtu\.be$|(^|\.)youtube-nocookie\.com$/.test(t);
+    return { ...(await U.ytDownload(s, "audio", { cookies: r })), info: null, source: i ? "YouTube" : t || "link" };
+  }
+  let e = SC.get(o);
+  if (e === void 0) {
+    e = null;
+    try {
+      [e] = await U.ytSearch(o, 1);
+    } catch {}
+    e && SC.set(o, e);
+  }
+  e && c && (await Promise.resolve(c(e)).catch(() => {}));
+  let u = null;
+  if (e)
+    try {
+      return { ...(await U.ytDownload(e.url, "audio", { cookies: r })), info: e, source: "YouTube" };
+    } catch (t) {
+      if (
+        ((u = t),
+        /engine|yt-dlp|ffmpeg is missing/i.test(String(t?.message)) ||
+          (t instanceof UserError && /too long/i.test(t.message)) ||
+          (!(t instanceof UserError) && !blocked(t)))
+      )
+        throw t;
+    }
+  try {
+    return { ...(await U.ytDownload("scsearch1:" + o, "audio")), info: e, source: "SoundCloud" };
+  } catch (t) {
+    if (t instanceof UserError && /too long|engine|ffmpeg is missing/i.test(t.message)) throw t;
+    const i = u?.message || t?.message || "";
+    throw /bot check|login/i.test(i)
+      ? new UserError(
+          'YouTube is blocking this server and SoundCloud had no match for that song. Try the artist name too (for example "song artist"), or owner: send fresh cookies with .ytlogin.',
+        )
+      : !e && /reach the site|network/i.test(String(t?.message))
+        ? new UserError(
+            "Could not reach YouTube or SoundCloud from this server. Check the panel's internet access and try again.",
+          )
+        : new UserError(
+            "I could not find a downloadable copy of that song. Try a different spelling or add the artist name." +
+              (i
+                ? `
+_(${String(i).slice(0, 120)})_`
+                : ""),
+          );
+  }
+}
+a(getAudio, "getAudio"), (module.exports = { getAudio });

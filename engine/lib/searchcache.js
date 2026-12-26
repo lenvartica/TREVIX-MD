@@ -1,0 +1,33 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var o = Object.defineProperty;
+var s = (e, t) => o(e, "name", { value: t, configurable: !0 });
+const TTL_MS = 3e4,
+  MAX_ENTRIES = 200,
+  cache = new Map(),
+  key = s(
+    (e) =>
+      String(e || "")
+        .trim()
+        .toLowerCase(),
+    "key",
+  );
+function get(e) {
+  const t = key(e),
+    n = cache.get(t);
+  if (n) {
+    if (Date.now() > n.expiresAt) {
+      cache.delete(t);
+      return;
+    }
+    return n.value;
+  }
+}
+s(get, "get");
+function set(e, t) {
+  const n = key(e);
+  for (cache.delete(n), cache.set(n, { value: t, expiresAt: Date.now() + 3e4 }); cache.size > 200; )
+    cache.delete(cache.keys().next().value);
+  return t;
+}
+s(set, "set"), (module.exports = { get, set });

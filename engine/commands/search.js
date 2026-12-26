@@ -1,0 +1,398 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var d = Object.defineProperty;
+var m = (s, l) => d(s, "name", { value: l, configurable: !0 });
+const U = require("../lib/util"),
+  { UserError, bold } = U,
+  WMO = {
+    0: "Clear sky ☀️",
+    1: "Mostly clear 🌤️",
+    2: "Partly cloudy ⛅",
+    3: "Overcast ☁️",
+    45: "Fog 🌫️",
+    48: "Rime fog 🌫️",
+    51: "Light drizzle 🌦️",
+    53: "Drizzle 🌦️",
+    55: "Heavy drizzle 🌧️",
+    61: "Light rain 🌦️",
+    63: "Rain 🌧️",
+    65: "Heavy rain 🌧️",
+    71: "Light snow 🌨️",
+    73: "Snow 🌨️",
+    75: "Heavy snow ❄️",
+    80: "Rain showers 🌦️",
+    81: "Rain showers 🌧️",
+    82: "Violent showers ⛈️",
+    95: "Thunderstorm ⛈️",
+    96: "Thunderstorm + hail ⛈️",
+    99: "Severe thunderstorm ⛈️",
+  };
+async function geocode(s) {
+  const r = (
+    await U.getJson(
+      "https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=" + encodeURIComponent(s),
+    )
+  ).results?.[0];
+  if (!r) throw new UserError(`Could not find a place called "${s}".`);
+  return r;
+}
+m(geocode, "geocode"),
+  (module.exports = ({ def: s }) => {
+    s(
+      "weather",
+      { cat: "search", heavy: !0, usage: "weather <city>", desc: "Current weather and today's forecast." },
+      async (e) => {
+        const a = e.input();
+        if (!a) throw new UserError("Give a city, e.g. *weather Nairobi*");
+        const o = await geocode(a),
+          n = await U.getJson(
+            `https://api.open-meteo.com/v1/forecast?latitude=${o.latitude}&longitude=${o.longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1`,
+          ),
+          t = n.current,
+          i = n.daily;
+        await e.reply(
+          [
+            `📍 ${bold("Place")}: ${o.name}, ${o.country || ""}`,
+            `🌡 ${bold("Now")}: ${t.temperature_2m}°C (feels ${t.apparent_temperature}°C)`,
+            `☁️ ${bold("Sky")}: ${WMO[t.weather_code] || "Unknown"}`,
+            `💧 ${bold("Humidity")}: ${t.relative_humidity_2m}%`,
+            `💨 ${bold("Wind")}: ${t.wind_speed_10m} km/h`,
+            `📈 ${bold("Today")}: ${i.temperature_2m_min[0]}° – ${i.temperature_2m_max[0]}°C, rain chance ${i.precipitation_probability_max[0] ?? 0}%`,
+          ].join(`
+`),
+          { title: "Weather" },
+        );
+      },
+    ),
+      s(
+        "time",
+        {
+          cat: "search",
+          usage: "time <city or timezone>",
+          desc: "Current time in a city (default: the bot timezone).",
+        },
+        async (e) => {
+          const a = e.input();
+          let o = e.tz(),
+            n = o;
+          if (a)
+            if (/^[A-Za-z_]+\/[A-Za-z_\/-]+$/.test(a)) (o = a), (n = a);
+            else {
+              const i = await geocode(a);
+              (o = i.timezone), (n = `${i.name}, ${i.country || ""}`);
+            }
+          const t = U.tzParts(o);
+          await e.reply(
+            `📍 ${bold("Place")}: ${n}
+🕒 ${bold("Time")}: ${t.time}:${t.s}
+📅 ${bold("Date")}: ${t.weekday}, ${t.date}
+🌐 ${bold("Zone")}: ${o}`,
+            { title: "World time" },
+          );
+        },
+      ),
+      s(
+        "trt",
+        {
+          cat: "search",
+          usage: "trt <lang code> <text>  (or reply: trt fr)",
+          desc: "Translate text. Language is a code like en, sw, fr, es, ar.",
+        },
+        async (e) => {
+          let a = "en",
+            o = e.args;
+          const n = e.argv[0];
+          if (
+            (n &&
+              /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(n) &&
+              (e.argv.length > 1 || e.quoted) &&
+              ((a = n), (o = e.args.slice(n.length).trim())),
+            !o && e.quoted && (o = e.textOf(e.quoted.message)),
+            !o)
+          )
+            throw new UserError("Usage: *trt sw Hello friend* or reply to a message with *trt fr*");
+          const t = await U.getJson(
+              `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${a}&dt=t&q=${encodeURIComponent(o)}`,
+            ),
+            i = (t[0] || []).map((p) => p[0]).join("");
+          await e.reply(
+            `${i}
+
+🌐 ${t[2] || "auto"} → ${a}`,
+            { title: "Translation" },
+          );
+        },
+      ),
+      s("yts", { cat: "search", heavy: !0, usage: "yts <query>", desc: "Search YouTube." }, async (e) => {
+        const a = e.input();
+        if (!a) throw new UserError("What should I search for?");
+        const o = await U.ytSearch(a, 8);
+        if (!o.length) throw new UserError("No results.");
+        await e.reply(
+          o.map(
+            (n, t) => `${t + 1}. ${bold(n.title)}
+   ⏱ ${n.duration} • 👁 ${n.views}
+   🔗 ${n.url}`,
+          ).join(`
+
+`),
+          { title: "YouTube results" },
+        );
+      }),
+      s(
+        "img",
+        { cat: "search", heavy: !0, usage: "img <query>[,count]", desc: "Search for images (default 3, max 8)." },
+        async (e) => {
+          const [a, o] = e.input().split(","),
+            n = (a || "").trim();
+          if (!n) throw new UserError("What images? e.g. *img solo leveling wallpaper,4*");
+          const t = Math.min(8, Math.max(1, Number(o) || 3)),
+            p = [
+              ...(
+                await U.getText(
+                  `https://www.bing.com/images/search?q=${encodeURIComponent(n)}&form=HDRSC2&first=1&safeSearch=Moderate`,
+                  { headers: { "accept-language": "en-US,en;q=0.9" } },
+                )
+              ).matchAll(/murl&quot;:&quot;(https?:[^&]+?)&quot;/g),
+            ]
+              .map((c) => c[1])
+              .filter((c) => /\.(jpe?g|png|webp)(\?|$)/i.test(c));
+          if (!p.length) throw new UserError("No images found.");
+          let u = 0;
+          for (const c of p) {
+            if (u >= t) break;
+            try {
+              const h = await U.http(c, { timeout: 15e3, maxBytes: 8e6 });
+              await e.image(h, `🖼️ ${n}`), u++;
+            } catch {}
+          }
+          if (!u) throw new UserError("Found images, but none could be downloaded. Try again.");
+        },
+      ),
+      s("movie", { cat: "search", heavy: !0, usage: "movie <title>", desc: "Movie / series details." }, async (e) => {
+        const a = e.input();
+        if (!a) throw new UserError("Give a title, e.g. *movie Solo Leveling*");
+        let o;
+        if (process.env.OMDB_API_KEY) {
+          const t = await U.getJson(
+            `https://www.omdbapi.com/?apikey=${process.env.OMDB_API_KEY}&plot=short&t=${encodeURIComponent(a)}`,
+            { timeout: 8e3, retries: 0 },
+          );
+          if (t.Response === "False") throw new UserError("Movie not found.");
+          o = {
+            title: t.Title,
+            year: t.Year,
+            rating: t.imdbRating,
+            genre: t.Genre,
+            plot: t.Plot,
+            cast: t.Actors,
+            poster: t.Poster,
+          };
+        } else {
+          const i = (
+            await U.getJson("https://imdb.iamidiotareyoutoo.com/search?q=" + encodeURIComponent(a), {
+              timeout: 8e3,
+              retries: 0,
+            })
+          ).description?.[0];
+          if (!i) throw new UserError("Movie not found.");
+          o = {
+            title: i["#TITLE"],
+            year: i["#YEAR"],
+            rating: i["#RANK"] ? "#" + i["#RANK"] : "-",
+            genre: i["#CAT"] || "-",
+            plot: "-",
+            cast: i["#ACTORS"],
+            poster: i["#IMG_POSTER"],
+          };
+        }
+        const n = `🎬 ${bold(o.title)} (${o.year})
+⭐ ${bold("Rating")}: ${o.rating}
+🎭 ${bold("Genre")}: ${o.genre}
+👥 ${bold("Cast")}: ${o.cast}
+📝 ${o.plot}`;
+        o.poster && o.poster !== "N/A"
+          ? await e.send({ image: { url: o.poster }, caption: n }, { quoted: e.msg }).catch(() => e.reply(n))
+          : await e.reply(n);
+      }),
+      s(
+        "jean",
+        {
+          cat: "search",
+          heavy: !0,
+          usage: "jean <topic>",
+          desc: "Quick encyclopedia summary of any topic (Wikipedia).",
+        },
+        async (e) => {
+          const a = e.input();
+          if (!a) throw new UserError("Give a topic, e.g. *jean Solo Leveling*");
+          const n = (
+            await U.getJson(
+              "https://en.wikipedia.org/w/api.php?action=opensearch&limit=1&format=json&search=" +
+                encodeURIComponent(a),
+            )
+          )[1]?.[0];
+          if (!n) throw new UserError("Nothing found.");
+          const t = await U.getJson("https://en.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(n)),
+            i = `📖 ${bold(t.title)}
+
+${t.extract}
+
+🔗 ${t.content_urls?.mobile?.page || ""}`;
+          t.thumbnail?.source
+            ? await e
+                .send({ image: { url: t.thumbnail.source }, caption: i }, { quoted: e.msg })
+                .catch(() => e.reply(i))
+            : await e.reply(i);
+        },
+      ),
+      s(
+        "ison",
+        { cat: "search", usage: "ison <number> [more numbers]", desc: "Check whether numbers are on WhatsApp." },
+        async (e) => {
+          const a = e.args
+            .split(/[\s,]+/)
+            .map((t) => t.replace(/\D/g, ""))
+            .filter((t) => t.length >= 7 && t.length <= 15)
+            .slice(0, 20);
+          if (!a.length) throw new UserError("Give numbers with country code, e.g. *ison 254712345678*");
+          const o = await e.sock.onWhatsApp(...a.map((t) => t + "@s.whatsapp.net")),
+            n = new Map((o || []).map((t) => [String(t.jid).split("@")[0].split(":")[0], t.exists]));
+          await e.reply(
+            a.map((t) => `${n.get(t) ? "✅" : "❌"} ${t}`).join(`
+`),
+            { title: "On WhatsApp?" },
+          );
+        },
+      ),
+      s(
+        "ig",
+        {
+          cat: "search",
+          heavy: !0,
+          usage: "ig <username>",
+          desc: "Instagram profile info (best effort; Instagram often blocks servers).",
+        },
+        async (e) => {
+          const a = e.input().replace("@", "").trim();
+          if (!a) throw new UserError("Give an Instagram username.");
+          const n = (
+            await U.getJson(
+              "https://www.instagram.com/api/v1/users/web_profile_info/?username=" + encodeURIComponent(a),
+              { headers: { "x-ig-app-id": "936619743392459" } },
+            ).catch(() => null)
+          )?.data?.user;
+          if (!n)
+            throw new UserError(
+              "Could not fetch that profile (Instagram blocked the request or the user does not exist).",
+            );
+          const t = `📸 ${bold(n.full_name || n.username)} (@${n.username})
+👥 ${bold("Followers")}: ${n.edge_followed_by?.count}
+➡️ ${bold("Following")}: ${n.edge_follow?.count}
+🖼 ${bold("Posts")}: ${n.edge_owner_to_timeline_media?.count}
+🔒 ${bold("Private")}: ${n.is_private ? "yes" : "no"}
+
+${n.biography || ""}`;
+          n.profile_pic_url_hd
+            ? await e
+                .send({ image: { url: n.profile_pic_url_hd }, caption: t }, { quoted: e.msg })
+                .catch(() => e.reply(t))
+            : await e.reply(t);
+        },
+      ),
+      s(
+        "find",
+        {
+          cat: "search",
+          heavy: !0,
+          usage: "find (reply to a song)",
+          desc: "Identify a song from audio (needs AUDD_API_TOKEN on the server).",
+        },
+        async (e) => {
+          if (!process.env.AUDD_API_TOKEN)
+            throw new UserError(
+              "Song recognition needs an AudD token. Add AUDD_API_TOKEN to the local .env file and restart the bot (free trial at audd.io).",
+            );
+          const a = await e.needMedia(["audio", "video"]),
+            o = await U.ff(a.buffer, {
+              inExt: "bin",
+              outExt: "mp3",
+              args: ["-vn", "-t", "25", "-c:a", "libmp3lame", "-b:a", "96k"],
+            }),
+            n = new FormData();
+          n.append("api_token", process.env.AUDD_API_TOKEN),
+            n.append("return", "spotify,apple_music"),
+            n.append("file", new Blob([o], { type: "audio/mpeg" }), "clip.mp3");
+          const t = await U.getJson("https://api.audd.io/", { method: "POST", body: n, timeout: 6e4 });
+          if (!t.result) throw new UserError("Could not recognise that song.");
+          await e.reply(
+            `🎵 ${bold("Title")}: ${t.result.title}
+🎤 ${bold("Artist")}: ${t.result.artist}
+💿 ${bold("Album")}: ${t.result.album || "-"}
+📅 ${bold("Released")}: ${t.result.release_date || "-"}
+🔗 ${t.result.song_link || ""}`,
+            { title: "Song found" },
+          );
+        },
+      );
+    const l = new Intl.Segmenter("en", { granularity: "grapheme" }),
+      r = m(
+        (e) => [...l.segment(e)].map((a) => a.segment).filter((a) => /\p{Extended_Pictographic}/u.test(a)),
+        "emojis",
+      ),
+      g = m(
+        (e) =>
+          [...e]
+            .map((a) => a.codePointAt(0).toString(16))
+            .filter((a) => a !== "fe0f")
+            .join("_"),
+        "codes",
+      );
+    s(
+      "emoji",
+      { cat: "search", heavy: !0, usage: "emoji <emoji>", desc: "Turn an emoji into a big sticker." },
+      async (e) => {
+        const a = r(e.input())[0];
+        if (!a) throw new UserError("Send one emoji, e.g. *emoji 😎*");
+        let o;
+        try {
+          o = await U.http(`https://raw.githubusercontent.com/googlefonts/noto-emoji/main/png/512/emoji_u${g(a)}.png`, {
+            timeout: 15e3,
+          });
+        } catch {
+          o = await U.http(`https://fonts.gstatic.com/s/e/notoemoji/latest/${g(a).replace(/_/g, "_")}/512.png`, {
+            timeout: 15e3,
+          }).catch(() => {
+            throw new UserError("That emoji is not available.");
+          });
+        }
+        await e.sticker(await U.withExif(await U.imageToWebp(o), e.var("STICKER_PACK"), e.var("STICKER_AUTHOR")));
+      },
+    ),
+      s(
+        "emix",
+        {
+          cat: "search",
+          heavy: !0,
+          usage: "emix 😀+😍",
+          desc: "Mix two emojis into one sticker (Emoji Kitchen; needs TENOR_API_KEY).",
+        },
+        async (e) => {
+          if (!process.env.TENOR_API_KEY)
+            throw new UserError(
+              "Emoji mixing needs a free Tenor API key. Add TENOR_API_KEY to the local .env file and restart the bot (Google Cloud console → Tenor API).",
+            );
+          const a = r(e.input());
+          if (a.length < 2) throw new UserError("Send two emojis, e.g. *emix 😀+😍*");
+          const n = (
+            await U.getJson(
+              `https://tenor.googleapis.com/v2/featured?key=${process.env.TENOR_API_KEY}&contentfilter=high&media_filter=png_transparent&component=proactive&collection=emoji_kitchen_v5&q=${encodeURIComponent(a[0] + "_" + a[1])}`,
+            )
+          ).results?.[0]?.media_formats?.png_transparent?.url;
+          if (!n) throw new UserError("Those two emojis cannot be mixed.");
+          await e.sticker(
+            await U.withExif(await U.imageToWebp(await U.http(n)), e.var("STICKER_PACK"), e.var("STICKER_AUTHOR")),
+          );
+        },
+      );
+  });

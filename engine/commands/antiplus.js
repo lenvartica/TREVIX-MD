@@ -1,0 +1,143 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var m = Object.defineProperty;
+var g = (r, d) => m(r, "name", { value: d, configurable: !0 });
+const U = require("../lib/util"),
+  { UserError, bold } = U;
+module.exports = ({ def: r, hooks: d }) => {
+  g(
+    (e, a, n, o, l) =>
+      r(e, { cat: "whatsapp", owner: !0, usage: `${e} on|off`, desc: n }, async (s) => {
+        const i = (s.argv[0] || "").toLowerCase();
+        if (!["on", "off"].includes(i))
+          return s.reply(`${e} is *${s.get(a, !1) ? "ON" : "OFF"}*. Use *${s.var("PREFIX")}${e} on|off*.`, {
+            title: e,
+          });
+        s.set(a, i === "on"), await s.reply(i === "on" ? o : l, { title: e });
+      }),
+    "toggle",
+  )(
+    "antidelete",
+    "antidelete",
+    "Get a private notice with the text and media of messages other people delete.",
+    "🗑️ Anti-delete is *ON*. I will forward deleted messages and media to your private chat.",
+    "✅ Anti-delete is *OFF*.",
+  ),
+    r(
+      "antiviewonce",
+      {
+        cat: "whatsapp",
+        owner: !0,
+        usage: "antiviewonce on|off",
+        desc: "Notify the owner when a view-once message arrives.",
+      },
+      async (e) => {
+        const a = (e.argv[0] || "").toLowerCase();
+        if (!["on", "off"].includes(a))
+          return e.reply(
+            `Anti-view-once notifications are *${e.get("vv2", !1) ? "ON" : "OFF"}*. Use *${e.var("PREFIX")}antiviewonce on|off*.`,
+          );
+        e.set("vv2", a === "on"),
+          await e.reply(
+            a === "on"
+              ? "🔐 View-once arrival notices are *ON*. You will be alerted when someone sends a view-once message."
+              : "🔐 View-once arrival notices are *OFF*.",
+          );
+      },
+    ),
+    d.push({
+      name: "antiviewonce",
+      priority: -1,
+      run: g(async (e) => {
+        if (
+          e.fromMe ||
+          !e.fresh ||
+          e.chat === "status@broadcast" ||
+          !e.get("vv2", !1) ||
+          !!!(
+            e.msg?.message?.viewOnceMessage ||
+            e.msg?.message?.viewOnceMessageV2 ||
+            e.msg?.message?.viewOnceMessageV2Extension ||
+            e.content?.imageMessage?.viewOnce ||
+            e.content?.videoMessage?.viewOnce ||
+            e.content?.audioMessage?.viewOnce
+          )
+        )
+          return !1;
+        const n = e.isGroup ? "in a group" : "in a private chat",
+          o = "+" + e.senderNum;
+        return (
+          await e.sendTo(e.ownerJid, {
+            text: e.frame(
+              `👁️ ${bold("View-Once Message Received")} ${n}
+👤 From: ${o}
+🆔 Message ID: ${e.key.id}
+
+💡 Use *${e.var("PREFIX")}vv* or *${e.var("PREFIX")}vv2* (reply to the message) to reveal the media.`,
+              "Anti View-Once",
+            ),
+          }),
+          !1
+        );
+      }, "run"),
+    }),
+    d.push({
+      name: "antidelete",
+      run: g(async (e) => {
+        const a = e.content?.protocolMessage;
+        if (!a?.key?.id || !(a.type === 0 || a.type === "REVOKE") || e.fromMe || !e.get("antidelete", !1)) return !1;
+        const n = e.rt.msgCache.get(a.key.id),
+          o = e.isGroup ? "in a group" : "in a private chat",
+          l = n?.sender ? "+" + e.jidUser(n.sender) : "+" + e.senderNum;
+        if (n?.message) {
+          const s = e.unwrap(n.message),
+            i = e.mediaTypeOf(s);
+          if (i && s[i])
+            try {
+              const f = await e.download({ key: n.key || a.key, message: n.message }),
+                t = i.replace("Message", ""),
+                w = `🗑️ ${bold("Deleted " + t)} ${o}
+👤 ${l}${
+                  s[i].caption
+                    ? `
+
+` + s[i].caption
+                    : ""
+                }`;
+              if (t === "image")
+                return await e.sendTo(e.ownerJid, { image: f, caption: e.frame(w, "Anti-delete") }), !1;
+              if (t === "video")
+                return await e.sendTo(e.ownerJid, { video: f, caption: e.frame(w, "Anti-delete") }), !1;
+              if (t === "audio")
+                return (
+                  await e.sendTo(e.ownerJid, { text: e.frame(w, "Anti-delete") }),
+                  await e.sendTo(e.ownerJid, {
+                    audio: f,
+                    mimetype: s[i].mimetype || "audio/ogg; codecs=opus",
+                    ptt: !!s[i].ptt,
+                  }),
+                  !1
+                );
+              if (t === "sticker")
+                return (
+                  await e.sendTo(e.ownerJid, { text: e.frame(w, "Anti-delete") }),
+                  await e.sendTo(e.ownerJid, { sticker: f }),
+                  !1
+                );
+            } catch {}
+        }
+        return (
+          await e.sendTo(e.ownerJid, {
+            text: e.frame(
+              `🗑️ ${bold("Message deleted")} ${o}
+👤 ${l}
+
+${n?.text ? n.text : "_I had not seen the text of this message (it may be media or older than my memory)._"}`,
+              "Anti-delete",
+            ),
+          }),
+          !1
+        );
+      }, "run"),
+    });
+};

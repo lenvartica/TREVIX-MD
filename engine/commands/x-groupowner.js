@@ -1,0 +1,708 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var A = Object.defineProperty;
+var m = (h, y) => A(h, "name", { value: y, configurable: !0 });
+const crypto = require("crypto"),
+  { execFile } = require("child_process"),
+  U = require("../lib/util"),
+  { UserError, bold } = U,
+  { requireHost } = require("../lib/host"),
+  GUARDS = [
+    "antilink",
+    "antiword",
+    "antispam",
+    "antibot",
+    "antifake",
+    "antigm",
+    "antigstatus",
+    "antimedia",
+    "antisticker",
+    "antilinkgc",
+    "antiinvite",
+    "antiabuse",
+    "antiforward",
+    "antiimage",
+  ],
+  PROTECT = ["antidemote", "antipromote", "antikick", "antiout", "antiraid"],
+  rnd = m((h) => crypto.randomInt(h), "rnd"),
+  csv = m(
+    (h) =>
+      h.map((y) => y.map((w) => `"${String(w ?? "").replace(/"/g, '""')}"`).join(",")).join(`
+`),
+    "csv",
+  );
+module.exports = ({ def: h, alias: y, registry: w }) => {
+  const i = m((e, a, n) => {
+      const t = [].concat(e).filter((s) => !w.has(s.toLowerCase()));
+      t.length && h(t, a, n);
+    }, "def"),
+    I = m((e, ...a) => {
+      if (!w.has(e)) return;
+      const n = a.filter((t) => !w.has(t.toLowerCase()));
+      n.length && y(e, ...n);
+    }, "alias"),
+    r = m((e) => e.var("PREFIX"), "P"),
+    c = { cat: "group", group: !0 },
+    v = m((e, a) => e.jidUser(a.phoneNumber || a.id), "phone"),
+    f = m(async (e) => {
+      const a = await e.group(!0);
+      if (!a) throw new UserError("I could not read this group right now.");
+      return a;
+    }, "members");
+  i(
+    "members",
+    { ...c, usage: "members", desc: "List the group members (numbers only, nobody is tagged)." },
+    async (e) => {
+      const a = await f(e),
+        n = a.participants || [];
+      await e.reply(
+        `👥 *${a.subject}* — ${n.length} members
+
+${n.slice(0, 120).map((t, s) => `${s + 1}. +${v(e, t)}${t.admin ? " 👑" : ""}`).join(`
+`)}${
+          n.length > 120
+            ? `
+… and ${n.length - 120} more`
+            : ""
+        }`,
+        { title: "Members" },
+      );
+    },
+  ),
+    i("membercount", { ...c, desc: "How many members this group has." }, async (e) => {
+      const a = await f(e);
+      await e.reply(`👥 *${a.participants.length}* members in *${a.subject}*.`);
+    }),
+    i("admincount", { ...c, desc: "How many admins this group has." }, async (e) => {
+      const a = await f(e),
+        n = a.participants.filter((t) => t.admin);
+      await e.reply(`👑 *${n.length}* admin(s) out of ${a.participants.length} members.`);
+    });
+  const S = m(
+    (e, a) =>
+      i(e, { ...c, desc: `Pick a random ${a ? "admin" : "member"} (tags them).` }, async (n) => {
+        const s = (await f(n)).participants.filter(
+          (d) => (a ? d.admin : !0) && n.jidUser(d.id) !== n.jidUser(n.sock.user?.id || ""),
+        );
+        if (!s.length) throw new UserError("There is nobody to pick.");
+        const o = s[rnd(s.length)];
+        await n.send({ text: `🎯 Random ${a ? "admin" : "member"}: @${v(n, o)}`, mentions: [o.id] }, { quoted: n.msg });
+      }),
+    "randomOf",
+  );
+  S("randommember", !1),
+    S("randomadmin", !0),
+    i("groupstats", { ...c, desc: "Size, admins, age and activity of this group." }, async (e) => {
+      const a = await f(e),
+        n = a.participants.filter((d) => d.admin).length,
+        t = e.get("msgs", {})[e.chat],
+        s = t ? Object.values(t).reduce((d, p) => d + (Number(p?.n ?? p) || 0), 0) : null,
+        o = a.creation ? Math.floor((Date.now() / 1e3 - a.creation) / 86400) : null;
+      await e.reply(
+        `👥 *${a.subject}*
+🧑‍🤝‍🧑 Members: *${a.participants.length}* • 👑 Admins: *${n}*
+📅 Created: ${a.creation ? new Date(a.creation * 1e3).toISOString().slice(0, 10) + ` (${o} days ago)` : "unknown"}
+🔒 Messages: ${a.announce ? "admins only" : "everyone"} • Settings: ${a.restrict ? "admins only" : "everyone"}${
+          a.joinApprovalMode
+            ? `
+✅ Join approval is on`
+            : ""
+        }${
+          s != null
+            ? `
+💬 Messages counted by the bot: ${s.toLocaleString("en-US")}`
+            : ""
+        }`,
+        { title: "Group stats" },
+      );
+    }),
+    i("groupcreated", { ...c, desc: "When this group was created." }, async (e) => {
+      const a = await f(e);
+      await e.reply(
+        a.creation
+          ? `📅 Created *${new Date(a.creation * 1e3).toISOString().slice(0, 10)}* (${Math.floor((Date.now() / 1e3 - a.creation) / 86400)} days ago)`
+          : "WhatsApp did not give the creation date.",
+      );
+    }),
+    i("groupowner", { ...c, desc: "Who created this group." }, async (e) => {
+      const a = await f(e),
+        n = a.ownerPn || a.owner;
+      if (!n) throw new UserError("WhatsApp did not say who created this group.");
+      await e.send({ text: `👑 Group creator: @${e.jidUser(n)}`, mentions: [n] }, { quoted: e.msg });
+    });
+  const g = m(async (e) => {
+      if (!e.isOwner && !(await e.admin())) throw new UserError("Only group admins can do this.");
+    }, "adminOnly"),
+    b = m(async (e) => {
+      if (!(await e.botAdmin())) throw new UserError("I need to be a group admin to do this.");
+    }, "botAdminOnly");
+  i("groupname", { ...c, usage: "groupname <new name>", desc: "Change the group name (admins)." }, async (e) => {
+    await g(e);
+    const a = e.input().trim();
+    if (!a) throw new UserError(`Usage: *${r(e)}groupname My New Group*`);
+    if (a.length > 100) throw new UserError("Group names can be at most 100 characters.");
+    await b(e), await e.sock.groupUpdateSubject(e.chat, a), await e.react("✅");
+  }),
+    i("resetgpp", { ...c, desc: "Remove the group picture (admins)." }, async (e) => {
+      await g(e), await b(e), await e.sock.removeProfilePicture(e.chat), await e.react("✅");
+    }),
+    i(
+      ["unwarn", "delwarn"],
+      { ...c, usage: "unwarn @user", desc: "Remove one warning from a member (admins)." },
+      async (e) => {
+        await g(e);
+        const a = e.targets?.(!0)?.[0];
+        if (!a) throw new UserError("Mention the member or reply to their message.");
+        const n = e.jidUser(a);
+        let t = null;
+        e.update("warns:" + e.chat, {}, (s) => {
+          for (const o of Object.keys(s))
+            (o === n || o.endsWith(n)) && ((s[o] = Math.max(0, (s[o] || 0) - 1)), (t = s[o]), s[o] || delete s[o]);
+        }),
+          await e.send(
+            {
+              text:
+                t === null
+                  ? `@${n} has no warnings.`
+                  : `✅ Removed one warning from @${n}. Now ${t || 0}/${Number(e.var("WARN_LIMIT")) || 3}.`,
+              mentions: [a],
+            },
+            { quoted: e.msg },
+          );
+      },
+    ),
+    i(
+      ["grouprequests", "joinrequest", "joinrequests"],
+      {
+        ...c,
+        usage: "grouprequests",
+        desc: "List people waiting to join this group (admins). Approve with .approve, decline with .reject or .rejectall.",
+      },
+      async (e) => {
+        await g(e), await b(e);
+        const a = await e.sock.groupRequestParticipantsList(e.chat).catch(() => null);
+        if (!a) throw new UserError("I could not read the join requests (is join approval on?).");
+        await e.reply(
+          a.length
+            ? `📥 ${a.length} waiting:
+${a.slice(0, 60).map((n, t) => `${t + 1}. +${e.jidUser(n.phone_number || n.jid)}`).join(`
+`)}
+
+*${r(e)}approve all* or *${r(e)}rejectall*`
+            : "No pending requests. ✅",
+          { title: "Join requests" },
+        );
+      },
+    ),
+    i("rejectall", { ...c, desc: "Decline every pending join request (admins)." }, async (e) => {
+      await g(e), await b(e);
+      const a = await e.sock.groupRequestParticipantsList(e.chat).catch(() => []);
+      if (!a.length) return e.reply("No pending requests.");
+      await e.sock.groupRequestParticipantsUpdate(
+        e.chat,
+        a.map((n) => n.jid),
+        "reject",
+      ),
+        await e.reply(`🚫 Declined ${a.length} request(s).`);
+    });
+  for (const e of ["welcome", "goodbye"])
+    i(`${e}toggle`, { ...c, usage: `${e}toggle`, desc: `Switch the ${e} message on/off (admins).` }, async (a) => {
+      await g(a);
+      const n = `${e}:${a.chat}`,
+        t =
+          e === "welcome"
+            ? `👋 Welcome {user} to *{group}*!
+You are member #{count}.
+
+{desc}`
+            : "👋 Goodbye {user}. We will miss you!",
+        s = a.get(n, { on: !1, text: t });
+      (s.on = !s.on), a.set(n, s), await a.reply(`${e} is now *${s.on ? "ON" : "OFF"}*.`);
+    });
+  i(
+    ["groupconfig", "groupsecurity"],
+    { ...c, desc: "One-screen summary of every guard and message setting of this group." },
+    async (e) => {
+      const a = m((s) => {
+          const o = e.get(`${s}:${e.chat}`, null);
+          return o?.mode && o.mode !== "off" ? `✅ ${o.mode}` : "▫️ off";
+        }, "mode"),
+        n = e.get("welcome:" + e.chat, { on: !1 }),
+        t = e.get("goodbye:" + e.chat, { on: !1 });
+      await e.reply(
+        `🛡️ *Guards*
+${GUARDS.map((s) => `${a(s).padEnd(8)} ${s}`).join(`
+`)}
+
+🧯 *Protection*
+${PROTECT.map((s) => `${a(s).padEnd(8)} ${s}`).join(`
+`)}
+
+📣 Welcome: ${n.on ? "✅" : "▫️"} • Goodbye: ${t.on ? "✅" : "▫️"} • Promote/demote notices: ${e.get("pdm:" + e.chat, !1) ? "✅" : "▫️"}
+📜 Rules: ${e.get("rules", {})[e.chat] ? "✅ set" : "▫️ none"} • Warn limit: ${Number(e.var("WARN_LIMIT")) || 3}`,
+        { title: "Group settings" },
+      );
+    },
+  ),
+    i(
+      ["groupcheck", "guardcheck", "groupdoctor"],
+      {
+        ...c,
+        desc: "Find out why a protection or command is not working in this group: admin rights, mode, disabled commands and what is switched on.",
+      },
+      async (e) => {
+        await g(e);
+        const a = await e.group(!0),
+          n = await e.botAdmin(),
+          t = [],
+          s = [],
+          o = [...GUARDS, ...PROTECT]
+            .map((u) => [u, e.get(`${u}:${e.chat}`, null)])
+            .filter(([, u]) => u?.mode && u.mode !== "off");
+        t.push(`${n ? "✅" : "❌"} I am ${n ? "" : "NOT "}a group admin`),
+          !n &&
+            o.length &&
+            s.push(
+              "Make me a group admin: without it I cannot delete messages, remove people or lock the group, so every protection stays silent.",
+            ),
+          t.push(`${a.announce ? "ℹ️" : "✅"} Messages: ${a.announce ? "only admins can send" : "everyone can send"}`),
+          t.push(
+            o.length
+              ? `🛡️ Switched on (${o.length}): ${o.map(([u, D]) => `${u}${D.mode !== "on" ? " (" + D.mode + ")" : ""}`).join(", ")}`
+              : "▫️ No protections are switched on in this group.",
+          );
+        const d = String(e.var("MODE") || "public").toLowerCase();
+        t.push(
+          `${d === "public" ? "✅" : "⚠️"} Bot mode: ${d}${d !== "public" ? " — only the owner and sudo users can run commands" : ""}`,
+        ),
+          d !== "public" &&
+            s.push(`The bot is in ${d} mode, so group members cannot use commands. Switch with *${r(e)}public*.`);
+        const p = e.get("disabled", []),
+          N = e.get("disabledCats", []);
+        (p.length || N.length) &&
+          (t.push(
+            `⛔ Switched off by the owner: ${[...N.map((u) => "category " + u), ...p.slice(0, 8)].join(", ")}${p.length > 8 ? " …" : ""}`,
+          ),
+          s.push(
+            `Some commands are disabled for this bot number. Re-enable with *${r(e)}enable <name or category>* or in the dashboard.`,
+          )),
+          t.push(`📌 Prefix: *${e.var("PREFIX")}*`),
+          t.push(
+            "ℹ️ Admins, the owner and trusted people are exempt from protections — test with a normal member's account.",
+          ),
+          await e.reply(
+            `${t.join(`
+`)}${
+              s.length
+                ? `
+
+🔧 *What to fix*
+${s.map((u) => "• " + u).join(`
+`)}`
+                : `
+
+👍 Nothing looks wrong. If something still fails, send me the terminal line that appears when it should have worked.`
+            }`,
+            { title: "Group check" },
+          );
+      },
+    ),
+    i("groupbackup", { ...c, desc: "Send a JSON backup of this group's bot settings (admins)." }, async (e) => {
+      await g(e);
+      const a = [...GUARDS, ...PROTECT, "welcome", "goodbye", "pdm"],
+        n = { format: "trevix-xd-group-backup", version: 1, at: new Date().toISOString(), settings: {} };
+      for (const s of a) {
+        const o = e.get(`${s}:${e.chat}`, void 0);
+        o !== void 0 && (n.settings[s] = o);
+      }
+      const t = e.get("rules", {})[e.chat];
+      t && (n.rules = t),
+        await e.doc(Buffer.from(JSON.stringify(n, null, 2)), "group-settings-backup.json", "application/json");
+    }),
+    i(
+      "grouprestore",
+      {
+        ...c,
+        desc: "Restore this group's settings from a backup file: reply to the JSON file from .groupbackup (admins).",
+      },
+      async (e) => {
+        await g(e);
+        const a = await e.media().catch(() => null);
+        if (!a) throw new UserError(`Reply to the backup file made by *${r(e)}groupbackup*.`);
+        let n;
+        try {
+          n = JSON.parse(a.buffer.toString("utf8"));
+        } catch {
+          throw new UserError("That file is not valid JSON.");
+        }
+        if (n.format !== "trevix-xd-group-backup" || typeof n.settings != "object")
+          throw new UserError("That is not a group backup from this bot.");
+        let t = 0;
+        for (const [s, o] of Object.entries(n.settings))
+          [...GUARDS, ...PROTECT, "welcome", "goodbye", "pdm"].includes(s) && (e.set(`${s}:${e.chat}`, o), t++);
+        typeof n.rules == "string" &&
+          (e.update("rules", {}, (s) => {
+            s[e.chat] = n.rules.slice(0, 1500);
+          }),
+          t++),
+          await e.reply(`♻️ Restored ${t} setting(s).`);
+      },
+    );
+  const l = { cat: "bot", owner: !0 },
+    k = m((e) => w.get(String(e || "").toLowerCase()), "resolveCmd");
+  i(
+    "disable",
+    {
+      ...l,
+      usage: "disable <command or category>",
+      desc: "Turn a command (or a whole category) off for this bot number. Same as the dashboard switches.",
+    },
+    async (e) => {
+      const a = (e.argv[0] || "").toLowerCase();
+      if (!a) throw new UserError(`Usage: *${r(e)}disable ping* or *${r(e)}disable games*`);
+      const n = k(a);
+      if (n) {
+        if (n.core) throw new UserError("That command is essential and cannot be disabled.");
+        return (
+          e.update("disabled", [], (o) => {
+            o.includes(n.name) || o.push(n.name);
+          }),
+          e.reply(`⛔ *${n.name}* is now disabled. Re-enable with *${r(e)}enable ${n.name}*`)
+        );
+      }
+      const t = new Set([...w.values()].map((o) => o.cat)),
+        s = t.has(a) ? a : t.has(a.replace(/s$/, "")) ? a.replace(/s$/, "") : null;
+      if (!s) throw new UserError(`I do not know that command or category. Categories: ${[...t].join(", ")}`);
+      e.update("disabledCats", [], (o) => {
+        o.includes(s) || o.push(s);
+      }),
+        await e.reply(`⛔ Category *${s}* is now disabled. Re-enable with *${r(e)}enable ${s}*`);
+    },
+  ),
+    i(
+      "enable",
+      { ...l, usage: "enable <command or category>", desc: "Turn a disabled command (or category) back on." },
+      async (e) => {
+        const a = (e.argv[0] || "").toLowerCase();
+        if (!a) throw new UserError(`Usage: *${r(e)}enable ping*`);
+        const n = k(a);
+        let t = !1;
+        e.update("disabled", [], (o) => {
+          const d = o.indexOf(n?.name || a);
+          d >= 0 && (o.splice(d, 1), (t = !0));
+        }),
+          e.update("disabledCats", [], (o) => {
+            const d = o.indexOf(a);
+            d >= 0 && (o.splice(d, 1), (t = !0));
+          });
+        const s = !t && n && e.get("disabledCats", []).includes(n.cat);
+        await e.reply(
+          t
+            ? `✅ *${a}* is enabled again.`
+            : s
+              ? `*${a}* is not disabled itself, but its whole category *${n.cat}* is. Turn it back on with *${r(e)}enable ${n.cat}*.`
+              : `*${a}* was not disabled.`,
+        );
+      },
+    ),
+    i(
+      "resetsettings",
+      {
+        ...l,
+        usage: "resetsettings confirm",
+        desc: "Reset every .setvar setting (prefix, mode, messages…) to its default. Does not touch groups or data.",
+      },
+      async (e) => {
+        if ((e.argv[0] || "").toLowerCase() !== "confirm")
+          return e.reply(
+            `⚠️ This resets all settings changed with *${r(e)}setvar*. Send *${r(e)}resetsettings confirm* to continue.`,
+          );
+        e.set("vars", {}), await e.reply("♻️ All settings are back to their defaults. Check with *.allvar*.");
+      },
+    ),
+    i(
+      ["timezone", "settimezone"],
+      { ...l, usage: "timezone [Area/City]", desc: "Show or change the bot timezone, e.g. timezone Africa/Nairobi." },
+      async (e) => {
+        const a = e.argv[0];
+        if (!a)
+          return e.reply(`🕒 Timezone: *${e.var("TIMEZONE") || process.env.TIMEZONE || "Africa/Nairobi"}*
+Change: *${r(e)}timezone Africa/Lagos*`);
+        try {
+          new Intl.DateTimeFormat("en", { timeZone: a });
+        } catch {
+          throw new UserError("Unknown timezone. Use names like Africa/Nairobi, Europe/London, America/New_York.");
+        }
+        e.update("vars", {}, (n) => {
+          n.TIMEZONE = a;
+        }),
+          await e.reply(
+            `🕒 Timezone is now *${a}* (${new Intl.DateTimeFormat("en-GB", { timeZone: a, hour: "2-digit", minute: "2-digit" }).format(new Date())} there).`,
+          );
+      },
+    ),
+    i(
+      "private",
+      { ...l, desc: "Private mode: only you and sudo users can use commands (same as .setvar MODE:private)." },
+      async (e) => {
+        e.update("vars", {}, (a) => {
+          a.MODE = "private";
+        }),
+          await e.reply("🔒 Mode is now *private*. Undo with *" + r(e) + "public*.");
+      },
+    ),
+    i(
+      "setpresence",
+      {
+        ...l,
+        usage: "setpresence <available|unavailable|composing|recording|paused>",
+        desc: "Show a presence in this chat (or online/offline for the account).",
+      },
+      async (e) => {
+        const a = (e.argv[0] || "").toLowerCase();
+        if (!["available", "unavailable", "composing", "recording", "paused"].includes(a))
+          throw new UserError(`Use: ${r(e)}setpresence available | unavailable | composing | recording | paused`);
+        await e.sock.sendPresenceUpdate(a, ["composing", "recording", "paused"].includes(a) ? e.chat : void 0),
+          await e.react("✅");
+      },
+    ),
+    i("offline", { ...l, desc: 'Appear offline (sends the "unavailable" presence).' }, async (e) => {
+      await e.sock.sendPresenceUpdate("unavailable"), await e.react("✅");
+    }),
+    i(
+      ["fixsession", "fixdecrypt", "fixmac"],
+      {
+        ...l,
+        usage: "fixsession <number> | fixsession all",
+        desc: 'Repair "Bad MAC / failed to decrypt": clear the broken encryption session with one contact (or all contacts). Their next message arrives normally.',
+      },
+      async (e) => {
+        const a = e.entry?.healer;
+        if (!a) throw new UserError("Session repair is not available for this session.");
+        if ((e.argv[0] || "").toLowerCase() === "all") {
+          if ((e.argv[1] || "").toLowerCase() !== "confirm")
+            return e.reply(
+              `⚠️ This clears the encryption sessions with *all* contacts. Nothing is lost; each contact's next message re-creates the session (their first message after this may need a moment). Send *${r(e)}fixsession all confirm* to continue.`,
+            );
+          const o = await a.healAll();
+          return e.reply(`🔧 Cleared ${o} contact session(s). Ask people to send a message again.`);
+        }
+        const t = [
+          ...new Set([
+            ...(e.targets?.(!0) || []).map((o) => e.jidUser(o)),
+            ...e.argv.map((o) => o.replace(/\D/g, "")).filter((o) => o.length >= 7),
+          ]),
+        ];
+        if (!t.length)
+          throw new UserError(`Usage: *${r(e)}fixsession 2547XXXXXXXX* (or reply to / mention the person), or *${r(e)}fixsession all*
+
+If the problem keeps coming back, make sure this WhatsApp number is not also running in another copy of the bot (for example a hosted one).`);
+        let s = 0;
+        for (const o of t) s += await a.heal(o, { manual: !0 });
+        await e.reply(
+          s
+            ? `🔧 Repaired ${s} session(s). Ask them to send a message again.`
+            : "I had no stored session for that number (nothing to repair). If their messages still do not arrive, try *" +
+                r(e) +
+                "fixsession all*.",
+        );
+      },
+    ),
+    i(
+      "exportgroups",
+      { ...l, heavy: !0, desc: "Send a CSV of every group this account is in (name, id, members, created)." },
+      async (e) => {
+        const a = await e.sock.groupFetchAllParticipating().catch(() => null);
+        if (!a) throw new UserError("Could not read the group list right now.");
+        const n = [["name", "jid", "members", "admins", "created", "announce_only"]].concat(
+          Object.values(a).map((t) => [
+            t.subject,
+            t.id,
+            t.participants?.length || 0,
+            t.participants?.filter((s) => s.admin).length || 0,
+            t.creation ? new Date(t.creation * 1e3).toISOString().slice(0, 10) : "",
+            t.announce ? "yes" : "no",
+          ]),
+        );
+        await e.doc(Buffer.from("\uFEFF" + csv(n)), "groups.csv", "text/csv");
+      },
+    ),
+    i(
+      "exportusers",
+      { ...l, desc: "Send a CSV of the people who have messaged the bot (number, last seen)." },
+      async (e) => {
+        const a = e.rt.usage?.users || e.get("usage:users", {}),
+          n = [["number", "last_seen"]].concat(Object.entries(a).map(([t, s]) => ["+" + t, new Date(s).toISOString()]));
+        if (n.length < 2) throw new UserError("No users recorded yet.");
+        await e.doc(Buffer.from("\uFEFF" + csv(n)), "users.csv", "text/csv");
+      },
+    ),
+    i(
+      "cleardata",
+      {
+        ...l,
+        usage: "cleardata confirm",
+        desc: "Reset the usage statistics and clear in-memory caches. Settings, groups and economy data are kept.",
+      },
+      async (e) => {
+        if ((e.argv[0] || "").toLowerCase() !== "confirm")
+          return e.reply(
+            `⚠️ This clears usage statistics and caches. Settings and economy data stay. Send *${r(e)}cleardata confirm* to continue.`,
+          );
+        e.del?.("usage:totals"), e.del?.("usage:users"), e.del?.("statusAudience"), delete e.rt.usage;
+        for (const a of Object.values(e.rt)) (a instanceof Map || a instanceof Set) && a.clear();
+        await e.reply("🧹 Statistics and caches cleared.");
+      },
+    );
+  const $ = m((e) => e.get("premium", {}), "premium"),
+    M = m((e, a) => ($(e)[a] || 0) > Date.now(), "active"),
+    j = m((e) => {
+      const a = Math.floor(Number(e));
+      if (!(a >= 1 && a <= 3650)) throw new UserError("Give a number of days between 1 and 3650.");
+      return a;
+    }, "days"),
+    O = m(
+      (e, a, n) => e.update("premium", {}, (t) => ((t[a] = Math.max(t[a] || 0, Date.now()) + n * 864e5), t[a])),
+      "grant",
+    ),
+    C = m((e) => {
+      const a = [
+        ...new Set([
+          ...(e.targets?.(!0) || []).map((n) => e.jidUser(n)),
+          ...e.argv.map((n) => n.replace(/\D/g, "")).filter((n) => n.length >= 7),
+        ]),
+      ];
+      if (!a.length) throw new UserError("Mention, reply to, or type the number of the person.");
+      return a[0];
+    }, "who");
+  i(
+    ["addpremium", "giftpremium", "gift"],
+    { ...l, usage: "addpremium @user <days>", desc: "Give someone premium for a number of days." },
+    async (e) => {
+      const a = C(e),
+        n = j(e.argv.find((s) => /^\d{1,4}$/.test(s) && s !== a)),
+        t = O(e, a, n);
+      await e.reply(`⭐ +${a} is premium until *${new Date(t).toISOString().slice(0, 10)}*.`);
+    },
+  ),
+    i("delpremium", { ...l, usage: "delpremium @user", desc: "Remove someone's premium." }, async (e) => {
+      const a = C(e);
+      e.update("premium", {}, (n) => {
+        delete n[a];
+      }),
+        await e.reply(`✅ Premium removed for +${a}.`);
+    }),
+    i("premiumlist", { ...l, desc: "List active premium users." }, async (e) => {
+      const a = Object.entries($(e))
+        .filter(([, n]) => n > Date.now())
+        .sort((n, t) => n[1] - t[1]);
+      await e.reply(
+        a.length
+          ? a.map(([n, t]) => `⭐ +${n} — until ${new Date(t).toISOString().slice(0, 10)}`).join(`
+`)
+          : "Nobody has premium right now.",
+        { title: "Premium" },
+      );
+    }),
+    i(["premiumcheck", "premium"], { cat: "bot", desc: "Check your premium status." }, async (e) => {
+      const a = $(e)[e.senderNum] || 0;
+      await e.reply(
+        a > Date.now()
+          ? `⭐ You are premium until *${new Date(a).toISOString().slice(0, 10)}* (${Math.ceil((a - Date.now()) / 864e5)} days left).`
+          : `You are not premium. Got a code? Send *${r(e)}redeemcode CODE*`,
+        { title: "Premium" },
+      );
+    }),
+    i(
+      "generatecode",
+      { ...l, usage: "generatecode <days> [how many]", desc: "Create premium codes that people can redeem." },
+      async (e) => {
+        const a = j(e.argv[0]),
+          n = Math.min(10, Math.max(1, Math.floor(Number(e.argv[1])) || 1)),
+          t = [];
+        e.update("premiumCodes", {}, (s) => {
+          for (let o = 0; o < n; o++) {
+            const d =
+              "DX-" +
+              crypto.randomBytes(2).toString("hex").toUpperCase() +
+              "-" +
+              crypto.randomBytes(2).toString("hex").toUpperCase();
+            (s[d] = { days: a, at: Date.now() }), t.push(d);
+          }
+        }),
+          await e.reply(`🎟️ ${a}-day code(s):
+${t.map((s) => "`" + s + "`").join(`
+`)}
+
+Redeem with *${r(e)}redeemcode CODE*`);
+      },
+    ),
+    i(
+      ["redeemcode", "redeem"],
+      { cat: "bot", usage: "redeemcode <CODE>", desc: "Redeem a premium code." },
+      async (e) => {
+        const a = (e.argv[0] || "").toUpperCase();
+        if (!a) throw new UserError(`Usage: *${r(e)}redeemcode DX-XXXX-XXXX*`);
+        if (!e.cooldown(5, "redeem")) throw new UserError("Please wait a few seconds between attempts.");
+        let n = null;
+        if (
+          (e.update("premiumCodes", {}, (s) => {
+            s[a] && ((n = s[a].days), delete s[a]);
+          }),
+          !n)
+        )
+          throw new UserError("That code is invalid or was already used.");
+        const t = O(e, e.senderNum, n);
+        await e.reply(`🎉 Code accepted! Premium for *${n} days*, until *${new Date(t).toISOString().slice(0, 10)}*.`);
+      },
+    ),
+    i("coupons", { ...l, desc: "List premium codes that have not been redeemed yet." }, async (e) => {
+      const a = Object.entries(e.get("premiumCodes", {}));
+      await e.reply(
+        a.length
+          ? a.map(([n, t]) => `🎟️ \`${n}\` — ${t.days} days`).join(`
+`)
+          : "No unused codes.",
+        { title: "Codes" },
+      );
+    });
+  const L = m(async (e) => {
+    if ((requireHost(e), String(process.env.ALLOW_SHELL || "").toLowerCase() !== "on"))
+      throw new UserError(
+        "🔒 The shell is switched off. Running commands from WhatsApp is risky, so it only works if the server operator sets ALLOW_SHELL=on (and HOST_ADMINS to their own number).",
+      );
+    if (!String(process.env.HOST_ADMINS || "").trim() && !e.fromMe)
+      throw new UserError("🔒 Set HOST_ADMINS to your own number before enabling the shell.");
+    const a = e.input().trim();
+    if (!a) throw new UserError(`Usage: *${r(e)}exec ls -la*`);
+    e.logger?.warn?.({ by: e.senderNum, command: a.slice(0, 200) }, "Shell command run from WhatsApp");
+    const n = await new Promise((t) => {
+      const s = process.platform === "win32";
+      execFile(
+        s ? "cmd.exe" : "/bin/sh",
+        s ? ["/c", a] : ["-c", a],
+        { timeout: 2e4, maxBuffer: 256 * 1024, cwd: process.cwd(), env: { ...process.env, TOKEN: void 0 } },
+        (o, d, p) =>
+          t(
+            `${d || ""}${
+              p
+                ? `
+` + p
+                : ""
+            }${o && !d && !p ? o.message : ""}`.trim() || "(no output)",
+          ),
+      );
+    });
+    await e.reply("```" + n.slice(0, 3e3) + "```", { title: "Shell" });
+  }, "shell");
+  i(
+    ["exec", "shell"],
+    {
+      ...l,
+      heavy: !0,
+      usage: "exec <command>",
+      desc: "Run a server command (operator only, needs ALLOW_SHELL=on on the server).",
+    },
+    L,
+  );
+};

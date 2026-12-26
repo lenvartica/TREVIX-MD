@@ -1,0 +1,299 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var b = Object.defineProperty;
+var h = (s, m) => b(s, "name", { value: m, configurable: !0 });
+const crypto = require("crypto"),
+  U = require("../lib/util"),
+  { UserError } = U,
+  OPENMOJI_PACKS = {
+    smiles: [
+      "1F600",
+      "1F601",
+      "1F602",
+      "1F603",
+      "1F604",
+      "1F605",
+      "1F606",
+      "1F609",
+      "1F60A",
+      "1F60D",
+      "1F618",
+      "1F923",
+    ],
+    love: ["2764", "1F494", "1F495", "1F496", "1F497", "1F498", "1F49A", "1F49B", "1F49C", "1F49D", "1F49E", "1F49F"],
+    reactions: [
+      "1F44D",
+      "1F44E",
+      "1F44F",
+      "1F64F",
+      "1F4AF",
+      "1F525",
+      "1F92F",
+      "1F973",
+      "1F914",
+      "1F62E",
+      "1F621",
+      "1F4A9",
+    ],
+    animals: [
+      "1F435",
+      "1F412",
+      "1F98D",
+      "1F436",
+      "1F431",
+      "1F43B",
+      "1F43C",
+      "1F428",
+      "1F42F",
+      "1F981",
+      "1F98A",
+      "1F984",
+    ],
+    pets: ["1F436", "1F431", "1F43B", "1F43C", "1F428", "1F430", "1F439", "1F424", "1F427", "1F438", "1F98B", "1F41D"],
+    food: ["1F34E", "1F34C", "1F347", "1F353", "1F355", "1F354", "1F35F", "1F32D", "1F36D", "1F36A", "1F370", "1F36B"],
+    nature: [
+      "1F338",
+      "1F339",
+      "1F33B",
+      "1F33C",
+      "1F340",
+      "1F33F",
+      "1F343",
+      "1F342",
+      "1F335",
+      "1F332",
+      "1F333",
+      "1F30D",
+    ],
+    celebration: [
+      "1F389",
+      "1F38A",
+      "1F388",
+      "1F381",
+      "1F380",
+      "1F382",
+      "1F386",
+      "1F387",
+      "1F393",
+      "1F3B2",
+      "1F3C6",
+      "1F31F",
+    ],
+    sports: ["26BD", "1F3C0", "1F3C8", "1F3BE", "1F3D0", "1F3B1", "1F3C6", "1F3C5", "1F94A", "1F3BF", "1F3CA", "1F3C4"],
+    travel: ["1F697", "1F68C", "1F680", "2708", "1F6A2", "1F3D6", "1F3D4", "1F3D5", "1F5FC", "1F3F0", "1F3E0", "1F30B"],
+    weather: ["2600", "1F31E", "1F324", "26C5", "1F326", "1F327", "1F328", "1F329", "1F32A", "1F32B", "1F308", "1F30A"],
+    objects: [
+      "1F4A1",
+      "1F4F1",
+      "1F4BB",
+      "1F4F7",
+      "1F3A7",
+      "1F3B5",
+      "1F3B8",
+      "1F4DA",
+      "1F4E6",
+      "1F48E",
+      "1F511",
+      "1F381",
+    ],
+  },
+  OPENMOJI_AUTHOR = "OpenMoji (CC BY-SA 4.0)",
+  OPENMOJI_URL = h(
+    (s) => `https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/color/svg/${s}.svg`,
+    "OPENMOJI_URL",
+  );
+(module.exports = ({ def: s, hooks: m }) => {
+  const d = h((e, t) => {
+    const [a, i] = String(t || "")
+      .split(/[|,]/)
+      .map((r) => r.trim());
+    return { pack: a || e.var("STICKER_PACK"), author: i || e.var("STICKER_AUTHOR") };
+  }, "names");
+  async function g(e, { pack: t, author: a, crop: i = !1, circle: r = !1 }) {
+    let o;
+    return (
+      e.kind === "sticker"
+        ? (o = e.buffer)
+        : e.kind === "video" || e.mime === "image/gif"
+          ? (o = await U.videoToWebp(e.buffer, e.mime === "image/gif" ? "gif" : "mp4"))
+          : (o = await U.imageToWebp(e.buffer, { crop: i, circle: r })),
+      U.withExif(o, t, a)
+    );
+  }
+  h(g, "makeSticker"),
+    (module.exports.makeSticker = g),
+    s(
+      "sticker",
+      {
+        cat: "sticker",
+        heavy: !0,
+        usage: "sticker [pack|author] [crop]",
+        desc: "Make a sticker from an image, GIF or short video (reply or send with caption).",
+      },
+      async (e) => {
+        const t = await e.needMedia(["image", "video", "sticker"], "Reply to an image, GIF or short video."),
+          a = /\bcrop(ped)?\b/i.test(e.args),
+          { pack: i, author: r } = d(e, e.args.replace(/\bcrop(ped)?\b/i, ""));
+        await e.sticker(await g(t, { pack: i, author: r, crop: a }));
+      },
+    ),
+    s(
+      "take",
+      {
+        cat: "sticker",
+        heavy: !0,
+        usage: "take <pack>,<author>",
+        desc: "Change a sticker's pack name and author. Reply to a sticker.",
+      },
+      async (e) => {
+        const t = await e.needMedia(["sticker", "image", "video"], "Reply to a sticker with *take pack,author*."),
+          { pack: a, author: i } = d(e, e.args || `${e.name || e.OWNER_NAME}`);
+        await e.sticker(await g(t, { pack: e.args ? a : e.name || a, author: e.args ? i : e.var("STICKER_AUTHOR") }));
+      },
+    ),
+    s(
+      "circle",
+      { cat: "sticker", heavy: !0, desc: "Make a round sticker from an image. Reply to an image." },
+      async (e) => {
+        const t = await e.needMedia("image"),
+          { pack: a, author: i } = d(e, e.args);
+        await e.sticker(await U.withExif(await U.imageToWebp(t.buffer, { crop: !0, circle: !0 }), a, i));
+      },
+    ),
+    s(
+      "photo",
+      { cat: "sticker", heavy: !0, desc: "Convert a sticker to a PNG image. Reply to a sticker." },
+      async (e) => {
+        const t = await e.needMedia("sticker");
+        await e.image(await U.sharp()(t.buffer).png().toBuffer(), "🖼️ Sticker → photo");
+      },
+    ),
+    s(
+      "mp4",
+      { cat: "sticker", heavy: !0, desc: "Convert an animated sticker to a video. Reply to a sticker." },
+      async (e) => {
+        const t = await e.needMedia("sticker");
+        await e.video(await U.webpToMp4(t.buffer), "🎬 Sticker → video");
+      },
+    ),
+    s(
+      "exif",
+      { cat: "sticker", desc: "Show the pack name and author of a sticker. Reply to a sticker." },
+      async (e) => {
+        const t = await e.needMedia("sticker"),
+          a = await U.readExif(t.buffer);
+        if (!a) return e.reply("This sticker has no pack info.");
+        await e.reply(
+          `📦 ${U.bold("Pack")}: ${a["sticker-pack-name"] || "-"}
+✍️ ${U.bold("Author")}: ${a["sticker-pack-publisher"] || "-"}
+🆔 ${U.bold("ID")}: ${a["sticker-pack-id"] || "-"}`,
+          { title: "Sticker info" },
+        );
+      },
+    ),
+    s(
+      "tg",
+      {
+        cat: "sticker",
+        heavy: !0,
+        usage: "tg <t.me/addstickers/name> [count]",
+        desc: "Send a Telegram sticker pack as WhatsApp stickers (needs TELEGRAM_BOT_TOKEN on the server).",
+      },
+      async (e) => {
+        const t = process.env.TELEGRAM_BOT_TOKEN;
+        if (!t)
+          throw new UserError(
+            "Telegram stickers need a bot token. Add TELEGRAM_BOT_TOKEN to the local .env file and restart the bot (create one with @BotFather).",
+          );
+        const a = e.args.match(/addstickers\/([A-Za-z0-9_]+)/);
+        if (!a) throw new UserError("Send a link like https://t.me/addstickers/PackName");
+        const i = Math.min(15, Math.max(1, Number(e.argv[1]) || 8)),
+          r = await U.getJson(`https://api.telegram.org/bot${t}/getStickerSet?name=${a[1]}`);
+        if (!r.ok) throw new UserError("Pack not found.");
+        const o = r.result.stickers.filter((n) => !n.is_animated).slice(0, i);
+        if (!o.length) throw new UserError("This pack only has animated (.tgs) stickers, which are not supported.");
+        await e.reply(`📥 Sending ${o.length} sticker(s) from *${r.result.title}*…`);
+        for (const n of o)
+          try {
+            const c = await U.getJson(`https://api.telegram.org/bot${t}/getFile?file_id=${n.file_id}`),
+              F = await U.http(`https://api.telegram.org/file/bot${t}/${c.result.file_path}`),
+              k = n.is_video ? await U.videoToWebp(F, "webm") : F;
+            await e.sticker(await U.withExif(k, r.result.title, e.var("STICKER_AUTHOR"))), await U.sleep(700);
+          } catch (c) {
+            e.logger.warn({ error: c.message }, "tg sticker failed");
+          }
+      },
+    ),
+    s(
+      "freepacks",
+      {
+        cat: "sticker",
+        since: "1.2.0",
+        usage: "freepacks",
+        desc: "Browse 12 free OpenMoji sticker packs (no API key needed).",
+      },
+      async (e) => {
+        const t = Object.entries(OPENMOJI_PACKS).map(([a, i]) => `• *${a}* (${i.length})`).join(`
+`);
+        await e.reply(
+          `🎨 Free sticker packs
+${t}
+
+Send *.freepack <name>* to get a pack. Artwork: OpenMoji, CC BY-SA 4.0 (openmoji.org).`,
+          { title: "Free sticker packs" },
+        );
+      },
+    ),
+    s(
+      "freepack",
+      {
+        cat: "sticker",
+        since: "1.2.0",
+        heavy: !0,
+        usage: "freepack <name> [count]",
+        desc: "Send a free OpenMoji sticker pack; no API key or Telegram token required.",
+      },
+      async (e) => {
+        const [t, a] = e.argv,
+          i = OPENMOJI_PACKS[String(t || "").toLowerCase()];
+        if (!i) throw new UserError("Choose a pack with *.freepacks*, then send *.freepack <name> [count]*.");
+        const r = a ? Number(a) : i.length;
+        if (!Number.isInteger(r) || r < 1 || r > i.length) throw new UserError(`Choose a count from 1 to ${i.length}.`);
+        const o = `OpenMoji: ${String(t).toLowerCase()}`,
+          n = crypto
+            .createHash("sha256")
+            .update(`openmoji:${String(t).toLowerCase()}`)
+            .digest("hex")
+            .slice(0, 32),
+          c = i.slice(0, r);
+        await e.reply(`📦 Sending ${r} *${t}* stickers. Artwork by OpenMoji, licensed CC BY-SA 4.0 (openmoji.org).`, {
+          title: "Free sticker pack",
+        });
+        let F = 0,
+          k = 0;
+        for (let p = 0; p < c.length; p += 4) {
+          const w = await Promise.allSettled(
+            c.slice(p, p + 4).map(async (l) => {
+              const u = await U.http(OPENMOJI_URL(l), { timeout: 12e3, maxBytes: 5e5, retries: 1 }),
+                f = await U.imageToWebp(u);
+              return U.withExif(f, o, OPENMOJI_AUTHOR, n);
+            }),
+          );
+          for (const l of w) {
+            if (l.status === "rejected") {
+              k++;
+              continue;
+            }
+            await e.sticker(l.value), F++, await U.sleep(350);
+          }
+        }
+        if (!F)
+          throw new UserError(
+            "Could not download any stickers. Check that the bot PC can reach cdn.jsdelivr.net, then try again.",
+          );
+        k &&
+          (await e.reply(`Sent ${F} stickers; ${k} could not be downloaded. Try the pack again for the missing ones.`));
+      },
+    );
+}),
+  (module.exports.__test = { OPENMOJI_PACKS, OPENMOJI_AUTHOR, OPENMOJI_URL });

@@ -1,0 +1,89 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var t = Object.defineProperty;
+var l = (e, n) => t(e, "name", { value: n, configurable: !0 });
+const LEVELS = ["everyone", "admin", "owner"],
+  LOCKED_CATS = new Set(["bot", "vars", "developer", "plugin", "user", "whatsapp", "stats"]),
+  LOCKED_NAMES = new Set([
+    "exec",
+    "shell",
+    "execute",
+    "eval",
+    "run",
+    "terminal",
+    "fetch",
+    "kick",
+    "kickall",
+    "promote",
+    "demote",
+    "removeadmins",
+    "revoke",
+    "rejectall",
+    "acceptall",
+    "add",
+    "join",
+    "leave",
+    "leavegroup",
+    "ban",
+    "unban",
+    "allow",
+    "deny",
+    "setsudo",
+    "delsudo",
+    "addsudo",
+    "delcmd",
+    "setcmd",
+    "access",
+    "alias",
+    "unalias",
+    "broadcast",
+    "broadcastgroup",
+    "forward",
+    "mforward",
+    "reply",
+    "edit",
+    "save",
+    "logout",
+    "restart",
+    "update",
+  ]),
+  norm = l(
+    (e) =>
+      String(e || "")
+        .toLowerCase()
+        .replace(/^[^a-z0-9]+/, ""),
+    "norm",
+  );
+function canOpen(e) {
+  return !(
+    !e ||
+    e.core ||
+    LOCKED_NAMES.has(e.name) ||
+    e.names?.some((n) => LOCKED_NAMES.has(n)) ||
+    (e.owner && LOCKED_CATS.has(e.cat))
+  );
+}
+l(canOpen, "canOpen");
+const canRestrict = l((e) => !!e && !e.core, "canRestrict");
+function levelFor(e, n) {
+  const a = e?.[n.name];
+  return LEVELS.includes(a) ? (a === "owner" ? (canRestrict(n) ? "owner" : null) : canOpen(n) ? a : null) : null;
+}
+l(levelFor, "levelFor");
+function resolve(e, n, a) {
+  const r = levelFor(n, e);
+  return r
+    ? r === "owner"
+      ? {
+          deny: a ? null : "🔒 The bot owner has restricted this command to themselves.",
+          needOwner: !1,
+          needAdmin: !1,
+          level: r,
+        }
+      : r === "admin"
+        ? { deny: null, needOwner: !1, needAdmin: !0, level: r }
+        : { deny: null, needOwner: !1, needAdmin: !1, level: r }
+    : { deny: null, needOwner: !!e.owner, needAdmin: !!e.admin, level: null };
+}
+l(resolve, "resolve"),
+  (module.exports = { LEVELS, LOCKED_CATS, LOCKED_NAMES, norm, canOpen, canRestrict, levelFor, resolve });

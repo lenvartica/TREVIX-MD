@@ -1,0 +1,1167 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var R = Object.defineProperty;
+var c = (h, d) => R(h, "name", { value: d, configurable: !0 });
+const crypto = require("crypto"),
+  U = require("../lib/util"),
+  { UserError, bold, getJson, http } = U,
+  rnd = c((h) => crypto.randomInt(h), "rnd"),
+  pick = c((h) => h[rnd(h.length)], "pick"),
+  between = c((h, d) => h + rnd(d - h + 1), "between"),
+  fmtN = c((h) => Math.floor(h).toLocaleString("en-US"), "fmtN"),
+  mins = c((h) => {
+    const d = Math.ceil(h / 1e3);
+    return d >= 3600 ? `${Math.ceil(d / 3600)} hour(s)` : d >= 60 ? `${Math.ceil(d / 60)} minute(s)` : `${d} second(s)`;
+  }, "mins"),
+  SHOP = {
+    fishingrod: { price: 150, desc: "Better catches from .fish" },
+    pickaxe: { price: 200, desc: "Better ore from .mine" },
+    seeds: { price: 100, desc: "Bigger harvests from .farm" },
+    petfood: { price: 20, desc: "Feeds your pet fully (.use petfood)" },
+    luckycharm: { price: 300, desc: "Boosts your next 3 gambles (.use luckycharm)" },
+    medkit: { price: 60, desc: "Cancels the coin loss of your next lost hunt/battle (.use medkit)" },
+  },
+  WORDS =
+    "planet garden bridge rocket pencil jungle market island silver castle dragon forest guitar window orange pirate shadow thunder velvet whisper compass diamond harvest journey lantern mystery network oxygen puzzle quantum rainbow sunrise treasure volcano wizard zebra backpack campfire festival horizon keyboard library mountain notebook passport telescope umbrella village".split(
+      " ",
+    ),
+  FORTUNES = [
+    "A pleasant surprise is waiting for you.",
+    "Your hard work will soon be noticed.",
+    "Today is a good day to start something new.",
+    "A friend will bring you good news.",
+    "Patience will pay off more than you expect.",
+    "Say yes to the next small adventure.",
+    "Money saved today becomes freedom tomorrow.",
+    "Someone is thinking of you right now.",
+    "A challenge you fear is smaller than it looks.",
+    "Fortune favours the one who tries.",
+  ],
+  MOTIVATION = [
+    "Small steps every day beat big plans someday.",
+    "You do not have to be perfect, just keep going.",
+    "Discipline is choosing what you want most over what you want now.",
+    "Your future self is watching what you do today.",
+    "Progress, not perfection.",
+    "Hard days build strong people.",
+    "Start where you are, use what you have, do what you can.",
+    "The best time to begin was yesterday; the next best is now.",
+    "Doubt kills more dreams than failure ever will.",
+    "Be so consistent that luck has no choice but to show up.",
+  ],
+  SIGNS = [
+    ["capricorn", "♑", [12, 22]],
+    ["aquarius", "♒", [1, 20]],
+    ["pisces", "♓", [2, 19]],
+    ["aries", "♈", [3, 21]],
+    ["taurus", "♉", [4, 20]],
+    ["gemini", "♊", [5, 21]],
+    ["cancer", "♋", [6, 21]],
+    ["leo", "♌", [7, 23]],
+    ["virgo", "♍", [8, 23]],
+    ["libra", "♎", [9, 23]],
+    ["scorpio", "♏", [10, 23]],
+    ["sagittarius", "♐", [11, 22]],
+  ],
+  signOf = c((h, d) => {
+    let g = SIGNS[0];
+    for (const f of SIGNS) (h > f[2][0] || (h === f[2][0] && d >= f[2][1])) && (g = f);
+    return h === 1 && d < 20 ? SIGNS[0] : g;
+  }, "signOf"),
+  REACT = {
+    hug: ["hugs", "hug"],
+    pat: ["pats", "pat"],
+    slap: ["slaps", "slap"],
+    punch: ["punches", "punch"],
+    bite: ["bites", "bite"],
+    cuddle: ["cuddles", "cuddle"],
+    wave: ["waves at", "wave"],
+    smile: ["smiles at", "smile"],
+    cry: ["is crying with", "cry"],
+    dance: ["dances with", "dance"],
+    blush: ["blushes at", "blush"],
+    shrug: ["shrugs at", "shrug"],
+    facepalm: ["facepalms at", "facepalm"],
+    highfive: ["high-fives", "highfive"],
+    handshake: ["shakes hands with", "handshake"],
+  },
+  EMOJI_ALPHA = {
+    0: "0️⃣",
+    1: "1️⃣",
+    2: "2️⃣",
+    3: "3️⃣",
+    4: "4️⃣",
+    5: "5️⃣",
+    6: "6️⃣",
+    7: "7️⃣",
+    8: "8️⃣",
+    9: "9️⃣",
+    "!": "❗",
+    "?": "❓",
+  },
+  emojify = c(
+    (h) =>
+      [...h.toLowerCase()]
+        .map((d) =>
+          /[a-z]/.test(d)
+            ? String.fromCodePoint(127462 + d.charCodeAt(0) - 97) + "​"
+            : EMOJI_ALPHA[d] || (d === " " ? "   " : d),
+        )
+        .join(""),
+    "emojify",
+  ),
+  cards = c(() => {
+    const h = [];
+    for (const d of "♠♥♦♣")
+      for (const g of ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"]) h.push(g + d);
+    for (let d = h.length - 1; d > 0; d--) {
+      const g = rnd(d + 1);
+      [h[d], h[g]] = [h[g], h[d]];
+    }
+    return h;
+  }, "cards"),
+  val = c((h) => {
+    let d = 0,
+      g = 0;
+    for (const f of h) {
+      const v = f.slice(0, -1);
+      v === "A" ? (g++, (d += 11)) : (d += "JQK".includes(v) ? 10 : Number(v));
+    }
+    for (; d > 21 && g--; ) d -= 10;
+    return d;
+  }, "val");
+(module.exports = ({ def: h, alias: d, registry: g, hooks: f, tickers: v }) => {
+  const r = c((e, t, n) => {
+      const o = [].concat(e).filter((a) => !g.has(a.toLowerCase()));
+      o.length && h(o, t, n);
+    }, "def"),
+    N = c((e, ...t) => {
+      if (!g.has(e)) return;
+      const n = t.filter((o) => !g.has(o.toLowerCase()));
+      n.length && d(e, ...n);
+    }, "alias"),
+    w = c((e) => e.var("PREFIX"), "P"),
+    z = c((e, t) => `trevix_player_${t || e.senderNum || e.chat}`, "keyOf"),
+    E = c(
+      (e, t) => ({
+        name: String(e.name || "Player")
+          .replace(/[\r\n*_~]/g, "")
+          .slice(0, 32),
+        level: 1,
+        xp: 0,
+        coins: 100,
+        wins: 0,
+        losses: 0,
+        lastDaily: 0,
+        lastHunt: 0,
+        inventory: ["Starter Dagger"],
+      }),
+      "fresh",
+    ),
+    m = c((e, t) => {
+      const n = e.get(z(e, t), null) || E(e, t);
+      return (
+        (n.bank = Number(n.bank) || 0),
+        (n.items = n.items || {}),
+        (n.cd = n.cd || {}),
+        (n.luck = Number(n.luck) || 0),
+        (n.shield = Number(n.shield) || 0),
+        n
+      );
+    }, "load"),
+    u = c(
+      (e, t, n) => (
+        (t.level = Math.max(1, Math.floor(1 + (t.xp || 0) / 250))),
+        !n &&
+          e.name &&
+          (t.name =
+            String(e.name)
+              .replace(/[\r\n*_~]/g, "")
+              .slice(0, 32) || t.name),
+        e.set(z(e, n), t),
+        e.update("eco:index", {}, (o) => {
+          o[n || e.senderNum] = {
+            name: t.name,
+            net: t.coins + t.bank,
+            wins: t.wins || 0,
+            losses: t.losses || 0,
+            level: t.level,
+          };
+        }),
+        t
+      ),
+      "save",
+    ),
+    k = c((e, t, n) => {
+      const o = n - (Date.now() - (e.cd[t] || 0));
+      if (o > 0) throw new UserError(`⏳ Try again in ${mins(o)}.`);
+      e.cd[t] = Date.now();
+    }, "cooldown"),
+    j = c((e, t, n = "amount") => {
+      if (/^all$/i.test(e)) return t;
+      const o = Math.floor(Number(String(e).replace(/,/g, "")));
+      if (!(o > 0)) throw new UserError(`Give a valid ${n}, e.g. *100* or *all*.`);
+      return o;
+    }, "amountArg"),
+    T = c((e) => {
+      const t = e.targets?.(!0)?.[0];
+      if (!t) throw new UserError("Mention someone, reply to their message, or give their number.");
+      return t;
+    }, "targetOf"),
+    A = c((e, t) => e.jidUser(t), "numOf"),
+    Y = c((e, t, n) => (e.luck > 0 && !t && rnd(100) < 25 ? (e.luck--, !0) : (e.luck > 0 && e.luck--, t)), "gamble");
+  r(["balance", "wallet", "coins", "bal"], { cat: "game", desc: "Your wallet, bank and net worth." }, async (e) => {
+    const t = u(e, m(e));
+    await e.reply(
+      `💰 *${t.name}*
+👛 Wallet: *${fmtN(t.coins)}*
+🏦 Bank: *${fmtN(t.bank)}*
+📊 Net: *${fmtN(t.coins + t.bank)}* coins
+🏅 Level ${t.level} • ✨ ${fmtN(t.xp)} XP`,
+      { title: "Balance" },
+    );
+  }),
+    r(
+      "deposit",
+      { cat: "game", usage: "deposit <amount|all>", desc: "Move coins from your wallet to the safe bank." },
+      async (e) => {
+        const t = m(e),
+          n = j(e.argv[0], t.coins);
+        if (n > t.coins) throw new UserError(`You only have ${fmtN(t.coins)} coins in your wallet.`);
+        (t.coins -= n),
+          (t.bank += n),
+          u(e, t),
+          await e.reply(
+            `🏦 Deposited *${fmtN(n)}*.
+👛 ${fmtN(t.coins)} • 🏦 ${fmtN(t.bank)}`,
+            { title: "Bank" },
+          );
+      },
+    ),
+    r("withdraw", { cat: "game", usage: "withdraw <amount|all>", desc: "Take coins out of the bank." }, async (e) => {
+      const t = m(e),
+        n = j(e.argv[0], t.bank);
+      if (n > t.bank) throw new UserError(`You only have ${fmtN(t.bank)} coins in the bank.`);
+      (t.bank -= n),
+        (t.coins += n),
+        u(e, t),
+        await e.reply(
+          `🏦 Withdrew *${fmtN(n)}*.
+👛 ${fmtN(t.coins)} • 🏦 ${fmtN(t.bank)}`,
+          { title: "Bank" },
+        );
+    }),
+    r(
+      ["transfer", "pay", "give"],
+      { cat: "game", usage: "transfer <@user> <amount>", desc: "Send coins to another player." },
+      async (e) => {
+        const t = T(e),
+          n = A(e, t);
+        if (n === e.senderNum) throw new UserError("You cannot pay yourself.");
+        const o = m(e),
+          a = e.argv.filter((l) => !l.startsWith("@") && !/^\+?\d{9,}$/.test(l))[0],
+          s = j(a, o.coins);
+        if (s > o.coins) throw new UserError(`You only have ${fmtN(o.coins)} coins in your wallet.`);
+        const i = m(e, n);
+        (o.coins -= s),
+          (i.coins += s),
+          u(e, o),
+          u(e, i, n),
+          await e.send({ text: `💸 *${o.name}* sent *${fmtN(s)}* coins to @${n}`, mentions: [t] });
+      },
+    ),
+    r("work", { cat: "game", desc: "Do a job for coins (every 30 minutes)." }, async (e) => {
+      const t = m(e);
+      k(t, "work", 30 * 6e4);
+      const n = [
+          "delivered parcels",
+          "fixed a laptop",
+          "tutored a student",
+          "washed cars",
+          "designed a poster",
+          "sold mandazi",
+          "walked dogs",
+          "coded a landing page",
+        ],
+        o = between(40, 140),
+        a = between(5, 15);
+      (t.coins += o),
+        (t.xp += a),
+        u(e, t),
+        await e.reply(
+          `💼 You ${pick(n)} and earned *${o}* coins and ${a} XP.
+👛 Wallet: ${fmtN(t.coins)}`,
+          { title: "Work" },
+        );
+    });
+  for (const [e, t, n, o, a] of [
+    ["weekly", 7 * 864e5, 500, 800, "Weekly"],
+    ["monthly", 30 * 864e5, 2e3, 3e3, "Monthly"],
+  ])
+    r(e, { cat: "game", desc: `Claim your ${e} coin bonus.` }, async (s) => {
+      const i = m(s);
+      k(i, e, t);
+      const l = between(n, o);
+      (i.coins += l),
+        (i.xp += l / 20),
+        u(s, i),
+        await s.reply(
+          `🎁 *${a} bonus:* +${fmtN(l)} coins!
+👛 Wallet: ${fmtN(i.coins)}`,
+          { title: a },
+        );
+    });
+  const D = c(
+    (e, t, n, o, a) =>
+      r(e, { cat: "game", desc: `${a} for coins. Better with a ${t} (see buy).` }, async (s) => {
+        const i = m(s);
+        k(i, e, n);
+        const l = (i.items[t] || 0) > 0 ? 1.6 : 1,
+          [p, y, $] = pick(o),
+          b = Math.round(between(y, $) * l);
+        (i.coins += b),
+          (i.xp += Math.ceil(b / 8)),
+          u(s, i),
+          await s.reply(
+            `${p} *+${b}* coins${l > 1 ? ` _(${t} bonus)_` : ""}
+👛 Wallet: ${fmtN(i.coins)}`,
+            { title: a },
+          );
+      }),
+    "gather",
+  );
+  D(
+    "fish",
+    "fishingrod",
+    45e3,
+    [
+      ["🐟 You caught a tilapia!", 10, 30],
+      ["🎣 A big Nile perch!", 30, 70],
+      ["👢 Only an old boot…", 0, 5],
+      ["🦈 A rare catch!", 80, 160],
+    ],
+    "Fishing",
+  ),
+    D(
+      "mine",
+      "pickaxe",
+      6e4,
+      [
+        ["⛏️ You found some copper.", 15, 40],
+        ["💎 A gemstone!", 60, 140],
+        ["🪨 Just rocks.", 0, 8],
+        ["🪙 A gold vein!", 90, 200],
+      ],
+      "Mining",
+    ),
+    D(
+      "farm",
+      "seeds",
+      9e4,
+      [
+        ["🌽 A good maize harvest.", 20, 55],
+        ["🍅 Juicy tomatoes!", 25, 60],
+        ["🐛 Pests ate most of it.", 0, 10],
+        ["🥭 A bumper mango crop!", 70, 150],
+      ],
+      "Farming",
+    ),
+    r(
+      "buy",
+      { cat: "game", usage: "buy <item> [amount]", desc: "Browse the item shop or buy something." },
+      async (e) => {
+        const t = (e.argv[0] || "").toLowerCase();
+        if (!t)
+          return e.reply(
+            `🛒 *ITEM SHOP*
+
+${Object.entries(SHOP).map(
+  ([i, l]) => `• *${i}* — ${l.price} coins
+   ${l.desc}`,
+).join(`
+`)}
+
+Buy: *${w(e)}buy fishingrod*`,
+            { title: "Shop" },
+          );
+        const n = SHOP[t];
+        if (!n) throw new UserError("Unknown item. Send *" + w(e) + "buy* to see the list.");
+        const o = Math.min(99, Math.max(1, Math.floor(Number(e.argv[1])) || 1)),
+          a = m(e),
+          s = n.price * o;
+        if (a.coins < s) throw new UserError(`You need ${fmtN(s)} coins (you have ${fmtN(a.coins)}).`);
+        (a.coins -= s),
+          (a.items[t] = (a.items[t] || 0) + o),
+          u(e, a),
+          await e.reply(
+            `✅ Bought *${o}× ${t}* for ${fmtN(s)} coins.
+👛 Wallet: ${fmtN(a.coins)}`,
+            { title: "Shop" },
+          );
+      },
+    ),
+    r(
+      "sell",
+      { cat: "game", usage: "sell <item> [amount]", desc: "Sell an item back for 60% of its price." },
+      async (e) => {
+        const t = (e.argv[0] || "").toLowerCase(),
+          n = SHOP[t],
+          o = m(e);
+        if (!n) throw new UserError(`Usage: *${w(e)}sell fishingrod*`);
+        const a = Math.min(o.items[t] || 0, e.argv[1] === "all" ? 99 : Math.max(1, Math.floor(Number(e.argv[1])) || 1));
+        if (!a) throw new UserError(`You do not have any ${t}.`);
+        const s = Math.floor(n.price * 0.6) * a;
+        (o.items[t] -= a),
+          o.items[t] || delete o.items[t],
+          (o.coins += s),
+          u(e, o),
+          await e.reply(`💰 Sold *${a}× ${t}* for ${fmtN(s)} coins.`, { title: "Shop" });
+      },
+    ),
+    r("use", { cat: "game", usage: "use <item>", desc: "Use an item: petfood, luckycharm or medkit." }, async (e) => {
+      const t = (e.argv[0] || "").toLowerCase(),
+        n = m(e);
+      if (!["petfood", "luckycharm", "medkit"].includes(t))
+        throw new UserError("You can use: petfood, luckycharm, medkit.");
+      if (!(n.items[t] > 0)) throw new UserError(`You do not have any ${t}. See *${w(e)}buy*.`);
+      let o;
+      if (t === "petfood") {
+        if (!n.pet) throw new UserError("You do not have a pet. Adopt one with *" + w(e) + "pet*.");
+        (n.pet.hunger = 100), (o = `🍖 ${n.pet.name} is full and happy!`);
+      }
+      t === "luckycharm" && ((n.luck += 3), (o = "🍀 Lucky charm active for your next 3 gambles.")),
+        t === "medkit" && ((n.shield += 1), (o = "🩹 Medkit ready: your next lost hunt/battle will cost no coins.")),
+        n.items[t]--,
+        n.items[t] || delete n.items[t],
+        u(e, n),
+        await e.reply(o, { title: "Item used" });
+    }),
+    r(
+      "trade",
+      { cat: "game", usage: "trade <@user> <item> [amount]", desc: "Give an item from your bag to another player." },
+      async (e) => {
+        const t = T(e),
+          n = A(e, t);
+        if (n === e.senderNum) throw new UserError("You cannot trade with yourself.");
+        const o = e.argv.filter((p) => !p.startsWith("@") && !/^\+?\d{9,}$/.test(p)),
+          a = (o[0] || "").toLowerCase(),
+          s = Math.max(1, Math.floor(Number(o[1])) || 1),
+          i = m(e);
+        if (!SHOP[a] || (i.items[a] || 0) < s) throw new UserError(`You do not have ${s}× ${a || "that item"}.`);
+        const l = m(e, n);
+        (i.items[a] -= s),
+          i.items[a] || delete i.items[a],
+          (l.items[a] = (l.items[a] || 0) + s),
+          u(e, i),
+          u(e, l, n),
+          await e.send({ text: `🤝 *${i.name}* gave *${s}× ${a}* to @${n}`, mentions: [t] });
+      },
+    );
+  const H = ["🐶 Dog", "🐱 Cat", "🦊 Fox", "🐉 Dragon", "🦅 Eagle", "🐺 Wolf"],
+    q = c((e) => (e.pet ? e.pet.level * 2 + Math.floor((e.pet.hunger || 0) / 25) : 0), "petPower"),
+    C = c((e) => e.level + q(e) + (e.inventory?.includes("Knight Blade") ? 2 : 0), "power");
+  r(
+    "pet",
+    { cat: "game", usage: "pet [name]", desc: "Adopt a pet (200 coins) or see how yours is doing." },
+    async (e) => {
+      const t = m(e);
+      if (!t.pet) {
+        if (t.coins < 200) throw new UserError(`Adopting a pet costs 200 coins (you have ${fmtN(t.coins)}).`);
+        return (
+          (t.coins -= 200),
+          (t.pet = {
+            type: pick(H),
+            name: (e.argv.join(" ") || "Buddy").slice(0, 20),
+            xp: 0,
+            level: 1,
+            hunger: 100,
+            fed: Date.now(),
+          }),
+          u(e, t),
+          e.reply(
+            `🎉 You adopted ${t.pet.type} named *${t.pet.name}*!
+Feed it with *${w(e)}feed* and level it up with *${w(e)}train*.`,
+            { title: "Pet" },
+          )
+        );
+      }
+      const n = (Date.now() - (t.pet.fed || Date.now())) / 36e5;
+      (t.pet.hunger = Math.max(0, Math.round(100 - n * 4))),
+        (t.pet.fed = Date.now()),
+        u(e, t),
+        await e.reply(
+          `${t.pet.type} *${t.pet.name}*
+⭐ Level ${t.pet.level} • ✨ ${t.pet.xp}/100 XP
+🍖 Hunger bar: ${t.pet.hunger}/100`,
+          { title: "Pet" },
+        );
+    },
+  ),
+    r("feed", { cat: "game", desc: "Feed your pet (10 coins, or use petfood)." }, async (e) => {
+      const t = m(e);
+      if (!t.pet) throw new UserError("You do not have a pet yet. Use *" + w(e) + "pet*.");
+      if (t.items.petfood > 0) t.items.petfood--, t.items.petfood || delete t.items.petfood;
+      else {
+        if (t.coins < 10) throw new UserError("Feeding costs 10 coins.");
+        t.coins -= 10;
+      }
+      (t.pet.hunger = 100),
+        (t.pet.fed = Date.now()),
+        u(e, t),
+        await e.reply(`🍖 ${t.pet.name} enjoyed the meal. Hunger: 100/100`, { title: "Pet" });
+    }),
+    r("train", { cat: "game", desc: "Train your pet to gain levels (every 5 minutes)." }, async (e) => {
+      const t = m(e);
+      if (!t.pet) throw new UserError("You do not have a pet yet. Use *" + w(e) + "pet*.");
+      k(t, "train", 5 * 6e4);
+      const n = between(15, 40);
+      t.pet.xp += n;
+      let o = "";
+      for (; t.pet.xp >= 100; )
+        (t.pet.xp -= 100),
+          t.pet.level++,
+          (o = `
+🎉 *${t.pet.name}* reached level ${t.pet.level}!`);
+      u(e, t), await e.reply(`🏋️ ${t.pet.name} trained hard: +${n} XP.${o}`, { title: "Pet" });
+    }),
+    r("battle", { cat: "game", desc: "Fight a random monster with your hunter and pet." }, async (e) => {
+      const t = m(e);
+      k(t, "battle", 45e3);
+      const n = pick([
+        ["Cave Troll", 3, 60],
+        ["Sand Wraith", 5, 90],
+        ["Iron Golem", 7, 140],
+        ["Storm Drake", 9, 220],
+      ]);
+      if (Y(t, C(t) + rnd(8) > n[1] + rnd(8), 0))
+        return (
+          (t.coins += n[2]),
+          (t.xp += n[2] / 2),
+          t.wins++,
+          u(e, t),
+          e.reply(
+            `⚔️ You defeated the *${n[0]}*!
+🪙 +${n[2]} coins • ✨ +${Math.floor(n[2] / 2)} XP`,
+            { title: "Battle" },
+          )
+        );
+      const a = t.shield > 0 ? 0 : Math.min(t.coins, between(10, 40));
+      t.shield > 0 && t.shield--,
+        (t.coins -= a),
+        t.losses++,
+        u(e, t),
+        await e.reply(
+          `💥 The *${n[0]}* was too strong.${a ? ` You dropped ${a} coins.` : " Your medkit saved your coins."}`,
+          { title: "Battle" },
+        );
+    }),
+    r(
+      ["challenge"],
+      {
+        cat: "game",
+        group: !0,
+        usage: "challenge <@user> [bet]",
+        desc: "Challenge a player to a duel. They accept with .duel",
+      },
+      async (e) => {
+        const t = T(e),
+          n = A(e, t);
+        if (n === e.senderNum) throw new UserError("You cannot challenge yourself.");
+        const o = m(e),
+          a = Math.min(500, Math.max(0, Math.floor(Number(e.argv.find((s) => /^\d{1,4}$/.test(s))) || 0)));
+        if (a > o.coins) throw new UserError(`You only have ${fmtN(o.coins)} coins.`);
+        (e.rt.duels = e.rt.duels || new Map()),
+          e.rt.duels.set(`${e.chat}:${n}`, {
+            from: e.senderNum,
+            fromJid: e.sender,
+            bet: a,
+            expires: Date.now() + 12e4,
+          }),
+          await e.send({
+            text: `⚔️ @${n}, *${o.name}* challenges you to a duel${a ? ` for *${a}* coins` : ""}!
+Send *${w(e)}duel* within 2 minutes to accept.`,
+            mentions: [t],
+          });
+      },
+    ),
+    r(
+      "duel",
+      { cat: "game", group: !0, usage: "duel", desc: "Accept a challenge made to you (see .challenge)." },
+      async (e) => {
+        const t = e.rt.duels?.get(`${e.chat}:${e.senderNum}`);
+        if (!t || t.expires < Date.now())
+          throw new UserError(`Nobody has challenged you here. Use *${w(e)}challenge @user 50* to challenge someone.`);
+        e.rt.duels.delete(`${e.chat}:${e.senderNum}`);
+        const n = m(e, t.from),
+          o = m(e);
+        if (t.bet > n.coins || t.bet > o.coins)
+          throw new UserError("One of you no longer has enough coins for that bet.");
+        const a = C(n) + rnd(10),
+          s = C(o) + rnd(10),
+          i = a >= s,
+          [l, p] = i ? [n, o] : [o, n];
+        (l.coins += t.bet),
+          (p.coins -= t.bet),
+          l.wins++,
+          p.losses++,
+          (l.xp += 25),
+          u(e, n, t.from),
+          u(e, o),
+          await e.send({
+            text: `🥊 *DUEL RESULT*
+${n.name}: ${a}  vs  ${o.name}: ${s}
+🏆 Winner: *${l.name}*${t.bet ? `  (+${t.bet} coins)` : ""}`,
+            mentions: [t.fromJid, e.sender].filter(Boolean),
+          });
+      },
+    ),
+    r(
+      "tournament",
+      {
+        cat: "game",
+        group: !0,
+        desc: "Simulate a tournament between the top players of this bot (once an hour per chat).",
+      },
+      async (e) => {
+        const t = e.get("eco:index", {}),
+          n = Object.entries(t)
+            .sort((l, p) => p[1].level - l[1].level || p[1].net - l[1].net)
+            .slice(0, 8);
+        if (n.length < 4)
+          throw new UserError(
+            "Not enough players yet. At least 4 people need to have used the economy commands (try *" +
+              w(e) +
+              "daily* and *" +
+              w(e) +
+              "work*).",
+          );
+        if (e.get(`tour:${e.chat}`, 0) > Date.now() - 36e5)
+          throw new UserError("A tournament already ran here in the last hour.");
+        e.set(`tour:${e.chat}`, Date.now());
+        let o = n.map(([l, p]) => ({ n: l, name: p.name, s: p.level }));
+        const a = [];
+        for (; o.length > 1; ) {
+          const l = [];
+          for (let p = 0; p < o.length; p += 2) {
+            const y = o[p],
+              $ = o[p + 1];
+            if (!$) {
+              l.push(y);
+              continue;
+            }
+            const b = y.s + rnd(8) >= $.s + rnd(8) ? y : $;
+            a.push(`${y.name} vs ${$.name} → *${b.name}*`), l.push(b);
+          }
+          o = l;
+        }
+        const s = o[0],
+          i = m(e, s.n);
+        (i.coins += 200),
+          i.wins++,
+          u(e, i, s.n),
+          await e.reply(
+            `🏆 *TOURNAMENT*
+
+${a.join(`
+`)}
+
+👑 Champion: *${s.name}* (+200 coins)`,
+            { title: "Tournament" },
+          );
+      },
+    ),
+    r("spin", { cat: "game", usage: "spin <bet>", desc: "Spin the wheel of fortune with a bet." }, async (e) => {
+      const t = m(e),
+        n = j(e.argv[0], Math.min(t.coins, 1e3), "bet");
+      if (n > t.coins) throw new UserError(`You only have ${fmtN(t.coins)} coins.`);
+      if (n > 1e3) throw new UserError("The maximum bet is 1000.");
+      const o = pick([
+          [0, "💀 BUST"],
+          [0, "💀 BUST"],
+          [0, "💀 BUST"],
+          [0.5, "😬 HALF"],
+          [1, "🙂 BREAK EVEN"],
+          [1.5, "😎 x1.5"],
+          [2, "🤑 x2"],
+          [5, "🎰 JACKPOT x5"],
+        ]),
+        s = Y(t, o[0] >= 1, n) && o[0] < 1 ? 1 : o[0],
+        i = Math.round(n * s) - n;
+      (t.coins += i),
+        i > 0 ? t.wins++ : i < 0 && t.losses++,
+        u(e, t),
+        await e.reply(
+          `🎡 ${o[1]}
+${i >= 0 ? "+" : ""}${fmtN(i)} coins
+👛 Wallet: ${fmtN(t.coins)}`,
+          { title: "Wheel of fortune" },
+        );
+    }),
+    r(
+      "lottery",
+      { cat: "game", desc: "Buy a 50-coin ticket. A 1 in 20 chance wins the growing jackpot." },
+      async (e) => {
+        const t = m(e);
+        if (t.coins < 50) throw new UserError("A ticket costs 50 coins.");
+        const n = Math.max(500, e.get("lottery:pot", 500));
+        if (((t.coins -= 50), Y(t, rnd(20) === 0, 50)))
+          return (
+            (t.coins += n + 50),
+            t.wins++,
+            e.set("lottery:pot", 500),
+            u(e, t),
+            e.reply(`🎉 *JACKPOT!* You won *${fmtN(n + 50)}* coins!`, { title: "Lottery" })
+          );
+        e.set("lottery:pot", n + 40),
+          t.losses++,
+          u(e, t),
+          await e.reply(`🎟️ No luck this time. The jackpot is now *${fmtN(n + 40)}* coins.`, { title: "Lottery" });
+      },
+    ),
+    r(["fortune", "fortunecookie"], { cat: "game", desc: "Open a fortune cookie." }, (e) =>
+      e.reply(
+        `🥠 ${pick(FORTUNES)}
+🍀 Lucky number: *${between(1, 99)}*`,
+        { title: "Fortune" },
+      ),
+    ),
+    r("motivation", { cat: "game", desc: "A short motivational line." }, (e) =>
+      e.reply(`💪 ${pick(MOTIVATION)}`, { title: "Motivation" }),
+    ),
+    r("advice", { cat: "game", desc: "A piece of random advice." }, async (e) => {
+      let t;
+      try {
+        t = (await getJson("https://api.adviceslip.com/advice", { timeout: 8e3 })).slip?.advice;
+      } catch {}
+      await e.reply(`💡 ${t || pick(MOTIVATION)}`, { title: "Advice" });
+    }),
+    N("coinflip", "flipcoin"),
+    N("rps", "rockpaperscissors");
+  const B = c(
+    (e, t) => `🃏 You: ${e.hand.join(" ")} = *${val(e.hand)}*
+🎩 Dealer: ${t ? e.dealer[0] + " ??" : e.dealer.join(" ") + " = *" + val(e.dealer) + "*"}`,
+    "show",
+  );
+  r(
+    "blackjack",
+    { cat: "game", usage: "blackjack <bet>", desc: "Play blackjack against the dealer. Reply hit or stand." },
+    async (e) => {
+      if (e.rt.games.has(e.chat)) throw new UserError("A game is already running in this chat. Finish it first.");
+      const t = m(e),
+        n = j(e.argv[0], Math.min(t.coins, 500), "bet");
+      if (n > t.coins) throw new UserError(`You only have ${fmtN(t.coins)} coins.`);
+      if (n > 500) throw new UserError("The maximum bet is 500.");
+      const o = cards(),
+        a = {
+          type: "x-bj",
+          player: e.senderNum,
+          bet: n,
+          deck: o,
+          hand: [o.pop(), o.pop()],
+          dealer: [o.pop(), o.pop()],
+          deadline: Date.now() + 9e4,
+        };
+      if ((e.rt.games.set(e.chat, a), val(a.hand) === 21)) return F(e, a);
+      await e.reply(
+        `${B(a, !0)}
+
+Reply *hit* or *stand* (90 seconds).`,
+        { title: `Blackjack — bet ${n}` },
+      );
+    },
+  );
+  async function F(e, t) {
+    for (e.rt.games.delete(e.chat); val(t.dealer) < 17; ) t.dealer.push(t.deck.pop());
+    const n = val(t.hand),
+      o = val(t.dealer),
+      a = m(e);
+    let s, i;
+    n > 21
+      ? ((s = -t.bet), (i = "💥 Bust! You lose."))
+      : n === 21 && t.hand.length === 2
+        ? o === 21 && t.dealer.length === 2
+          ? ((s = 0), (i = "🤝 Both have blackjack — push."))
+          : ((s = Math.floor(t.bet * 1.5)), (i = "🎉 Blackjack!"))
+        : o > 21 || n > o
+          ? ((s = t.bet), (i = "🏆 You win!"))
+          : n === o
+            ? ((s = 0), (i = "🤝 Push."))
+            : ((s = -t.bet), (i = "😔 Dealer wins.")),
+      (a.coins += s),
+      s > 0 ? a.wins++ : s < 0 && a.losses++,
+      u(e, a),
+      await e.reply(
+        `${B(t, !1)}
+
+${i} ${s >= 0 ? "+" : ""}${s} coins
+👛 Wallet: ${fmtN(a.coins)}`,
+        { title: "Blackjack" },
+      );
+  }
+  c(F, "finishBj"),
+    f.push({
+      name: "x-blackjack",
+      run: c(async (e) => {
+        const t = e.rt.games.get(e.chat);
+        if (!t || t.type !== "x-bj" || t.player !== e.senderNum || !e.fresh || !e.text) return !1;
+        const n = e.text.trim().toLowerCase();
+        return /^(hit|h)$/.test(n)
+          ? (t.hand.push(t.deck.pop()),
+            val(t.hand) >= 21
+              ? await F(e, t)
+              : await e.reply(
+                  `${B(t, !0)}
+
+Reply *hit* or *stand*.`,
+                  { title: "Blackjack" },
+                ),
+            !0)
+          : /^(stand|s)$/.test(n)
+            ? (await F(e, t), !0)
+            : !1;
+      }, "run"),
+    });
+  const S = c((e, t) => {
+      if (e.rt.games.has(e.chat))
+        throw new UserError("A game is already running in this chat. Finish it (or wait for it to time out) first.");
+      e.rt.games.set(e.chat, { ...t, deadline: Date.now() + (t.secs || 90) * 1e3 });
+    }, "startGame"),
+    P = c(async (e, t) => {
+      const n = m(e);
+      return (n.coins += t), n.wins++, (n.xp += 10), u(e, n), n;
+    }, "reward");
+  r(
+    "hangman",
+    { cat: "game", usage: "hangman [stop]", desc: "Guess the word letter by letter. Anyone in the chat can play." },
+    async (e) => {
+      if (/^(stop|end)$/i.test(e.args))
+        return e.rt.games.get(e.chat)?.type === "x-hang"
+          ? (e.rt.games.delete(e.chat), e.reply("Hangman stopped."))
+          : void 0;
+      S(e, { type: "x-hang", word: pick(WORDS), guessed: new Set(), lives: 6, secs: 180 });
+      const t = e.rt.games.get(e.chat);
+      await e.reply(
+        `🪢 *HANGMAN*
+
+${O(t)}
+
+❤️ Lives: ${t.lives}
+Send a *letter* (or the whole word). 3 minutes.`,
+        { title: "Hangman" },
+      );
+    },
+  );
+  const O = c((e) => [...e.word].map((t) => (e.guessed.has(t) ? t.toUpperCase() : "＿")).join(" "), "board");
+  r(
+    "mathgame",
+    { cat: "game", usage: "mathgame", desc: "First person to type the right answer wins coins." },
+    async (e) => {
+      const t = between(6, 40),
+        n = between(3, 20),
+        o = pick(["+", "-", "×"]),
+        a = o === "+" ? t + n : o === "-" ? t - n : t * n;
+      S(e, { type: "x-math", ans: String(a), secs: 30 }),
+        await e.reply(
+          `🧮 What is *${t} ${o} ${n}*?
+First correct answer wins (30 seconds).`,
+          { title: "Math game" },
+        );
+    },
+  ),
+    r(
+      "puzzle",
+      { cat: "game", usage: "puzzle", desc: "Number-sequence puzzle: what comes next? First correct answer wins." },
+      async (e) => {
+        const t = between(1, 9),
+          n = between(2, 7),
+          o = rnd(3);
+        let a, s;
+        o === 0
+          ? ((a = [0, 1, 2, 3].map((i) => t + n * i)), (s = t + n * 4))
+          : o === 1
+            ? ((a = [0, 1, 2, 3].map((i) => t * 2 ** i)), (s = t * 16))
+            : ((a = [0, 1, 2, 3].map((i) => (i + t) ** 2)), (s = (4 + t) ** 2)),
+          S(e, { type: "x-math", ans: String(s), secs: 60 }),
+          await e.reply(
+            `🧩 What comes next?
+*${a.join(", ")}, ?*
+First correct answer wins (60 seconds).`,
+            { title: "Puzzle" },
+          );
+      },
+    ),
+    r(
+      "scramble",
+      { cat: "game", usage: "scramble", desc: "Unscramble the word. First correct answer wins coins." },
+      async (e) => {
+        const t = pick(WORDS);
+        let n;
+        do n = [...t].sort(() => rnd(3) - 1).join("");
+        while (n === t);
+        S(e, { type: "x-scr", word: t, secs: 45 }),
+          await e.reply(
+            `🔀 Unscramble: *${n.toUpperCase()}*
+First correct answer wins (45 seconds).`,
+            { title: "Scramble" },
+          );
+      },
+    ),
+    f.push({
+      name: "x-wordgames",
+      run: c(async (e) => {
+        const t = e.rt.games.get(e.chat);
+        if (
+          !t ||
+          !["x-hang", "x-math", "x-scr"].includes(t.type) ||
+          !e.fresh ||
+          !e.text ||
+          e.text.startsWith(e.prefix || ".")
+        )
+          return !1;
+        const n = e.text.trim().toLowerCase();
+        if (t.type === "x-math" && n === t.ans) {
+          e.rt.games.delete(e.chat);
+          const o = await P(e, 25);
+          return await e.reply(`✅ Correct, *${o.name}*! +25 coins`, { title: "Winner" }), !0;
+        }
+        if (t.type === "x-scr" && n === t.word) {
+          e.rt.games.delete(e.chat);
+          const o = await P(e, 30);
+          return (
+            await e.reply(`✅ *${t.word.toUpperCase()}* — well done, *${o.name}*! +30 coins`, { title: "Winner" }), !0
+          );
+        }
+        if (t.type === "x-hang") {
+          if (!/^[a-z]+$/.test(n) || t.guessed.has(n)) return !1;
+          if (
+            (n.length > 1
+              ? n === t.word
+                ? [...t.word].forEach((a) => t.guessed.add(a))
+                : t.lives--
+              : (t.guessed.add(n), t.word.includes(n) || t.lives--),
+            [...t.word].every((a) => t.guessed.has(a)))
+          ) {
+            e.rt.games.delete(e.chat);
+            const a = await P(e, 40);
+            await e.reply(`🎉 *${t.word.toUpperCase()}* — solved by *${a.name}*! +40 coins`, { title: "Hangman" });
+          } else
+            t.lives <= 0
+              ? (e.rt.games.delete(e.chat),
+                await e.reply(`💀 Out of lives! The word was *${t.word.toUpperCase()}*.`, { title: "Hangman" }))
+              : await e.reply(
+                  `${O(t)}
+❤️ Lives: ${t.lives}`,
+                  { title: "Hangman" },
+                );
+          return !0;
+        }
+        return !1;
+      }, "run"),
+    }),
+    v.push({
+      name: "x-games-timeout",
+      run: c(async (e) => {
+        for (const [t, n] of [...e.rt.games.entries()])
+          if (String(n.type).startsWith("x-") && Date.now() >= n.deadline) {
+            e.rt.games.delete(t);
+            try {
+              await e.sendTo(t, {
+                text: e.frame(
+                  `⌛ Time is up!${n.word ? ` The word was *${n.word.toUpperCase()}*.` : n.ans ? ` The answer was *${n.ans}*.` : ""}`,
+                ),
+              });
+            } catch {}
+          }
+      }, "run"),
+    });
+  const W = c(
+    (e, t, n, o, a) =>
+      r(e, { cat: "game", desc: a }, async (s) => {
+        const i = Object.values(s.get("eco:index", {}));
+        if (!i.length)
+          throw new UserError(`Nobody is ranked yet. Play with *${w(s)}daily*, *${w(s)}work* or *${w(s)}hunt* first.`);
+        const l = i.sort((p, y) => y[t] - p[t]).slice(0, 10);
+        await s.reply(
+          l.map((p, y) => `${["🥇", "🥈", "🥉"][y] || `${y + 1}.`} *${p.name}* — ${o(p)}`).join(`
+`),
+          { title: n },
+        );
+      }),
+    "rank",
+  );
+  W("highscores", "net", "Richest players", (e) => `${fmtN(e.net)} coins`, "The richest players on this bot."),
+    W("winners", "wins", "Top winners", (e) => `${e.wins} wins`, "Players with the most wins."),
+    W(
+      "losers",
+      "losses",
+      "Most losses",
+      (e) => `${e.losses} losses`,
+      "Players with the most losses (a friendly roast).",
+    );
+  const L = c((e) => SIGNS.find((t) => t[0] === String(e || "").toLowerCase()), "signArg");
+  r(
+    "zodiac",
+    {
+      cat: "game",
+      usage: "zodiac <month> <day>  (e.g. zodiac 7 23)",
+      desc: "Find your zodiac sign from your birthday.",
+    },
+    async (e) => {
+      const [t, n] = e.argv.map(Number);
+      if (!(t >= 1 && t <= 12 && n >= 1 && n <= 31))
+        throw new UserError(`Usage: *${w(e)}zodiac 7 23* (month then day)`);
+      const o = signOf(t, n);
+      await e.reply(`${o[1]} You are *${o[0][0].toUpperCase() + o[0].slice(1)}*.`, { title: "Zodiac" });
+    },
+  ),
+    r(
+      "horoscope",
+      {
+        cat: "game",
+        heavy: !0,
+        usage: "horoscope <sign>",
+        desc: "A fun daily horoscope for a sign (for entertainment only).",
+      },
+      async (e) => {
+        const t = L(e.argv[0]);
+        if (!t) throw new UserError(`Usage: *${w(e)}horoscope leo* — signs: ${SIGNS.map((o) => o[0]).join(", ")}`);
+        const n = await require("./ai").ask(
+          "gpt",
+          `Write a short, upbeat, general horoscope for ${t[0]} for today in 3 sentences. Make no medical, financial or legal predictions. End with a lucky number and colour.`,
+        );
+        await e.reply(
+          `${t[1]} *${t[0].toUpperCase()}*
+
+${n.text}
+
+_For entertainment only._`,
+          { title: "Horoscope" },
+        );
+      },
+    ),
+    r(
+      "compatibility",
+      { cat: "game", usage: "compatibility <sign> <sign>", desc: "Fun zodiac compatibility score for two signs." },
+      async (e) => {
+        const t = L(e.argv[0]),
+          n = L(e.argv[1]);
+        if (!t || !n) throw new UserError(`Usage: *${w(e)}compatibility leo libra*`);
+        const a = 40 + (crypto.createHash("md5").update([t[0], n[0]].sort().join("+")).digest()[0] % 61);
+        await e.reply(
+          `${t[1]} ${t[0]} + ${n[1]} ${n[0]}
+💞 Compatibility: *${a}%*
+${a > 85 ? "A cosmic match!" : a > 65 ? "Good chemistry." : a > 50 ? "Needs some effort, but possible." : "Opposites… sometimes that works too."}
+
+_Just for fun._`,
+          { title: "Compatibility" },
+        );
+      },
+    ),
+    r(
+      "birthday",
+      {
+        cat: "game",
+        usage: "birthday <day> <month> [year]",
+        desc: "Days until your next birthday (and your age if you add the year).",
+      },
+      async (e) => {
+        const [t, n, o] = e.argv.map(Number);
+        if (!(n >= 1 && n <= 12 && t >= 1 && t <= 31))
+          throw new UserError(`Usage: *${w(e)}birthday 23 7 2001* (day month year)`);
+        const a = new Date();
+        let s = new Date(a.getFullYear(), n - 1, t);
+        s < new Date(a.getFullYear(), a.getMonth(), a.getDate()) && (s = new Date(a.getFullYear() + 1, n - 1, t));
+        const i = Math.round((s - new Date(a.getFullYear(), a.getMonth(), a.getDate())) / 864e5),
+          l = signOf(n, t);
+        await e.reply(
+          `🎂 ${i === 0 ? "*Happy birthday today!* 🎉" : `Your next birthday is in *${i} day(s)*.`}${
+            o > 1900
+              ? `
+🎈 Turning *${s.getFullYear() - o}*`
+              : ""
+          }
+${l[1]} ${l[0]}`,
+          { title: "Birthday" },
+        );
+      },
+    );
+  for (const [e, [t, n]] of Object.entries(REACT))
+    r(e, { cat: "game", heavy: !0, usage: `${e} [@user]`, desc: `Send a ${e} animation to someone.` }, async (o) => {
+      const a = o.targets?.(!0)?.[0],
+        s = o.name || "Someone",
+        i = a ? "@" + A(o, a) : "everyone",
+        p = (await getJson(`https://nekos.best/api/v2/${n}`, { timeout: 12e3 })).results?.[0]?.url;
+      if (!p) throw new UserError("The animation service did not answer. Try again in a moment.");
+      const y = (await U.download(p)).buffer,
+        $ = await U.ff(y, {
+          inExt: "gif",
+          outExt: "mp4",
+          args: ["-movflags", "faststart", "-pix_fmt", "yuv420p", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2"],
+        });
+      await o.video($, `*${s}* ${t} ${i}`, { gifPlayback: !0, mentions: a ? [a] : [] });
+    });
+  const M = c(
+    (e, t, n, o) =>
+      r(e, { cat: "game", heavy: !0, desc: `A random ${e} picture.` }, async (a) => {
+        const s = await getJson(t, { timeout: 12e3 }),
+          i = n(s);
+        if (!i) throw new UserError("The picture service did not answer. Try again in a moment.");
+        await a.image((await U.download(i)).buffer, o);
+      }),
+    "imgFrom",
+  );
+  N("dogpic", "dog"),
+    M("fox", "https://randomfox.ca/floof/", (e) => e.image, "🦊 Fox"),
+    M("bird", "https://some-random-api.com/img/bird", (e) => e.link, "🐦 Bird"),
+    M("panda", "https://some-random-api.com/img/panda", (e) => e.link, "🐼 Panda"),
+    M("waifu", "https://api.waifu.pics/sfw/waifu", (e) => e.url, "✨ Waifu"),
+    M("neko", "https://api.waifu.pics/sfw/neko", (e) => e.url, "🐱 Neko"),
+    r("animal", { cat: "game", heavy: !0, desc: "A random animal picture (dog, fox, bird or panda)." }, async (e) =>
+      g.get(pick(["dog", "fox", "bird", "panda"])).run(e),
+    ),
+    r(
+      ["emojify", "textemoji"],
+      { cat: "sticker", usage: "emojify <text>", desc: "Turn text into emoji letters." },
+      (e) => {
+        const t = e.input().trim();
+        if (!t) throw new UserError(`Usage: *${w(e)}emojify hello*`);
+        return e.reply(emojify(t.slice(0, 60)));
+      },
+    ),
+    r(
+      "emojiinfo",
+      { cat: "sticker", usage: "emojiinfo <emoji>", desc: "Unicode code points of an emoji." },
+      async (e) => {
+        const t = e.input().trim();
+        if (!t) throw new UserError(`Usage: *${w(e)}emojiinfo 😀*`);
+        await e.reply(
+          `${t}
+Code points: ${[...t]
+            .slice(0, 12)
+            .map((n) => "U+" + n.codePointAt(0).toString(16).toUpperCase())
+            .join(" ")}
+Length: ${[...t].length} code point(s)`,
+          { title: "Emoji info" },
+        );
+      },
+    ),
+    r("emojiheart", { cat: "sticker", desc: "A heart made of emoji." }, (e) => {
+      const t = e.argv[0] || pick(["❤️", "💖", "💜", "💙", "💚"]),
+        n = ["  ##   ##  ", " ######## ", " ######## ", "  ######  ", "   ####   ", "    ##    "];
+      return e.reply(
+        n.map((o) => [...o].map((a) => (a === "#" ? t : "⬜")).join("")).join(`
+`),
+      );
+    }),
+    r("emojiwave", { cat: "sticker", desc: "A wave of emoji." }, (e) => {
+      const t = e.argv[0] || "🌊";
+      return e.reply(
+        [0, 1, 2, 3, 2, 1, 0].map((n) => "⬜".repeat(n) + t + "⬜".repeat(3 - n)).join(`
+`),
+      );
+    }),
+    r("emojiroll", { cat: "sticker", desc: "Roll three random emoji." }, (e) =>
+      e.reply(Array.from({ length: 3 }, () => pick([..."🍒🍋🔔💎7️⭐🍀🎲"])).join(" ")),
+    );
+}),
+  (module.exports.helpers = { val, emojify, signOf });

@@ -1,0 +1,530 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var D = Object.defineProperty;
+var c = (r, u) => D(r, "name", { value: u, configurable: !0 });
+const fs = require("fs"),
+  os = require("os"),
+  path = require("path"),
+  U = require("../lib/util"),
+  { UserError, bold } = U,
+  { requireHost } = require("../lib/host"),
+  DOWNLOADERS = new Set([
+    "play",
+    "song",
+    "ytmp3",
+    "yta",
+    "ytv",
+    "video",
+    "tiktok",
+    "insta",
+    "fb",
+    "twitter",
+    "pinterest",
+    "reddit",
+    "mediafire",
+    "spotify",
+    "gdrive",
+    "apk",
+    "story",
+    "download",
+    "upload",
+    "ytmp4",
+  ]),
+  day = c(() => new Date().toISOString().slice(0, 10), "day"),
+  mask = c((r) => (String(r).length > 6 ? String(r).slice(0, 3) + "•••" + String(r).slice(-3) : "•••"), "mask"),
+  dur = c((r) => {
+    r = Math.floor(r);
+    const u = Math.floor(r / 86400),
+      d = Math.floor((r % 86400) / 3600),
+      p = Math.floor((r % 3600) / 60);
+    return `${u ? u + "d " : ""}${d ? d + "h " : ""}${p}m ${r % 60}s`;
+  }, "dur"),
+  mem = c(() => {
+    const r = process.memoryUsage();
+    return `RSS ${U.fmtBytes(r.rss)} • heap ${U.fmtBytes(r.heapUsed)}/${U.fmtBytes(r.heapTotal)}`;
+  }, "mem");
+function dirSize(r, u = 0) {
+  let d = 0,
+    p = 0;
+  try {
+    for (const n of fs.readdirSync(r, { withFileTypes: !0 })) {
+      const w = path.join(r, n.name);
+      if (n.isDirectory() && u < 4) {
+        const g = dirSize(w, u + 1);
+        (d += g.total), (p += g.files);
+      } else n.isFile() && ((d += fs.statSync(w).size), p++);
+    }
+  } catch {}
+  return { total: d, files: p };
+}
+c(dirSize, "dirSize");
+async function loopLag(r = 5) {
+  const u = [];
+  for (let d = 0; d < r; d++) {
+    const p = process.hrtime.bigint();
+    await new Promise((n) => setImmediate(n)), u.push(Number(process.hrtime.bigint() - p) / 1e6);
+  }
+  return u;
+}
+c(loopLag, "loopLag"),
+  (module.exports = ({ def: r, alias: u, registry: d, hooks: p }) => {
+    const n = c((e, s, t) => {
+        const o = [].concat(e).filter((a) => !d.has(a.toLowerCase()));
+        o.length && r(o, s, t);
+      }, "def"),
+      w = c((e, ...s) => {
+        if (!d.has(e)) return;
+        const t = s.filter((o) => !d.has(o.toLowerCase()));
+        t.length && u(e, ...t);
+      }, "alias"),
+      g = c((e) => e.var("PREFIX"), "P"),
+      h = c((e, s) => (requireHost(e), s()), "host");
+    p.push({
+      name: "x-usage",
+      priority: -100,
+      run: c(async (e) => {
+        try {
+          if (!e.fresh || e.chat === "status@broadcast") return !1;
+          const s = e.rt,
+            t = (s.usage ||= { msgs: 0, cmds: 0, recent: [], users: null, dirty: !1, flushed: 0 });
+          t.users || (t.users = e.get("usage:users", {}));
+          const o = String(e.text || ""),
+            a = e.prefix || ".",
+            l =
+              o.startsWith(a) && /^[a-z0-9]/i.test(o.slice(a.length))
+                ? o.slice(a.length).split(/\s+/)[0].toLowerCase()
+                : null;
+          t.msgs++,
+            l && t.cmds++,
+            e.senderNum &&
+              !e.fromMe &&
+              (!(e.senderNum in t.users) && Object.keys(t.users).length < 2e4 && (t.dirty = !0),
+              (t.users[e.senderNum] = Date.now())),
+            l &&
+              (t.recent.push({ t: Date.now(), cmd: l, g: e.isGroup, who: e.senderNum }),
+              t.recent.length > 40 && t.recent.shift()),
+            e.update("usage:totals", { msgs: 0, cmds: 0, byCmd: {}, since: Date.now() }, (i) => {
+              i.msgs++,
+                l &&
+                  (i.cmds++,
+                  (l in i.byCmd || Object.keys(i.byCmd).length < 500) && (i.byCmd[l] = (i.byCmd[l] || 0) + 1));
+            }),
+            e.update("usage:day:" + day(), { msgs: 0, cmds: 0, byCmd: {} }, (i) => {
+              i.msgs++, l && (i.cmds++, (i.byCmd[l] = (i.byCmd[l] || 0) + 1));
+            }),
+            t.dirty &&
+              Date.now() - t.flushed > 6e4 &&
+              (e.set("usage:users", t.users), (t.flushed = Date.now()), (t.dirty = !1)),
+            !e.isGroup &&
+              !e.fromMe &&
+              e.chat.endsWith("@s.whatsapp.net") &&
+              e.update("statusAudience", {}, (i) => {
+                i[e.chat] = Date.now();
+                const $ = Object.keys(i);
+                $.length > 600 && delete i[$.sort((C, j) => i[C] - i[j])[0]];
+              });
+        } catch {}
+        return !1;
+      }, "run"),
+    });
+    const y = c((e) => e.get("usage:totals", { msgs: 0, cmds: 0, byCmd: {}, since: Date.now() }), "totals"),
+      v = c((e) => e.get("usage:day:" + day(), { msgs: 0, cmds: 0, byCmd: {} }), "today"),
+      S = c(
+        (e, s = 10) =>
+          Object.entries(e)
+            .sort((t, o) => o[1] - t[1])
+            .slice(0, s),
+        "top",
+      );
+    n(
+      ["totalmessages", "messagestats"],
+      { cat: "stats", desc: "How many messages this bot has seen (today and since counting began)." },
+      async (e) => {
+        const s = y(e),
+          t = v(e);
+        await e.reply(
+          `💬 Today: *${t.msgs.toLocaleString("en-US")}* messages (${t.cmds} commands)
+📊 Since ${new Date(s.since).toISOString().slice(0, 10)}: *${s.msgs.toLocaleString("en-US")}* messages (${s.cmds.toLocaleString("en-US")} commands)
+🔁 Since last restart: ${(e.rt.usage?.msgs || 0).toLocaleString("en-US")}`,
+          { title: "Messages" },
+        );
+      },
+    ),
+      n(
+        ["totalcommands", "commandcount"],
+        { cat: "stats", desc: "How many commands the bot has, and how many were used." },
+        async (e) => {
+          const s = new Set(),
+            t = {};
+          for (const a of d.values()) s.has(a) || (s.add(a), (t[a.cat] = (t[a.cat] || 0) + 1));
+          const o = y(e);
+          await e.reply(
+            `🧩 *${s.size}* commands in *${Object.keys(t).length}* categories (${d.size} names with aliases)
+▶️ Used so far: *${o.cmds.toLocaleString("en-US")}* times • ${Object.keys(o.byCmd).length} different commands
+
+${Object.entries(t)
+  .sort((a, m) => m[1] - a[1])
+  .slice(0, 12)
+  .map(([a, m]) => `• ${a}: ${m}`).join(`
+`)}`,
+            { title: "Commands" },
+          );
+        },
+      ),
+      n(
+        ["commandstats", "usage", "analytics"],
+        { cat: "stats", usage: "commandstats", desc: "Most used commands today and all-time." },
+        async (e) => {
+          const s = y(e),
+            t = v(e),
+            o = c(
+              (a) =>
+                S(a).map(([m, l], i) => `${i + 1}. *${g(e)}${m}* — ${l}`).join(`
+`) || "—",
+              "fmt",
+            );
+          await e.reply(
+            `📅 *Today* (${t.cmds} commands)
+${o(t.byCmd)}
+
+🏆 *All-time* (${s.cmds.toLocaleString("en-US")})
+${o(s.byCmd)}`,
+            { title: "Command stats" },
+          );
+        },
+      ),
+      n(
+        ["activity", "activitylog"],
+        { cat: "stats", owner: !0, desc: "The most recent commands run (numbers are partly hidden)." },
+        async (e) => {
+          const s = (e.rt.usage?.recent || []).slice(-15).reverse();
+          await e.reply(
+            s.length
+              ? s.map(
+                  (t) =>
+                    `🕒 ${new Date(t.t).toLocaleTimeString("en-GB", { timeZone: e.tz(), hour: "2-digit", minute: "2-digit", second: "2-digit" })} • *${g(e)}${t.cmd}* • ${t.g ? "group" : "private"} • ${mask(t.who)}`,
+                ).join(`
+`)
+              : "No commands since the last restart.",
+            { title: "Recent activity" },
+          );
+        },
+      ),
+      n(
+        ["users", "totalusers", "userstats"],
+        { cat: "stats", desc: "How many different people have messaged the bot (since counting began)." },
+        async (e) => {
+          const s = e.rt.usage?.users || e.get("usage:users", {}),
+            t = Object.values(s),
+            o = Date.now(),
+            a = c((m) => t.filter((l) => o - l < m).length, "within");
+          await e.reply(
+            `👥 Known users: *${t.length.toLocaleString("en-US")}*
+🟢 Active last 24h: *${a(864e5)}*
+📆 Last 7 days: *${a(7 * 864e5)}*
+🗓️ Last 30 days: *${a(30 * 864e5)}*`,
+            { title: "Users" },
+          );
+        },
+      ),
+      n("totaldownloads", { cat: "stats", desc: "How many download commands have been used." }, async (e) => {
+        const s = y(e),
+          t = Object.entries(s.byCmd)
+            .filter(([o]) => DOWNLOADERS.has(o))
+            .reduce((o, [, a]) => o + a, 0);
+        await e.reply(
+          `📥 Download commands used: *${t.toLocaleString("en-US")}*
+${S(Object.fromEntries(Object.entries(s.byCmd).filter(([o]) => DOWNLOADERS.has(o))), 5).map(
+  ([o, a]) => `• ${g(e)}${o}: ${a}`,
+).join(`
+`)}`,
+          { title: "Downloads" },
+        );
+      }),
+      n("totalgroups", { cat: "stats", owner: !0, desc: "How many groups this account is in." }, async (e) => {
+        const s = await e.sock.groupFetchAllParticipating().catch(() => null);
+        if (!s) throw new UserError("Could not read the group list right now.");
+        const t = Object.values(s),
+          o = t.reduce((a, m) => a + (m.participants?.length || 0), 0);
+        await e.reply(
+          `👥 In *${t.length}* groups with ${o.toLocaleString("en-US")} member slots in total.
+🛡️ Admin in ${t.filter((a) => a.participants?.some((m) => [e.sock.user?.id, e.sock.user?.lid].filter(Boolean).some((l) => e.jidUser(l) === e.jidUser(m.id)) && m.admin)).length}`,
+          { title: "Groups" },
+        );
+      }),
+      n(
+        ["connection", "connectioninfo", "connectionstatus", "botstatus", "pairingstatus", "sessioninfo"],
+        { cat: "stats", owner: !0, desc: "Connection state of this WhatsApp session." },
+        async (e) => {
+          const s = e.entry || {},
+            t = e.sock?.user || {};
+          await e.reply(
+            `${s.connected === !1 ? "🔴 Disconnected" : "🟢 Connected"}
+📱 Number: +${mask(e.jidUser(t.id || s.phone || ""))}
+🏷️ Name: ${t.name || "—"}
+🔌 Socket: ${["connecting", "open", "closing", "closed"][e.sock?.ws?.readyState] || "unknown"}
+⏱️ Bot uptime: ${dur((Date.now() - (e.rt.started || Date.now())) / 1e3)}
+🧠 ${mem()}`,
+            { title: "Connection" },
+          );
+        },
+      ),
+      n("botinfo", { cat: "stats", desc: "Everything about this bot at a glance." }, async (e) => {
+        const s = new Set(d.values()),
+          t = y(e);
+        await e.reply(
+          `🤖 *${e.var("BOT_NAME") || process.env.BOT_NAME || "TREVIX XD"}* v${require("../package.json").version}
+📌 Prefix: ${g(e)} • Mode: ${e.var("MODE")}
+🧩 ${s.size} commands
+💬 ${t.msgs.toLocaleString("en-US")} messages seen
+⏱️ Up ${dur((Date.now() - (e.rt.started || Date.now())) / 1e3)}
+🟢 Node ${process.version}`,
+          { title: "Bot info" },
+        );
+      }),
+      n("performance", { cat: "stats", desc: "Event-loop lag, memory and CPU load right now." }, async (e) => {
+        const s = await loopLag(),
+          t = process.cpuUsage(),
+          o = process.hrtime.bigint();
+        await U.sleep(400);
+        const a = process.cpuUsage(t),
+          m = ((a.user + a.system) / (Number(process.hrtime.bigint() - o) / 1e3)) * 100,
+          l = s.reduce((i, $) => i + $, 0) / s.length;
+        await e.reply(
+          `${l < 10 ? "🟢" : l < 50 ? "🟡" : "🔴"} Event-loop lag: *${l.toFixed(1)} ms* (max ${Math.max(...s).toFixed(1)})
+⚙️ Bot CPU: *${m.toFixed(1)}%*
+🧠 ${mem()}
+📈 System load: ${os
+            .loadavg()
+            .map((i) => i.toFixed(2))
+            .join(" / ")}`,
+          { title: "Performance" },
+        );
+      }),
+      n("cacheinfo", { cat: "stats", owner: !0, desc: "Sizes of the bot's in-memory caches." }, async (e) => {
+        const s = Object.entries(e.rt)
+          .filter(([, t]) => t instanceof Map || t instanceof Set || Array.isArray(t))
+          .map(([t, o]) => `• ${t}: ${o.size ?? o.length}`);
+        await e.reply(
+          `${
+            s.join(`
+`) || "No caches yet."
+          }
+
+🧠 ${mem()}
+Clear them with *${g(e)}clearcache*`,
+          { title: "Caches" },
+        );
+      }),
+      n("disk", { cat: "stats", desc: "Free disk space where the bot runs (server operator)." }, (e) =>
+        h(e, async () => {
+          const s = fs.statfsSync(process.cwd()),
+            t = s.blocks * s.bsize,
+            o = s.bavail * s.bsize;
+          await e.reply(
+            `💽 Total: *${U.fmtBytes(t)}*
+🟢 Free: *${U.fmtBytes(o)}* (${((o / t) * 100).toFixed(1)}%)
+📦 Used: ${U.fmtBytes(t - o)}`,
+            { title: "Disk" },
+          );
+        }),
+      ),
+      n(
+        ["host", "server", "serverinfo"],
+        { cat: "stats", desc: "Where and on what the bot runs (server operator)." },
+        (e) =>
+          h(e, async () => {
+            let s = "";
+            try {
+              s = require("../lib/platform").getHostingPlatform?.() || "";
+            } catch {}
+            await e.reply(
+              `🖥️ ${os.type()} ${os.release()} • ${os.arch()}
+☁️ Platform: ${s || "unknown"}
+⚙️ ${os.cpus().length} cores • ${os.cpus()[0]?.model || ""}
+🧠 Memory: ${U.fmtBytes(os.totalmem() - os.freemem())} used of ${U.fmtBytes(os.totalmem())}
+🟢 Node ${process.version}
+⏱️ Host up ${dur(os.uptime())}`,
+              { title: "Server" },
+            );
+          }),
+      ),
+      n("processes", { cat: "stats", desc: "The bot process: id, versions, memory, uptime (server operator)." }, (e) =>
+        h(e, async () => {
+          await e.reply(
+            `🧾 PID ${process.pid} (parent ${process.ppid})
+🟢 Node ${process.version} • V8 ${process.versions.v8}
+⏱️ Process up ${dur(process.uptime())}
+🧠 ${mem()}
+📂 Open handles: ${process._getActiveHandles?.().length ?? "?"}`,
+            { title: "Process" },
+          );
+        }),
+      ),
+      n("gc", { cat: "stats", desc: "Run garbage collection now (needs node --expose-gc) (server operator)." }, (e) =>
+        h(e, async () => {
+          if (typeof global.gc != "function")
+            throw new UserError(
+              "Garbage collection is not exposed. Start the bot with *node --expose-gc server.js* to use this.",
+            );
+          const s = process.memoryUsage().heapUsed;
+          global.gc();
+          const t = process.memoryUsage().heapUsed;
+          await e.reply(
+            `🧹 Freed ${U.fmtBytes(Math.max(0, s - t))}
+🧠 ${mem()}`,
+            { title: "Garbage collection" },
+          );
+        }),
+      ),
+      n(
+        ["storage", "totalstorage", "databaseinfo", "backupinfo"],
+        { cat: "stats", desc: "How much space the bot's data and backups use (server operator)." },
+        (e) =>
+          h(e, async () => {
+            const s = process.cwd(),
+              t = ["data", "sessions", "backups", "logs", "downloads", "tmp"]
+                .map((o) => [o, dirSize(path.join(s, o))])
+                .filter(([, o]) => o.files);
+            await e.reply(
+              `${
+                t.map(([o, a]) => `📁 ${o}: *${U.fmtBytes(a.total)}* (${a.files} files)`).join(`
+`) || "No data folders found."
+              }
+
+_Folder: ${path.basename(s)}_`,
+              { title: "Storage" },
+            );
+          }),
+      ),
+      n(
+        "totalconnections",
+        { cat: "stats", desc: "How many WhatsApp numbers this server is running (server operator)." },
+        (e) =>
+          h(e, async () => {
+            const s = require("../lib/bot").liveSessions?.(),
+              t = s?.size ?? s?.length ?? 0;
+            await e.reply(`🔗 *${t}* live session(s) on this server.`, { title: "Connections" });
+          }),
+      ),
+      n(
+        ["warninglogs", "warnlogs"],
+        { cat: "stats", desc: "Recent warnings from the server log (server operator)." },
+        (e) =>
+          h(e, async () => {
+            const { LOG_RING: s } = require("../lib/bot"),
+              t = s
+                .filter((o) => /warn/i.test(o.level || o.severity || ""))
+                .slice(-12)
+                .reverse();
+            await e.reply(
+              t.length
+                ? t.map(
+                    (o) =>
+                      `⚠️ ${new Date(o.at || o.time || Date.now()).toISOString().slice(11, 19)} ${String(o.message || o.msg || "").slice(0, 110)}`,
+                  ).join(`
+`)
+                : "✅ No warnings in the recent log.",
+              { title: "Warnings" },
+            );
+          }),
+      ),
+      n("clearlogs", { cat: "stats", desc: "Empty the in-memory log view (server operator)." }, (e) =>
+        h(e, async () => {
+          const { LOG_RING: s } = require("../lib/bot"),
+            t = s.length;
+          (s.length = 0), await e.reply(`🧹 Cleared ${t} log lines from memory.`);
+        }),
+      );
+    const f = c((e, s, t) => {
+      const o = d.get(s);
+      if (!o) throw new UserError(`The ${s} command is not available.`);
+      return o.run(
+        Object.assign(Object.create(e), {
+          cmd: s,
+          args: t,
+          argv: t.split(/\s+/).filter(Boolean),
+          input: c(() => t, "input"),
+        }),
+      );
+    }, "delegate");
+    n("addtask", { cat: "bot", owner: !0, usage: "addtask <text>", desc: "Add an item to your to-do list." }, (e) =>
+      f(e, "task", `add ${e.input()}`),
+    ),
+      n(
+        "deltask",
+        { cat: "bot", owner: !0, usage: "deltask <number>", desc: "Remove an item from your to-do list." },
+        (e) => f(e, "task", `del ${e.input()}`),
+      ),
+      n(["tasks", "tasklist"], { cat: "bot", owner: !0, desc: "Show your to-do list." }, (e) => f(e, "task", "list")),
+      n(
+        ["cron", "scheduler"],
+        {
+          cat: "bot",
+          owner: !0,
+          usage: "cron daily 08:00 <message> • cron (list)",
+          desc: "Schedule a message (same as .setschedule) or list them.",
+        },
+        (e) => (e.input().trim() ? f(e, "setschedule", e.input()) : f(e, "getschedule", "")),
+      );
+    async function k(e, s, t) {
+      const o = await require("../lib/statusaudience").collect(e);
+      if (!o.list.length) throw new UserError("I do not know who should see the status yet.");
+      await e.sock
+        .sendMessage("status@broadcast", s, { statusJidList: o.list, backgroundColor: s.backgroundColor, font: s.font })
+        .catch((a) => {
+          throw new UserError(`WhatsApp refused the status (${String(a.message).slice(0, 80)}).`);
+        }),
+        await e.reply(
+          `✅ ${t} status posted.
+👥 Visible to *${o.total}* people (${o.chats} chats, ${o.groupMembers} group members, you).
+_People see it in their Status tab if they have your number saved._`,
+          { title: "Status" },
+        );
+    }
+    c(k, "postStatus"),
+      n(
+        "textstatus",
+        {
+          cat: "whatsapp",
+          owner: !0,
+          usage: "textstatus <text>",
+          desc: 'Post a text status (WhatsApp "Updates") with a random background.',
+        },
+        async (e) => {
+          const s = e.input().trim();
+          if (!s) throw new UserError(`Usage: *${g(e)}textstatus Good morning!*`);
+          const t = pick(["#7C3AED", "#0EA5E9", "#16A34A", "#EA580C", "#DB2777", "#334155"]);
+          await k(e, { text: s.slice(0, 700), backgroundColor: t, font: Math.floor(Math.random() * 5) }, "Text");
+        },
+      );
+    const b = c(
+      (e, s, t, o) =>
+        n(
+          e,
+          {
+            cat: "whatsapp",
+            owner: !0,
+            usage: `${e} [caption] (reply to ${t})`,
+            desc: `Post a replied ${t} as your WhatsApp status.`,
+          },
+          async (a) => {
+            const m = await a.needMedia(s, `Reply to a ${t} with this command.`);
+            await k(a, o(m, a.input().trim()), t[0].toUpperCase() + t.slice(1));
+          },
+        ),
+      "media",
+    );
+    b("statusimage", ["image"], "photo", (e, s) => ({ image: e.buffer, caption: s })),
+      b("statusvideo", ["video"], "video", (e, s) => ({ video: e.buffer, caption: s, mimetype: "video/mp4" })),
+      b("statusaudio", ["audio"], "voice note", (e) => ({
+        audio: e.buffer,
+        mimetype: "audio/ogg; codecs=opus",
+        ptt: !0,
+      })),
+      w("textstatus", "poststatus");
+  });
+function pick(r) {
+  return r[Math.floor(Math.random() * r.length)];
+}
+c(pick, "pick"), (module.exports.helpers = { dur, mask, dirSize, DOWNLOADERS });

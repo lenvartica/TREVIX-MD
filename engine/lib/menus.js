@@ -1,0 +1,84 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var r = Object.defineProperty;
+var a = (e, t) => r(e, "name", { value: t, configurable: !0 });
+const { sendButtons } = require("./interactive"),
+  guardOn = a((e) => (t) => ((t.get(`${e}:${t.chat}`, {}) || {}).mode || "off") !== "off", "guardOn"),
+  TOGGLES = [
+    { name: "autoreadmessages", label: "Auto Read", scope: "owner", get: a((e) => !!e.get("autoread", !1), "get") },
+    { name: "autoreact", label: "Auto React", scope: "owner", get: a((e) => !!e.get("autoreact", null), "get") },
+    {
+      name: "autoviewstatus",
+      label: "Auto View Status",
+      scope: "owner",
+      get: a((e) => !!e.get("autoviewstatus", !1), "get"),
+    },
+    {
+      name: "autoreactstatus",
+      label: "Auto React Status",
+      scope: "owner",
+      get: a((e) => !!e.get("autoreactstatus", null), "get"),
+    },
+    { name: "autotyping", label: "Auto Typing", scope: "owner", get: a((e) => !!e.get("autotyping", !1), "get") },
+    {
+      name: "autorecording",
+      label: "Auto Recording",
+      scope: "owner",
+      get: a((e) => !!e.get("autorecording", !1), "get"),
+    },
+    { name: "autobio", label: "Auto Bio", scope: "owner", get: a((e) => !!e.get("autobio", !1), "get") },
+    { name: "antidelete", label: "Anti Delete", scope: "owner", get: a((e) => !!e.get("antidelete", !1), "get") },
+    { name: "antiedit", label: "Anti Edit", scope: "owner", get: a((e) => !!e.get("antiedit", !1), "get") },
+    { name: "antiviewonce", label: "Anti View-Once", scope: "owner", get: a((e) => !!e.get("vv2", !1), "get") },
+    { name: "call", label: "Anti Call", scope: "owner", get: a((e) => !!(e.get("anticall", {}) || {}).on, "get") },
+    {
+      name: "forwardmode",
+      label: "Forward Mode",
+      scope: "owner",
+      get: a((e) => e.var("CHANNEL_FORWARD") !== "off", "get"),
+    },
+    { name: "antilink", label: "Anti Link", scope: "group", get: guardOn("antilink") },
+    { name: "antiword", label: "Anti Word", scope: "group", get: guardOn("antiword") },
+    { name: "antispam", label: "Anti Spam", scope: "group", get: guardOn("antispam") },
+    { name: "antigm", label: "Anti Group-Mention", scope: "group", get: guardOn("antigm") },
+    { name: "antigstatus", label: "Anti Group Status", scope: "group", get: guardOn("antigstatus") },
+    { name: "antimedia", label: "Anti Media", scope: "group", get: guardOn("antimedia") },
+    { name: "antisticker", label: "Anti Sticker", scope: "group", get: guardOn("antisticker") },
+    { name: "antibot", label: "Anti Bot", scope: "group", get: guardOn("antibot") },
+    { name: "antifake", label: "Anti Fake", scope: "group", get: guardOn("antifake") },
+    {
+      name: "pdm",
+      label: "Promote/Demote Notices",
+      scope: "group",
+      get: a((e) => !!e.get("pdm:" + e.chat, !1), "get"),
+    },
+  ],
+  PER_PAGE = 3,
+  visibleToggles = a((e) => TOGGLES.filter((t) => t.scope === "owner" || e.isGroup), "visibleToggles"),
+  isOn = a((e, t) => {
+    try {
+      return !!t.get(e);
+    } catch {
+      return !1;
+    }
+  }, "isOn"),
+  findToggle = a((e) => TOGGLES.find((t) => t.name === String(e || "").toLowerCase()), "findToggle");
+async function sendToggles(e, t = 1) {
+  const l = visibleToggles(e),
+    n = Math.max(1, Math.ceil(l.length / PER_PAGE));
+  t = Math.min(Math.max(1, Math.floor(t) || 1), n);
+  const s = l.slice((t - 1) * PER_PAGE, t * PER_PAGE),
+    i = s.map((o) => `${isOn(e, o) ? "✅ ON " : "❌ OFF"} — ${o.label}${o.scope === "group" ? " _(this group)_" : ""}`);
+  await sendButtons(e, {
+    title: `On/Off Controls ${t}/${n}`,
+    body: `${i.join(`
+`)}
+
+👆 Tap a button to switch it. Bot-wide switches are for the owner; group switches are for group admins.`,
+    buttons: [
+      ...s.map((o) => ({ label: `${isOn(e, o) ? "✅" : "❌"} ${o.label}`, cmd: `toggle ${o.name} ${t}` })),
+      t < n ? { label: "➡️ More", cmd: `menu toggles ${t + 1}` } : { label: "📋 Menu", cmd: "menu" },
+    ],
+  });
+}
+a(sendToggles, "sendToggles"), (module.exports = { TOGGLES, PER_PAGE, visibleToggles, findToggle, isOn, sendToggles });

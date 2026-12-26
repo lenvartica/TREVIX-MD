@@ -1,0 +1,95 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var r = Object.defineProperty;
+var i = (h, c) => r(h, "name", { value: c, configurable: !0 });
+const U = require("../lib/util"),
+  { UserError, bold } = U;
+module.exports = ({ def: h, tickers: c }) => {
+  h(
+    "setschedule",
+    {
+      cat: "schedule",
+      owner: !0,
+      usage: "setschedule [daily] HH:MM <message>",
+      desc: 'Send a message in this chat at a set time (once, or every day with "daily"). Uses the bot timezone.',
+    },
+    async (e) => {
+      const s = e.args.match(/^(daily\s+)?(\d{1,2}):(\d{2})\s+([\s\S]+)$/i);
+      if (!s || +s[2] > 23 || +s[3] > 59)
+        throw new UserError(
+          `Usage: *${e.var("PREFIX")}setschedule 18:30 Meeting starts!* or *${e.var("PREFIX")}setschedule daily 07:00 Good morning!*`,
+        );
+      const a = +s[2],
+        t = +s[3],
+        d = {
+          id: Date.now().toString(36),
+          chat: e.chat,
+          text: s[4].trim(),
+          time: `${String(a).padStart(2, "0")}:${s[3]}`,
+          daily: !!s[1],
+          at: U.nextClock(e.tz(), a, t),
+        };
+      e.update("schedules", [], (l) => {
+        l.push(d);
+      }),
+        await e.reply(`📅 Scheduled ${d.daily ? "every day" : "once"} at *${d.time}* (${e.tz()}):
+${d.text}`);
+    },
+  ),
+    h("getschedule", { cat: "schedule", owner: !0, desc: "List scheduled messages for this chat." }, async (e) => {
+      const s = e.get("schedules", []).filter((a) => a.chat === e.chat);
+      await e.reply(
+        s.length
+          ? s.map((a, t) => `${t + 1}. ${bold(a.time)} ${a.daily ? "(daily)" : "(once)"} — ${a.text.slice(0, 80)}`)
+              .join(`
+`)
+          : "No scheduled messages in this chat.",
+        { title: "Schedules" },
+      );
+    }),
+    h(
+      "delschedule",
+      {
+        cat: "schedule",
+        owner: !0,
+        usage: "delschedule <number> | all",
+        desc: "Delete a scheduled message of this chat.",
+      },
+      async (e) => {
+        const s = e.get("schedules", []).filter((l) => l.chat === e.chat),
+          a = e.argv[0]?.toLowerCase();
+        if (!a) throw new UserError("Which one? Use *getschedule* to see numbers, or *delschedule all*.");
+        const t = a === "all" ? s : [s[Number(a) - 1]].filter(Boolean);
+        if (!t.length) throw new UserError("No schedule with that number.");
+        const d = new Set(t.map((l) => l.id));
+        e.update("schedules", [], (l) => {
+          for (let n = l.length - 1; n >= 0; n--) d.has(l[n].id) && l.splice(n, 1);
+        }),
+          await e.reply(`🗑️ Deleted ${t.length} schedule(s).`);
+      },
+    ),
+    c.push({
+      name: "schedules",
+      run: i(async (e) => {
+        const a = e.get("schedules", []).filter((t) => Date.now() >= t.at);
+        if (a.length) {
+          for (const t of a)
+            try {
+              await e.sendTo(t.chat, { text: t.text });
+            } catch (d) {
+              e.logger.warn({ error: d.message }, "Scheduled send failed");
+            }
+          e.update("schedules", [], (t) => {
+            for (let d = t.length - 1; d >= 0; d--) {
+              const l = t[d];
+              if (!(Date.now() < l.at))
+                if (l.daily) {
+                  const [n, o] = l.time.split(":").map(Number);
+                  l.at = U.nextClock(e.tz(), n, o);
+                } else t.splice(d, 1);
+            }
+          });
+        }
+      }, "run"),
+    });
+};

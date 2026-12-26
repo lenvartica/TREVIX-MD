@@ -1,0 +1,807 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var z = Object.defineProperty;
+var u = (c, d) => z(c, "name", { value: d, configurable: !0 });
+const U = require("../lib/util"),
+  { UserError, bold, getJson, getText } = U,
+  trim = u(
+    (c, d) => (
+      (c = String(c ?? "")
+        .replace(/\s+/g, " ")
+        .trim()),
+      c.length > d ? c.slice(0, d - 1) + "…" : c
+    ),
+    "trim",
+  ),
+  strip = u(
+    (c) =>
+      String(c || "")
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&amp;/g, "&")
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;|&#x27;/g, "'")
+        .replace(/&nbsp;/g, " ")
+        .replace(/\s+/g, " ")
+        .trim(),
+    "strip",
+  ),
+  money = u((c, d = "USD") => {
+    try {
+      return new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: d.toUpperCase(),
+        maximumFractionDigits: c < 1 ? 6 : 2,
+      }).format(c);
+    } catch {
+      return `${c} ${d}`;
+    }
+  }, "money"),
+  big = u(
+    (c) =>
+      c >= 1e12
+        ? (c / 1e12).toFixed(2) + "T"
+        : c >= 1e9
+          ? (c / 1e9).toFixed(2) + "B"
+          : c >= 1e6
+            ? (c / 1e6).toFixed(2) + "M"
+            : Number(c).toLocaleString("en-US"),
+    "big",
+  ),
+  arrow = u((c) => (c > 0 ? "🟢 ▲" : c < 0 ? "🔴 ▼" : "⚪"), "arrow"),
+  haversine = u((c, d) => {
+    const s = u((p) => (p * Math.PI) / 180, "rad"),
+      v = s(d.lat - c.lat),
+      w = s(d.lon - c.lon),
+      l = Math.sin(v / 2) ** 2 + Math.cos(s(c.lat)) * Math.cos(s(d.lat)) * Math.sin(w / 2) ** 2;
+    return 2 * 6371 * Math.asin(Math.sqrt(l));
+  }, "haversine"),
+  ESPN = {
+    f1: ["racing", "f1", "Formula 1", "🏎️"],
+    tennis: ["tennis", "atp", "Tennis (ATP)", "🎾"],
+    ufc: ["mma", "ufc", "UFC", "🥊"],
+    nhl: ["hockey", "nhl", "NHL", "🏒"],
+    mlb: ["baseball", "mlb", "MLB", "⚾"],
+    rugby: ["rugby", "267979", "Rugby", "🏉"],
+    cricket: ["cricket", "8039", "Cricket", "🏏"],
+  };
+(module.exports = ({ def: c, alias: d, registry: y }) => {
+  const s = u((e, t, a) => {
+      const n = [].concat(e).filter((i) => !y.has(i.toLowerCase()));
+      n.length && c(n, { cat: "search", heavy: !0, ...t }, a);
+    }, "def"),
+    v = u((e, ...t) => {
+      if (!y.has(e)) return;
+      const a = t.filter((n) => !y.has(n.toLowerCase()));
+      a.length && d(e, ...a);
+    }, "alias"),
+    w = u((e) => e.var("PREFIX"), "P"),
+    l = u(async (e, t = {}) => {
+      try {
+        return await getJson(e, { timeout: 15e3, ...t });
+      } catch (a) {
+        throw /404/.test(String(a.message))
+          ? new UserError("I could not find that.")
+          : new UserError("That service did not answer just now. Please try again in a moment.");
+      }
+    }, "J"),
+    p = u((e, t) => {
+      const a = e.input().trim();
+      if (!a) throw new UserError(`Usage: *${w(e)}${t}*`);
+      return a;
+    }, "q"),
+    $ = u((e, t, a) => {
+      const n = y.get(t);
+      if (!n) throw new UserError(`The ${t} command is not available.`);
+      return n.run(
+        Object.assign(Object.create(e), {
+          cmd: t,
+          args: a,
+          argv: a.split(/\s+/).filter(Boolean),
+          input: u(() => a, "input"),
+        }),
+      );
+    }, "delegate");
+  async function P(e) {
+    const a = (await l(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(e)}`)).coins?.[0];
+    if (!a) throw new UserError(`No coin found for "${e}".`);
+    return a;
+  }
+  u(P, "coin");
+  async function C(e, t, a = "usd") {
+    const n = await P(t);
+    a = (a || "usd").toLowerCase();
+    const i = (
+      await l(`https://api.coingecko.com/api/v3/coins/markets?vs_currency=${a}&ids=${n.id}&price_change_percentage=7d`)
+    )[0];
+    if (!i) throw new UserError("No market data for that coin / currency.");
+    const o = i.price_change_percentage_24h || 0;
+    await e.reply(
+      `${arrow(o)} *${i.name}* (${i.symbol.toUpperCase()})
+💵 Price: *${money(i.current_price, a)}*
+📊 24h: *${o.toFixed(2)}%*${i.price_change_percentage_7d_in_currency != null ? ` • 7d: *${i.price_change_percentage_7d_in_currency.toFixed(2)}%*` : ""}
+⬆️ 24h high ${money(i.high_24h, a)}  ⬇️ low ${money(i.low_24h, a)}
+🏦 Market cap: ${big(i.market_cap)}  • Rank #${i.market_cap_rank}`,
+      { title: "Crypto" },
+    );
+  }
+  u(C, "coinCard"),
+    s(
+      "coinprice",
+      { usage: "coinprice <coin> [currency]", desc: "Live price of a cryptocurrency (CoinGecko)." },
+      (e) => {
+        const [t, a] = p(e, "coinprice solana kes").split(/\s+/);
+        return C(e, t, a);
+      },
+    ),
+    s("bitcoin", { usage: "bitcoin [currency]", desc: "Bitcoin price." }, (e) => C(e, "bitcoin", e.argv[0])),
+    s("ethereum", { usage: "ethereum [currency]", desc: "Ethereum price." }, (e) => C(e, "ethereum", e.argv[0])),
+    s(
+      "cryptochart",
+      { usage: "cryptochart <coin> [days 1-90]", desc: "7-day (or custom) price chart of a coin." },
+      async (e) => {
+        const [t, a] = p(e, "cryptochart bitcoin 30").split(/\s+/),
+          n = Math.min(90, Math.max(1, Number(a) || 7)),
+          i = await P(t),
+          r = (
+            (await l(`https://api.coingecko.com/api/v3/coins/${i.id}/market_chart?vs_currency=usd&days=${n}`)).prices ||
+            []
+          ).map((L) => L[1]);
+        if (r.length < 2) throw new UserError("No chart data for that coin.");
+        const g = 900,
+          m = 450,
+          h = 50,
+          b = Math.min(...r),
+          k = Math.max(...r),
+          A = (g - h * 2) / (r.length - 1),
+          R = r
+            .map((L, B) => `${(h + B * A).toFixed(1)},${(m - h - ((L - b) / (k - b || 1)) * (m - h * 2)).toFixed(1)}`)
+            .join(" "),
+          E = r[r.length - 1] >= r[0],
+          D = E ? "#16a34a" : "#dc2626",
+          T = `<svg xmlns="http://www.w3.org/2000/svg" width="${g}" height="${m}"><rect width="${g}" height="${m}" fill="#0f172a"/><text x="${h}" y="34" font-family="Arial" font-size="24" font-weight="700" fill="#fff">${U.escXml(i.name || t)} — ${n}d (USD)</text><polyline points="${R}" fill="none" stroke="${D}" stroke-width="3" stroke-linejoin="round"/><text x="${h}" y="${m - 16}" font-family="Arial" font-size="18" fill="#94a3b8">low ${money(b)}</text><text x="${g - h}" y="${m - 16}" font-family="Arial" font-size="18" fill="#94a3b8" text-anchor="end">high ${money(k)}</text></svg>`;
+        await e.image(
+          await U.sharp()(Buffer.from(T)).png().toBuffer(),
+          `${arrow(r[r.length - 1] - r[0])} ${i.name || t}: ${money(r[0])} → *${money(r[r.length - 1])}* (${(((r[r.length - 1] - r[0]) / r[0]) * 100).toFixed(2)}%)`,
+        );
+      },
+    ),
+    s(
+      ["exchange", "forex", "fx"],
+      {
+        usage: "exchange 100 usd kes",
+        desc: "Convert between currencies with live rates (about 160 currencies, incl. KES).",
+      },
+      async (e) => {
+        const t = p(e, "exchange 100 usd kes").match(/^([\d.,]+)?\s*([a-z]{3})\s*(?:to|in|->)?\s*([a-z]{3})$/i);
+        if (!t) throw new UserError(`Usage: *${w(e)}exchange 100 usd kes*`);
+        const a = Number((t[1] || "1").replace(/,/g, "")),
+          n = t[2].toUpperCase(),
+          i = t[3].toUpperCase(),
+          o = await l(`https://open.er-api.com/v6/latest/${n}`);
+        if (o.result !== "success" || !o.rates?.[i])
+          throw new UserError("Unknown currency code. Use 3-letter codes like USD, KES, EUR, GBP.");
+        await e.reply(
+          `💱 ${a.toLocaleString("en-US")} ${n} = *${(a * o.rates[i]).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${i}*
+📈 1 ${n} = ${o.rates[i].toFixed(4)} ${i}`,
+          { title: "Exchange" },
+        );
+      },
+    );
+  async function _(e) {
+    const a = (
+      await l(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(e)}?interval=1d&range=5d`)
+    ).chart?.result?.[0];
+    if (!a?.meta?.regularMarketPrice) throw new UserError("I could not find that symbol.");
+    return a.meta;
+  }
+  u(_, "yahoo");
+  const S = u((e, t) => {
+    const a = e.chartPreviousClose ?? e.previousClose,
+      n = a ? ((e.regularMarketPrice - a) / a) * 100 : 0;
+    return `${arrow(n)} *${t || e.shortName || e.symbol}* (${e.symbol})
+💵 *${money(e.regularMarketPrice, e.currency || "USD")}*  (${n >= 0 ? "+" : ""}${n.toFixed(2)}%)
+⬆️ ${money(e.regularMarketDayHigh ?? e.regularMarketPrice, e.currency || "USD")}  ⬇️ ${money(e.regularMarketDayLow ?? e.regularMarketPrice, e.currency || "USD")}
+🏛️ ${e.exchangeName || ""}`;
+  }, "quote");
+  s(
+    ["stock", "share"],
+    { usage: "stock <symbol e.g. AAPL, TSLA, SCOM.NR>", desc: "Latest stock price (Yahoo Finance)." },
+    async (e) => e.reply(S(await _(p(e, "stock AAPL").split(/\s+/)[0].toUpperCase())), { title: "Stock" }),
+  ),
+    s("goldprice", { desc: "Gold futures price (USD per ounce)." }, async (e) =>
+      e.reply(S(await _("GC=F"), "Gold (per oz)"), { title: "Gold" }),
+    ),
+    s("oilprice", { desc: "Crude oil prices (WTI and Brent)." }, async (e) => {
+      const [t, a] = await Promise.all([_("CL=F"), _("BZ=F")]);
+      await e.reply(
+        `${S(t, "WTI crude")}
+
+${S(a, "Brent crude")}`,
+        { title: "Oil" },
+      );
+    }),
+    s("marketnews", { usage: "marketnews", desc: "Latest stock-market headlines." }, (e) =>
+      $(e, "news", "stock market"),
+    ),
+    s("stocknews", { usage: "stocknews [company]", desc: "News about a company or the stock market." }, (e) =>
+      $(e, "news", `${e.input().trim() || "stock market"} stock`),
+    );
+  async function N(e) {
+    const t = await l(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(e)}`, {
+      headers: { "user-agent": "TREVIX XD-WhatsApp-Bot/1.0" },
+    });
+    if (!t[0]) throw new UserError(`I could not find "${e}".`);
+    return { lat: Number(t[0].lat), lon: Number(t[0].lon), name: t[0].display_name };
+  }
+  u(N, "geocode"),
+    s(["maps", "map"], { usage: "maps <place>", desc: "Find a place and send its location pin." }, async (e) => {
+      const t = await N(p(e, "maps Nairobi National Park"));
+      await e.send(
+        {
+          location: {
+            degreesLatitude: t.lat,
+            degreesLongitude: t.lon,
+            name: trim(t.name.split(",")[0], 60),
+            address: trim(t.name, 150),
+          },
+        },
+        { quoted: e.msg },
+      ),
+        await e.reply(
+          `📍 ${trim(t.name, 160)}
+🧭 ${t.lat.toFixed(5)}, ${t.lon.toFixed(5)}
+🗺️ https://www.google.com/maps?q=${t.lat},${t.lon}`,
+          { title: "Maps" },
+        );
+    }),
+    s(
+      "distance",
+      { usage: "distance Nairobi | Mombasa", desc: "Straight-line distance between two places." },
+      async (e) => {
+        const [t, a] = p(e, "distance Nairobi | Mombasa")
+          .split("|")
+          .map((r) => r.trim());
+        if (!t || !a) throw new UserError(`Usage: *${w(e)}distance Nairobi | Mombasa*`);
+        const [n, i] = await Promise.all([N(t), N(a)]),
+          o = haversine(n, i);
+        await e.reply(
+          `📏 *${trim(n.name.split(",")[0], 40)}* → *${trim(i.name.split(",")[0], 40)}*
+✈️ ${o.toFixed(1)} km (${(o * 0.621371).toFixed(1)} mi) in a straight line
+_Road distance will be longer._`,
+          { title: "Distance" },
+        );
+      },
+    );
+  async function M(e) {
+    const t = await l(
+      `https://restcountries.com/v3.1/name/${encodeURIComponent(e)}?fields=name,capital,region,subregion,population,languages,currencies,idd,cca2,flag,area,tld,timezones`,
+    );
+    if (!Array.isArray(t) || !t.length) throw new UserError("I could not find that country.");
+    return t.find((a) => a.name.common.toLowerCase() === e.toLowerCase()) || t[0];
+  }
+  u(M, "country"),
+    s(["country", "countryinfo"], { usage: "country <name>", desc: "Facts about a country." }, async (e) => {
+      const t = await M(p(e, "country Kenya"));
+      await e.reply(
+        `${t.flag} *${t.name.common}* (${t.name.official})
+🏛️ Capital: ${(t.capital || ["—"]).join(", ")}
+🌍 ${t.region}${t.subregion ? " • " + t.subregion : ""}
+👥 Population: ${Number(t.population).toLocaleString("en-US")}
+📐 Area: ${Number(t.area).toLocaleString("en-US")} km²
+🗣️ ${Object.values(t.languages || {}).join(", ")}
+💰 ${Object.values(t.currencies || {})
+          .map((a) => `${a.name} (${a.symbol || ""})`)
+          .join(", ")}
+📞 ${t.idd?.root || ""}${(t.idd?.suffixes || [])[0] || ""} • 🌐 ${(t.tld || []).join(" ")}
+🕒 ${(t.timezones || []).slice(0, 2).join(", ")}`,
+        { title: "Country" },
+      );
+    }),
+    s("flag", { usage: "flag <country>", desc: "Show a country's flag." }, async (e) => {
+      const t = await M(p(e, "flag Kenya"));
+      await e.image(
+        (await U.download(`https://flagcdn.com/w640/${t.cca2.toLowerCase()}.png`)).buffer,
+        `${t.flag} ${t.name.common}`,
+      );
+    }),
+    s(
+      ["holiday", "holidays", "events"],
+      {
+        usage: "holiday [country code e.g. KE, US] [year]",
+        desc: "Public holidays (default: Kenya, this year; shows the upcoming ones).",
+      },
+      async (e) => {
+        const t = (e.argv.find((r) => /^[a-z]{2}$/i.test(r)) || process.env.NEWS_REGION || "KE").toUpperCase(),
+          a = Number(e.argv.find((r) => /^\d{4}$/.test(r))) || new Date().getFullYear(),
+          n = await l(`https://date.nager.at/api/v3/PublicHolidays/${a}/${t}`),
+          i = new Date().toISOString().slice(0, 10),
+          o = (e.argv.some((r) => /^\d{4}$/.test(r)) ? n : n.filter((r) => r.date >= i)).slice(0, 12);
+        await e.reply(
+          o.length
+            ? o.map((r) => `📅 ${r.date} — *${r.localName}*${r.localName !== r.name ? ` (${r.name})` : ""}`).join(`
+`)
+            : "No more public holidays listed this year.",
+          { title: `Holidays ${t} ${a}` },
+        );
+      },
+    );
+  const I = u(
+    () => ({
+      headers: {
+        accept: "application/vnd.github+json",
+        ...(process.env.GITHUB_TOKEN ? { authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}),
+      },
+    }),
+    "GH",
+  );
+  s("githubuser", { usage: "githubuser <username>", desc: "GitHub profile summary." }, async (e) => {
+    const t = await l(
+      `https://api.github.com/users/${encodeURIComponent(p(e, "githubuser torvalds").split(/\s+/)[0])}`,
+      I(),
+    );
+    await e.reply(
+      `👤 *${t.name || t.login}* (@${t.login})
+${
+  t.bio
+    ? trim(t.bio, 160) +
+      `
+`
+    : ""
+}📦 ${t.public_repos} repos • 👥 ${t.followers} followers • ➡️ ${t.following} following
+${
+  t.location
+    ? "📍 " +
+      t.location +
+      `
+`
+    : ""
+}🗓️ Joined ${String(t.created_at).slice(0, 10)}
+🔗 ${t.html_url}`,
+      { title: "GitHub user" },
+    );
+  }),
+    s("githubrepo", { usage: "githubrepo <owner/repo>", desc: "GitHub repository summary." }, async (e) => {
+      const t = p(e, "githubrepo nodejs/node")
+        .replace(/^https?:\/\/github\.com\//, "")
+        .split(/\s+/)[0];
+      if (!/^[\w.-]+\/[\w.-]+$/.test(t)) throw new UserError("Use owner/repo, e.g. nodejs/node");
+      const a = await l(`https://api.github.com/repos/${t}`, I());
+      await e.reply(
+        `📦 *${a.full_name}*${a.fork ? " (fork)" : ""}
+${trim(a.description || "No description", 200)}
+⭐ ${a.stargazers_count.toLocaleString("en-US")} • 🍴 ${a.forks_count.toLocaleString("en-US")} • 👁️ ${a.subscribers_count?.toLocaleString("en-US") ?? "?"}
+💻 ${a.language || "—"} • 📜 ${a.license?.spdx_id || "no license"}
+🐞 ${a.open_issues_count} open issues
+🕒 Updated ${String(a.pushed_at).slice(0, 10)}
+🔗 ${a.html_url}`,
+        { title: "GitHub repo" },
+      );
+    }),
+    s(
+      "githubissues",
+      { usage: "githubissues <owner/repo>", desc: "Latest open issues of a repository." },
+      async (e) => {
+        const t = p(e, "githubissues nodejs/node").split(/\s+/)[0];
+        if (!/^[\w.-]+\/[\w.-]+$/.test(t)) throw new UserError("Use owner/repo, e.g. nodejs/node");
+        const a = (await l(`https://api.github.com/repos/${t}/issues?state=open&per_page=10`, I()))
+          .filter((n) => !n.pull_request)
+          .slice(0, 6);
+        await e.reply(
+          a.length
+            ? a.map(
+                (n) => `🐞 #${n.number} *${trim(n.title, 80)}*
+   ${n.html_url}`,
+              ).join(`
+`)
+            : "No open issues. 🎉",
+          { title: `Issues — ${t}` },
+        );
+      },
+    ),
+    s("npm", { usage: "npm <package>", desc: "Info about an npm package." }, async (e) => {
+      const t = p(e, "npm express").split(/\s+/)[0],
+        [a, n] = await Promise.all([
+          l(`https://registry.npmjs.org/${encodeURIComponent(t).replace("%40", "@")}/latest`),
+          l(`https://api.npmjs.org/downloads/point/last-week/${encodeURIComponent(t).replace("%40", "@")}`).catch(
+            () => ({}),
+          ),
+        ]);
+      await e.reply(
+        `📦 *${a.name}* v${a.version}
+${trim(a.description || "", 200)}
+⬇️ ${n.downloads ? n.downloads.toLocaleString("en-US") + " downloads last week" : "downloads unknown"}
+📜 ${a.license || "—"}${
+          a.homepage
+            ? `
+🏠 ` + a.homepage
+            : ""
+        }
+📥 npm i ${a.name}`,
+        { title: "npm" },
+      );
+    }),
+    s("npmsearch", { usage: "npmsearch <words>", desc: "Search npm packages." }, async (e) => {
+      const t =
+        (
+          await l(
+            `https://registry.npmjs.org/-/v1/search?size=6&text=${encodeURIComponent(p(e, "npmsearch http client"))}`,
+          )
+        ).objects || [];
+      await e.reply(
+        t.length
+          ? t.map(
+              (a) => `📦 *${a.package.name}* v${a.package.version}
+   ${trim(a.package.description || "", 90)}`,
+            ).join(`
+`)
+          : "No packages found.",
+        { title: "npm search" },
+      );
+    }),
+    s("pypi", { usage: "pypi <package>", desc: "Info about a PyPI package." }, async (e) => {
+      const t = (await l(`https://pypi.org/pypi/${encodeURIComponent(p(e, "pypi requests").split(/\s+/)[0])}/json`))
+        .info;
+      await e.reply(
+        `🐍 *${t.name}* v${t.version}
+${trim(t.summary || "", 200)}
+👤 ${t.author || "—"} • 📜 ${t.license ? trim(t.license, 30) : "—"}
+🐍 Python ${t.requires_python || "any"}
+📥 pip install ${t.name}
+🔗 ${t.package_url}`,
+        { title: "PyPI" },
+      );
+    }),
+    s(
+      "pypisearch",
+      { usage: "pypisearch <name>", desc: "Look up a PyPI package by name (PyPI has no keyword-search API)." },
+      async (e) => {
+        const t = p(e, "pypisearch requests").split(/\s+/)[0];
+        try {
+          const a = (await l(`https://pypi.org/pypi/${encodeURIComponent(t)}/json`)).info;
+          await e.reply(
+            `🐍 *${a.name}* v${a.version} — ${trim(a.summary || "", 120)}
+🔗 ${a.package_url}`,
+            { title: "PyPI" },
+          );
+        } catch {
+          await e.reply(
+            `No package is named exactly "${t}". Search by keyword here:
+https://pypi.org/search/?q=${encodeURIComponent(t)}`,
+            { title: "PyPI" },
+          );
+        }
+      },
+    ),
+    s(
+      "stackoverflow",
+      { usage: "stackoverflow <question>", desc: "Top Stack Overflow questions for a search." },
+      async (e) => {
+        const t =
+          (
+            await l(
+              `https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&site=stackoverflow&pagesize=5&q=${encodeURIComponent(p(e, "stackoverflow how to reverse a string"))}`,
+            )
+          ).items || [];
+        await e.reply(
+          t.length
+            ? t.map(
+                (a) => `${a.is_answered ? "✅" : "❓"} *${strip(a.title)}*
+   ⭐ ${a.score} • 💬 ${a.answer_count} • ${a.link}`,
+              ).join(`
+
+`)
+            : "No questions found.",
+          { title: "Stack Overflow" },
+        );
+      },
+    ),
+    s("devto", { usage: "devto [tag]", desc: "Latest DEV Community articles (optionally by tag)." }, async (e) => {
+      const t = e.argv[0],
+        a = await l(`https://dev.to/api/articles?per_page=6${t ? "&tag=" + encodeURIComponent(t) : ""}`);
+      await e.reply(
+        a.length
+          ? a.map(
+              (n) => `📝 *${trim(n.title, 90)}*
+   ${n.user?.name || ""} • ❤️ ${n.public_reactions_count}
+   ${n.url}`,
+            ).join(`
+
+`)
+          : "No articles found.",
+        { title: "DEV" },
+      );
+    }),
+    s("hackernews", { usage: "hackernews", desc: "Top Hacker News stories right now." }, async (e) => {
+      const t = (await l("https://hacker-news.firebaseio.com/v0/topstories.json")).slice(0, 6),
+        a = await Promise.all(t.map((n) => l(`https://hacker-news.firebaseio.com/v0/item/${n}.json`)));
+      await e.reply(
+        a.filter(Boolean).map(
+          (n, i) => `${i + 1}. *${trim(n.title, 90)}*
+   ▲ ${n.score} • 💬 ${n.descendants || 0}
+   ${n.url || "https://news.ycombinator.com/item?id=" + n.id}`,
+        ).join(`
+
+`),
+        { title: "Hacker News" },
+      );
+    }),
+    s("medium", { usage: "medium <tag>", desc: "Latest Medium articles for a tag." }, async (e) => {
+      const a = [
+        ...(
+          await getText(
+            `https://medium.com/feed/tag/${encodeURIComponent(p(e, "medium javascript").split(/\s+/)[0].toLowerCase())}`,
+            { timeout: 15e3 },
+          ).catch(() => {
+            throw new UserError("Medium did not answer just now.");
+          })
+        ).matchAll(/<item>([\s\S]*?)<\/item>/g),
+      ]
+        .slice(0, 6)
+        .map((n) => ({
+          t: strip((n[1].match(/<title>([\s\S]*?)<\/title>/) || [])[1]).replace(/<!\[CDATA\[|\]\]>/g, ""),
+          l: strip((n[1].match(/<link>([\s\S]*?)<\/link>/) || [])[1]).split("?")[0],
+        }));
+      await e.reply(
+        a.length
+          ? a.map(
+              (n) => `📝 *${trim(n.t, 90)}*
+   ${n.l}`,
+            ).join(`
+
+`)
+          : "No articles found.",
+        { title: "Medium" },
+      );
+    });
+  const j = u(
+    (e, t, a) =>
+      s(e, { usage: `${e} <search>`, desc: `Search ${a} through the web.` }, async (n) => {
+        const i = await require("../lib/websearch").ddg(`site:${t} ${p(n, `${e} marketing`)}`, 6);
+        await n.reply(
+          i.length
+            ? i.map(
+                (o) => `🔎 *${trim(o.title, 80)}*
+   ${trim(o.snippet, 110)}
+   ${o.link}`,
+              ).join(`
+
+`)
+            : "No results.",
+          { title: a },
+        );
+      }),
+    "siteSearch",
+  );
+  j("quora", "quora.com", "Quora"),
+    j("linkedin", "linkedin.com", "LinkedIn"),
+    j("producthunt", "producthunt.com", "Product Hunt"),
+    j("twitchsearch", "twitch.tv", "Twitch"),
+    s(
+      ["books", "booksearch", "book"],
+      { usage: "books <title or author>", desc: "Search books (Open Library)." },
+      async (e) => {
+        const t =
+          (
+            await l(
+              `https://openlibrary.org/search.json?limit=6&fields=title,author_name,first_publish_year,key,edition_count&q=${encodeURIComponent(p(e, "books atomic habits"))}`,
+            )
+          ).docs || [];
+        await e.reply(
+          t.length
+            ? t.map(
+                (a) => `📚 *${trim(a.title, 70)}*
+   ✍️ ${(a.author_name || ["?"]).slice(0, 2).join(", ")} • ${a.first_publish_year || "?"} • ${a.edition_count || 1} editions
+   https://openlibrary.org${a.key}`,
+              ).join(`
+
+`)
+            : "No books found.",
+          { title: "Books" },
+        );
+      },
+    ),
+    s(
+      ["tv", "series", "seriesinfo", "tvinfo"],
+      { usage: "series <show name>", desc: "TV show details (TVmaze)." },
+      async (e) => {
+        const t = await l(
+          `https://api.tvmaze.com/singlesearch/shows?q=${encodeURIComponent(p(e, "series Money Heist"))}`,
+        );
+        await e.reply(
+          `📺 *${t.name}* (${String(t.premiered || "").slice(0, 4) || "?"})
+⭐ ${t.rating?.average || "—"} • ${t.status} • ${t.type}
+🎭 ${(t.genres || []).join(", ") || "—"}
+📡 ${t.network?.name || t.webChannel?.name || "—"}
+
+${trim(strip(t.summary), 400)}
+
+🔗 ${t.url}`,
+          { title: "TV show" },
+        );
+      },
+    ),
+    v("movie", "movies", "imdb", "tmdb", "movieinfo"),
+    s("trailer", { usage: "trailer <movie or show>", desc: "Find the official trailer on YouTube." }, async (e) => {
+      const t = await U.ytSearch(`${p(e, "trailer Black Panther")} official trailer`, 3);
+      if (!t.length) throw new UserError("No trailer found.");
+      await e.reply(
+        t.map(
+          (a) => `🎬 *${trim(a.title, 80)}*
+   ${a.channel} • ${a.duration}
+   ${a.url}`,
+        ).join(`
+
+`),
+        { title: "Trailers" },
+      );
+    });
+  const f = u(
+    (e, t, a) => async (n) => {
+      const i =
+        (await l(`https://api.jikan.moe/v4/${e}?limit=${t ? 5 : 1}&q=${encodeURIComponent(p(n, a))}`)).data || [];
+      if (!i.length) throw new UserError("Nothing found.");
+      if (t)
+        return n.reply(
+          i.map((m) =>
+            e === "characters"
+              ? `🧑 *${m.name}*
+   ❤️ ${m.favorites} favourites
+   ${m.url}`
+              : `🎌 *${m.title}* — ⭐ ${m.score || "—"} • ${m.type || ""}
+   ${m.url}`,
+          ).join(`
+
+`),
+          { title: e },
+        );
+      const o = i[0];
+      if (e === "characters")
+        return n.reply(
+          `🧑 *${o.name}* ${o.name_kanji ? "(" + o.name_kanji + ")" : ""}
+❤️ ${o.favorites} favourites
+
+${trim(o.about || "", 500)}
+🔗 ${o.url}`,
+          { title: "Character" },
+        );
+      const r = `🎌 *${o.title}*${o.title_japanese ? " (" + o.title_japanese + ")" : ""}
+⭐ ${o.score || "—"} • ${o.type} • ${o.status}
+${e === "anime" ? `📺 Episodes: ${o.episodes || "?"} • ${o.season ? o.season + " " + o.year : o.aired?.string || ""}` : `📖 Chapters: ${o.chapters || "?"} • Volumes: ${o.volumes || "?"}`}
+🎭 ${(o.genres || []).map((m) => m.name).join(", ")}
+
+${trim(o.synopsis || "", 450)}
+🔗 ${o.url}`,
+        g = o.images?.jpg?.image_url;
+      if (g)
+        try {
+          return await n.image((await U.download(g)).buffer, r);
+        } catch {}
+      await n.reply(r, { title: e });
+    },
+    "jikan",
+  );
+  s(
+    ["animeinfo"],
+    { usage: "animeinfo <title>", desc: "Anime details (MyAnimeList via Jikan)." },
+    f("anime", !1, "animeinfo Naruto"),
+  ),
+    s("animesearch", { usage: "animesearch <title>", desc: "Search anime." }, f("anime", !0, "animesearch one piece")),
+    s(
+      ["mangainfo", "manga"],
+      { usage: "mangainfo <title>", desc: "Manga details." },
+      f("manga", !1, "mangainfo Berserk"),
+    ),
+    s("mangasearch", { usage: "mangasearch <title>", desc: "Search manga." }, f("manga", !0, "mangasearch blue lock")),
+    s(
+      "character",
+      { usage: "character <name>", desc: "Anime/manga character details." },
+      f("characters", !1, "character Luffy"),
+    );
+  const q = u(
+    (e, t, a) =>
+      s(e, { usage: `${e} <word>`, desc: `${a} of a word.` }, async (n) => {
+        const i = p(n, `${e} happy`).split(/\s+/)[0],
+          o = await l(`https://api.datamuse.com/words?${t}=${encodeURIComponent(i)}&max=16`);
+        await n.reply(o.length ? o.map((r) => r.word).join(", ") : `No ${a.toLowerCase()} found for "${i}".`, {
+          title: `${a}: ${i}`,
+        });
+      }),
+    "datamuse",
+  );
+  q("synonym", "rel_syn", "Synonyms"),
+    q("antonym", "rel_ant", "Antonyms"),
+    v("define", "meaning"),
+    s(
+      "urban",
+      { usage: "urban <slang>", desc: "Urban Dictionary definition (can contain adult language)." },
+      async (e) => {
+        const t = (await l(`https://api.urbandictionary.com/v0/define?term=${encodeURIComponent(p(e, "urban rizz"))}`))
+          .list?.[0];
+        if (!t) throw new UserError("No definition found.");
+        await e.reply(
+          `📖 *${t.word}*
+
+${trim(t.definition.replace(/[\[\]]/g, ""), 450)}
+
+_"${trim(t.example.replace(/[\[\]]/g, ""), 200)}"_
+👍 ${t.thumbs_up} 👎 ${t.thumbs_down}`,
+          { title: "Urban Dictionary" },
+        );
+      },
+    ),
+    s(
+      ["quran", "ayah"],
+      {
+        usage: "quran <surah>:<ayah>  e.g. quran 2:255",
+        desc: "A verse of the Quran in Arabic with an English translation.",
+      },
+      async (e) => {
+        const t = p(e, "quran 2:255").match(/^(\d{1,3})\s*[: ]\s*(\d{1,3})$/);
+        if (!t) throw new UserError(`Usage: *${w(e)}quran 2:255* (surah:ayah)`);
+        const a = (await l(`https://api.alquran.cloud/v1/ayah/${t[1]}:${t[2]}/editions/quran-uthmani,en.sahih`)).data;
+        if (!a?.[0]) throw new UserError("Verse not found.");
+        await e.reply(
+          `${a[0].text}
+
+_${a[1].text}_
+
+— ${a[0].surah.englishName} (${a[0].surah.name}) ${a[0].surah.number}:${a[0].numberInSurah}`,
+          { title: "Quran" },
+        );
+      },
+    );
+  const F = {
+    premierleague: "epl",
+    epl: "epl",
+    laliga: "laliga",
+    seriea: "seriea",
+    bundesliga: "bundesliga",
+    ligue1: "ligue1",
+    championsleague: "ucl",
+    afcon: "afcon",
+    worldcup: "wc",
+    fifa: "wc",
+    uefa: "ucl",
+  };
+  for (const [e, t] of Object.entries(F))
+    s(e, { cat: "sports", usage: `${e}`, desc: `${e} standings table.` }, (a) => $(a, "table", t));
+  s(
+    "league",
+    { cat: "sports", usage: "league <code e.g. epl, laliga, kpl>", desc: "League standings (see .leagues for codes)." },
+    (e) => $(e, "table", e.input().trim() || "epl"),
+  ),
+    s("team", { cat: "sports", usage: "team <name>", desc: "Latest match card for a team." }, (e) =>
+      $(e, "match", p(e, "team Arsenal")),
+    ),
+    s(
+      ["football", "footballnews", "transfernews", "sportstats"],
+      { cat: "sports", desc: "Football headlines (transfer news, scores in .livescore)." },
+      (e) => $(e, "sportnews", e.input()),
+    ),
+    s("nba", { cat: "sports", desc: "NBA live scores and today's games." }, (e) => $(e, "livescore", "nba")),
+    s("nfl", { cat: "sports", desc: "NFL live scores and games." }, (e) => $(e, "livescore", "nfl"));
+  for (const [e, [t, a, n, i]] of Object.entries(ESPN))
+    s(e, { cat: "sports", desc: `${n} scoreboard (ESPN).` }, async (o) => {
+      const g = ((await l(`https://site.api.espn.com/apis/site/v2/sports/${t}/${a}/scoreboard`)).events || []).slice(
+        0,
+        8,
+      );
+      if (!g.length) return o.reply(`${i} No ${n} events on the scoreboard right now.`, { title: n });
+      await o.reply(
+        g.map((m) => {
+          const h = m.competitions?.[0]?.competitors || [],
+            b =
+              h.length === 2 && h.every((k) => k.score != null && k.score !== "")
+                ? `  ${h[0].score}–${h[1].score}`
+                : "";
+          return `${i} *${trim(m.shortName || m.name, 50)}*${b}
+   ${m.status?.type?.shortDetail || ""}`;
+        }).join(`
+
+`),
+        { title: n },
+      );
+    });
+  s(["boxing"], { cat: "sports", desc: "Boxing news." }, (e) => $(e, "news", "boxing fights"));
+}),
+  (module.exports.helpers = { haversine, money, big, trim, strip });

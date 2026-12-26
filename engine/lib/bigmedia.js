@@ -1,0 +1,172 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var M = Object.defineProperty;
+var a = (i, t) => M(i, "name", { value: t, configurable: !0 });
+const fs = require("fs"),
+  path = require("path"),
+  { Readable, Transform } = require("stream"),
+  { pipeline } = require("stream/promises"),
+  U = require("./util"),
+  { UserError } = U,
+  MB = 1024 * 1024,
+  limits = a(
+    () => ({
+      video: U.envNum("MAX_VIDEO_MB", 700),
+      movie: U.envNum("MAX_MOVIE_MB", 1500),
+      movieMinutes: U.envNum("MAX_MOVIE_MINUTES", 300),
+      apk: U.envNum("MAX_APK_MB", 400),
+      inline: U.envNum("MAX_INLINE_VIDEO_MB", 64),
+    }),
+    "limits",
+  ),
+  safeName = a(
+    (i, t = "file") =>
+      String(i || t)
+        .replace(/[\\/:*?"<>|\x00-\x1f]/g, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 120) || t,
+    "safeName",
+  ),
+  IMG = new Set(["jpg", "jpeg", "png", "webp", "gif"]),
+  AUD = new Set(["mp3", "m4a", "opus", "ogg", "aac", "wav"]);
+async function downloadToFile(
+  i,
+  { maxBytes: t = limits().video * MB, headers: s = {}, timeout: c = 1800 * 1e3, ext: r = "" } = {},
+) {
+  const m = U.tmp();
+  fs.mkdirSync(m, { recursive: !0 });
+  const l = a(() => U.rm(m), "cleanup");
+  try {
+    const e = new AbortController(),
+      o = setTimeout(() => e.abort(), c);
+    let n;
+    try {
+      n = await fetch(i, { headers: { "user-agent": U.UA, ...s }, redirect: "follow", signal: e.signal });
+    } catch (f) {
+      throw (clearTimeout(o), U.netError ? U.netError(i, f) : f);
+    }
+    if (!n.ok || !n.body) throw (clearTimeout(o), new UserError(`The download server answered ${n.status}.`));
+    const u = Number(n.headers.get("content-length")) || 0;
+    if (u && u > t)
+      throw (
+        (clearTimeout(o),
+        e.abort(),
+        new UserError(`That file is ${U.fmtBytes(u)}, over the limit of ${U.fmtBytes(t)}.`))
+      );
+    const g = /filename\*?=(?:UTF-8'')?"?([^";]+)/i.exec(n.headers.get("content-disposition") || "");
+    let p = decodeURIComponent(g ? g[1] : path.basename(new URL(n.url || i).pathname) || "file");
+    r && !path.extname(p) && (p += "." + r);
+    const h = path.join(m, safeName(p));
+    let w = 0;
+    const y = new Transform({
+      transform(f, d, v) {
+        (w += f.length), v(w > t ? new UserError(`That file is over the limit of ${U.fmtBytes(t)}.`) : null, f);
+      },
+    });
+    try {
+      await pipeline(Readable.fromWeb(n.body), y, fs.createWriteStream(h));
+    } finally {
+      clearTimeout(o);
+    }
+    return { path: h, size: w, name: path.basename(h), mime: n.headers.get("content-type") || "", cleanup: l };
+  } catch (e) {
+    throw (l(), e);
+  }
+}
+a(downloadToFile, "downloadToFile");
+async function fetchVideo(
+  i,
+  {
+    quality: t = 720,
+    maxMb: s = limits().video,
+    maxMinutes: c = U.maxMediaMinutes(),
+    cookies: r,
+    playlist: m = null,
+    timeout: l = 1800 * 1e3,
+  } = {},
+) {
+  const e = U.tmp();
+  fs.mkdirSync(e, { recursive: !0 });
+  const o = a(() => U.rm(e), "cleanup");
+  try {
+    const n = Math.max(144, Math.min(2160, Number(t) || 720)),
+      u = [
+        "--match-filter",
+        `duration<=?${c * 60}`,
+        "--max-filesize",
+        `${s}M`,
+        "-o",
+        path.join(e, "out.%(autonumber)s.%(ext)s"),
+        "--print",
+        "after_move:%(title)s|||%(duration)s",
+        "--no-part",
+        "-f",
+        U.videoFormat(n),
+      ];
+    U.hasFfmpeg() && u.push("--merge-output-format", "mp4"),
+      m && u.push("--yes-playlist", "--playlist-items", m),
+      u.push(i);
+    const { out: g } = await U.ytdlp(u, { cookies: r, timeout: l }),
+      p = fs
+        .readdirSync(e)
+        .filter((d) => d.startsWith("out.") && !/\.(part|ytdl|temp)$/i.test(d))
+        .sort();
+    if (!p.length)
+      throw new UserError(
+        `Nothing was downloaded. The file may be over ${s} MB, longer than ${c} minutes, or unavailable.`,
+      );
+    const h =
+        g
+          .trim()
+          .split(
+            `
+`,
+          )
+          .filter((d) => d.includes("|||"))
+          .pop() || "",
+      [w, y] = h.split("|||");
+    return {
+      items: p.map((d) => {
+        const v = path.join(e, d);
+        return { path: v, ext: path.extname(d).slice(1).toLowerCase(), size: fs.statSync(v).size };
+      }),
+      title: w || "media",
+      duration: Number(y) || 0,
+      cleanup: o,
+    };
+  } catch (n) {
+    throw (o(), n);
+  }
+}
+a(fetchVideo, "fetchVideo");
+async function sendItems(i, t, { caption: s = "", asDoc: c = !1, name: r } = {}) {
+  const m = limits().inline * MB;
+  let l = 0;
+  for (const e of t.items.slice(0, 10)) {
+    const o = { url: e.path },
+      n = safeName(r || t.title, "media");
+    IMG.has(e.ext)
+      ? await i.image(o, s)
+      : AUD.has(e.ext)
+        ? await i.audio(o, !1, U.audioMime(e.ext))
+        : c || e.size > m
+          ? await i.doc(
+              o,
+              `${n}${t.items.length > 1 ? ` ${l + 1}` : ""}.${e.ext || "mp4"}`,
+              e.ext === "mp4" ? "video/mp4" : "application/octet-stream",
+              {
+                caption: `${s}
+💾 ${U.fmtBytes(e.size)}`.trim(),
+              },
+            )
+          : await i.video(o, s),
+      l++;
+  }
+  return l;
+}
+a(sendItems, "sendItems");
+async function sendDoc(i, t, s, c, r) {
+  await i.doc({ url: t }, s, c || "application/octet-stream", r ? { caption: r } : {});
+}
+a(sendDoc, "sendDoc"), (module.exports = { limits, safeName, downloadToFile, fetchVideo, sendItems, sendDoc, MB });

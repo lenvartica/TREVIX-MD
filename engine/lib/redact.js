@@ -1,0 +1,29 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var d = Object.defineProperty;
+var c = (e, r) => d(e, "name", { value: r, configurable: !0 });
+const PATTERNS = [
+  [/\b[A-Za-z0-9_-]{24,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/g, "[redacted-token]"],
+  [/\bBearer\s+[A-Za-z0-9._-]{10,}\b/gi, "Bearer [redacted]"],
+  [/\bsk-[A-Za-z0-9]{10,}\b/g, "[redacted-key]"],
+  [/\b[A-Fa-f0-9]{32,}\b/g, "[redacted-hex]"],
+  [/\b\d{3}-\d{3}\b/g, "[redacted-code]"],
+  [/"cookie"\s*:\s*"[^"]*"/gi, '"cookie":"[redacted]"'],
+];
+function redact(e) {
+  let r = String(e ?? "");
+  for (const [t, o] of PATTERNS) r = r.replace(t, o);
+  return r;
+}
+c(redact, "redact");
+function redactDeep(e) {
+  if (typeof e == "string") return redact(e);
+  if (Array.isArray(e)) return e.map(redactDeep);
+  if (e && typeof e == "object") {
+    const r = {};
+    for (const [t, o] of Object.entries(e)) r[t] = redactDeep(o);
+    return r;
+  }
+  return e;
+}
+c(redactDeep, "redactDeep"), (module.exports = { redact, redactDeep });

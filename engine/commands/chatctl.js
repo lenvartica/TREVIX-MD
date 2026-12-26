@@ -1,0 +1,57 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var c = Object.defineProperty;
+var i = (t, a) => c(t, "name", { value: a, configurable: !0 });
+const { UserError } = require("../lib/util");
+module.exports = ({ def: t }) => {
+  const a = i((e) => [{ key: e.key, messageTimestamp: e.ts }], "last"),
+    s = i(async (e, n, h) => {
+      try {
+        await e.sock.chatModify(n, e.chat);
+      } catch (r) {
+        throw /pin/i.test(h) && /limit|max|three|3/i.test(String(r?.message))
+          ? new UserError("WhatsApp allows only 3 pinned chats. Unpin one first.")
+          : new UserError(
+              `WhatsApp refused to ${h} this chat (${String(r?.message || "unknown error").slice(0, 80)}).`,
+            );
+      }
+    }, "run");
+  t("archive", { cat: "whatsapp", owner: !0, desc: "Archive this chat on the bot account." }, async (e) => {
+    await e.reply("🗂️ Archiving this chat.", { title: "Archive" }),
+      await s(e, { archive: !0, lastMessages: a(e) }, "archive");
+  }),
+    t("unarchive", { cat: "whatsapp", owner: !0, desc: "Move this chat out of the archive." }, async (e) => {
+      await s(e, { archive: !1, lastMessages: a(e) }, "unarchive"),
+        await e.reply("📥 Chat restored from the archive.", { title: "Unarchive" });
+    }),
+    t(
+      "pinchat",
+      { cat: "whatsapp", owner: !0, desc: "Pin this chat to the top of the bot account chat list (max 3)." },
+      async (e) => {
+        await s(e, { pin: !0 }, "pin"), await e.reply("📌 Chat pinned.", { title: "Pin" });
+      },
+    ),
+    t("unpinchat", { cat: "whatsapp", owner: !0, desc: "Unpin this chat." }, async (e) => {
+      await s(e, { pin: !1 }, "unpin"), await e.reply("📍 Chat unpinned.", { title: "Unpin" });
+    }),
+    t(
+      "deletechat",
+      {
+        cat: "whatsapp",
+        owner: !0,
+        usage: "deletechat yes",
+        desc: 'Delete this chat from the bot account (all its messages). Needs "yes" to confirm.',
+      },
+      async (e) => {
+        if ((e.argv[0] || "").toLowerCase() !== "yes")
+          throw new UserError(`This removes the whole chat and its messages from the bot account.
+Confirm with *${e.var("PREFIX")}deletechat yes*.`);
+        await e.reply("🗑️ Deleting this chat.", { title: "Delete chat" });
+        try {
+          await e.sock.chatModify({ delete: !0, lastMessages: a(e) }, e.chat);
+        } catch {
+          await s(e, { clear: !0, lastMessages: a(e) }, "delete");
+        }
+      },
+    );
+};

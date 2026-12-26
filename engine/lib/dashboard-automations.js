@@ -1,0 +1,152 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var r = Object.defineProperty;
+var s = (o, t) => r(o, "name", { value: t, configurable: !0 });
+const STATUS_EMOJIS = ["❤️", "🔥", "👍", "😂", "😮", "🙏", "✨", "💯", "😎", "🎉"],
+  AUTOMATIONS = [
+    {
+      id: "autoviewstatus",
+      command: "autoviewstatus",
+      key: "autoviewstatus",
+      label: "Auto view statuses",
+      description: "Automatically mark status updates as viewed.",
+      kind: "boolean",
+    },
+    {
+      id: "autolikestatus",
+      command: "autolikestatus",
+      key: "autoreactstatus",
+      label: "Auto like statuses",
+      description: "Automatically react to statuses with the selected emoji set.",
+      kind: "status-reaction",
+    },
+    {
+      id: "autoreadmessages",
+      command: "autoreadmessages",
+      key: "autoread",
+      label: "Auto read messages",
+      description: "Automatically mark incoming messages as read.",
+      kind: "boolean",
+    },
+    {
+      id: "autoreact",
+      command: "autoreact",
+      key: "autoreact",
+      label: "Auto react to messages",
+      description: "React to incoming messages using the selected emoji set.",
+      kind: "reaction",
+    },
+    {
+      id: "autotyping",
+      command: "autotyping",
+      key: "autotyping",
+      label: "Auto typing presence",
+      description: "Show a typing indicator while commands run.",
+      kind: "boolean",
+    },
+    {
+      id: "autorecording",
+      command: "autorecording",
+      key: "autorecording",
+      label: "Auto recording presence",
+      description: "Show a recording indicator while commands run.",
+      kind: "boolean",
+    },
+    {
+      id: "autobio",
+      command: "autobio",
+      key: "autobio",
+      label: "Auto profile bio",
+      description: "Update the profile About text with the current time.",
+      kind: "boolean",
+    },
+    {
+      id: "antidelete",
+      command: "antidelete",
+      key: "antidelete",
+      label: "Anti-delete notices",
+      description: "Send a private notice when another user deletes a message.",
+      kind: "boolean",
+    },
+    {
+      id: "antiedit",
+      command: "antiedit",
+      key: "antiedit",
+      label: "Anti-edit notices",
+      description: "Send the owner a notice when a message is edited.",
+      kind: "boolean",
+    },
+    {
+      id: "antiviewonce",
+      command: "antiviewonce",
+      key: "vv2",
+      label: "View-once notices",
+      description: "Notify the owner when a view-once message arrives.",
+      kind: "boolean",
+    },
+    {
+      id: "call",
+      command: "call",
+      key: "anticall",
+      label: "Incoming call guard",
+      description: "Reject incoming WhatsApp calls.",
+      kind: "call-guard",
+    },
+    {
+      id: "scstatus",
+      command: "scstatus",
+      key: "scstatus",
+      label: "Status watcher",
+      description: "Choose whether to ignore, view, or save recent statuses.",
+      kind: "status-mode",
+    },
+  ],
+  emojiPattern =
+    /^(?:\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}\p{Emoji_Modifier}]*|\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3)$/u;
+function readAutomation(o, t, i) {
+  const e = o.get(t, i.key, null);
+  if (i.kind === "boolean") return { enabled: !!e };
+  if (i.kind === "call-guard") return { enabled: !!e?.on };
+  if (i.kind === "status-mode") return { value: ["off", "view", "save"].includes(e) ? e : "off" };
+  if (i.kind === "status-reaction" || i.kind === "reaction") {
+    const a = Array.isArray(e?.emojis) && e.emojis.length ? e.emojis : e?.emoji ? [e.emoji] : STATUS_EMOJIS;
+    return { enabled: !!e, emojis: a };
+  }
+  throw new Error("Unsupported automation setting.");
+}
+s(readAutomation, "readAutomation");
+function listAutomations(o, t) {
+  return AUTOMATIONS.map((i) => ({ ...i, ...readAutomation(o, t, i) }));
+}
+s(listAutomations, "listAutomations");
+function normalizeEmojis(o) {
+  if (typeof o != "string") throw new Error("Enter emojis separated by spaces or commas.");
+  const t = o.split(/[,\s]+/).filter(Boolean);
+  if (t.length > 12 || t.some((i) => !emojiPattern.test(i)))
+    throw new Error("Use 1-12 valid emojis, separated by spaces or commas.");
+  return [...new Set(t)];
+}
+s(normalizeEmojis, "normalizeEmojis");
+function updateAutomation(o, t, i, e) {
+  const a = AUTOMATIONS.find((n) => n.id === i);
+  if (!a) throw new Error("Unknown automation setting.");
+  if (a.kind === "status-mode") {
+    if (!["off", "view", "save"].includes(e.value))
+      throw new Error("Choose off, view, or save for the status watcher.");
+    return o.set(t, a.key, e.value), readAutomation(o, t, a);
+  }
+  if (typeof e.enabled != "boolean") throw new Error("Choose whether this automation is on or off.");
+  if (a.kind === "boolean") o.set(t, a.key, e.enabled);
+  else if (a.kind === "call-guard") {
+    const n = o.get(t, a.key, { on: !1, block: !1, msg: "📵 Calls are not allowed. Please send a message instead." });
+    o.set(t, a.key, { ...n, on: e.enabled, ...(e.enabled ? { block: !1 } : {}) });
+  } else if (a.kind === "status-reaction" || a.kind === "reaction")
+    if (!e.enabled) o.set(t, a.key, null);
+    else {
+      const n = normalizeEmojis(e.emojis);
+      o.set(t, a.key, { emoji: n.length === 1 ? n[0] : null, emojis: n });
+    }
+  return readAutomation(o, t, a);
+}
+s(updateAutomation, "updateAutomation"),
+  (module.exports = { AUTOMATIONS, STATUS_EMOJIS, listAutomations, normalizeEmojis, updateAutomation });

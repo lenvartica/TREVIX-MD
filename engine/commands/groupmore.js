@@ -1,0 +1,168 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var m = Object.defineProperty;
+var d = (s, g) => m(s, "name", { value: g, configurable: !0 });
+const U = require("../lib/util"),
+  { UserError, bold } = U;
+module.exports = ({ def: s }) => {
+  const g = d((e) => e.var("PREFIX"), "P");
+  s(
+    "hidetag",
+    {
+      cat: "group",
+      group: !0,
+      admin: !0,
+      usage: "hidetag <message> (or reply to a message)",
+      desc: "Send a message that notifies everyone without listing their names.",
+    },
+    async (e) => {
+      const i = (await e.group()).participants.map((a) => a.id),
+        t = e.input().trim();
+      if (!t) throw new UserError(`Write the message: *${g(e)}hidetag Meeting at 8 tonight*`);
+      await e.send({ text: t, mentions: i });
+    },
+  ),
+    s(
+      "warnings",
+      {
+        cat: "group",
+        group: !0,
+        usage: "warnings [@user]",
+        desc: "Show warnings in this group (one member, or everyone who has any).",
+      },
+      async (e) => {
+        const r = Number(e.var("WARN_LIMIT")) || 3,
+          i = e.get("warns:" + e.chat, {}),
+          t = e.targets()[0];
+        if (t) {
+          const n = i[e.jidUser(t)] || 0;
+          return e.reply(`⚠️ +${e.jidUser(t)} has ${bold(`${n}/${r}`)} warnings.`, { title: "Warnings" });
+        }
+        const a = Object.entries(i)
+          .filter(([, n]) => n > 0)
+          .sort((n, l) => l[1] - n[1])
+          .slice(0, 25);
+        if (!a.length) return e.reply("✅ Nobody has any warnings in this group.", { title: "Warnings" });
+        await e.send(
+          {
+            text: e.frame(
+              a.map(([n, l]) => `⚠️ @${n} — ${l}/${r}`).join(`
+`),
+              "Warnings",
+            ),
+            mentions: a.map(([n]) => n + "@s.whatsapp.net"),
+          },
+          { quoted: e.msg },
+        );
+      },
+    ),
+    s(
+      "setlimit",
+      {
+        cat: "group",
+        group: !0,
+        admin: !0,
+        usage: "setlimit <2-10>",
+        desc: "How many warnings get a member removed (default 3).",
+      },
+      async (e) => {
+        const r = parseInt(e.argv[0], 10);
+        if (!(r >= 2 && r <= 10))
+          throw new UserError(
+            `Choose a number from 2 to 10, for example *${g(e)}setlimit 5*. Now: ${Number(e.var("WARN_LIMIT")) || 3}`,
+          );
+        e.update("vars", {}, (i) => {
+          i.WARN_LIMIT = String(r);
+        }),
+          await e.reply(`✅ Members are removed after *${r}* warnings.`, { title: "Warning limit" });
+      },
+    ),
+    s(
+      "setdesc",
+      {
+        cat: "group",
+        group: !0,
+        admin: !0,
+        botAdmin: !0,
+        usage: "setdesc <text>",
+        desc: "Change the group description.",
+      },
+      async (e) => {
+        const r = e.input().trim();
+        if (!r || r.length > 2048) throw new UserError("Give a description of up to 2048 characters.");
+        await e.sock.groupUpdateDescription(e.chat, r),
+          await e.reply("✅ Group description updated.", { title: "Description" });
+      },
+    );
+  for (const [e, r, i] of [
+    ["approve", "approve", "✅"],
+    ["reject", "reject", "❌"],
+  ])
+    s(
+      e,
+      {
+        cat: "group",
+        group: !0,
+        admin: !0,
+        botAdmin: !0,
+        usage: `${e} all | ${e} <number> | ${e} list`,
+        desc: `${e === "approve" ? "Accept" : "Decline"} people waiting to join the group.`,
+      },
+      async (t) => {
+        const a = await t.sock.groupRequestParticipantsList(t.chat).catch(() => []),
+          n = (t.argv[0] || "list").toLowerCase(),
+          l = d((o) => o.jid || o.phone_number || o.id, "jid");
+        if (!a.length) return t.reply("📭 There are no pending join requests.", { title: "Join requests" });
+        if (n === "list")
+          return t.reply(
+            a.slice(0, 30).map((o, p) => `${p + 1}. +${t.jidUser(l(o))}`).join(`
+`) +
+              `
+
+${bold(String(a.length))} waiting. Use *${g(t)}approve all* or *${g(t)}reject all*.`,
+            { title: "Join requests" },
+          );
+        let u = a;
+        if (n !== "all") {
+          const o = n.replace(/\D/g, "");
+          if (
+            ((u = a.filter((p) => t.jidUser(l(p)) === o || (t.jidUser(l(p)).endsWith(o) && o.length >= 7))), !u.length)
+          )
+            throw new UserError("That number is not waiting. See *" + g(t) + e + " list*.");
+        }
+        await t.sock.groupRequestParticipantsUpdate(t.chat, u.slice(0, 50).map(l), r),
+          await t.reply(
+            `${i} ${r === "approve" ? "Approved" : "Rejected"} ${Math.min(u.length, 50)} request${u.length > 1 ? "s" : ""}.`,
+            { title: "Join requests" },
+          );
+      },
+    );
+  s(
+    "modlog",
+    {
+      cat: "group",
+      group: !0,
+      admin: !0,
+      usage: "modlog [clear]",
+      desc: "The recent moderation actions admins ran through the bot in this group.",
+    },
+    async (e) => {
+      if (/^clear$/i.test(e.argv[0] || ""))
+        return (
+          e.update("modlog", {}, (i) => {
+            delete i[e.chat];
+          }),
+          e.reply("🧹 Moderation log cleared.", { title: "Mod log" })
+        );
+      const r = (e.get("modlog", {})[e.chat] || []).slice(-15).reverse();
+      if (!r.length) return e.reply("📭 No moderation actions recorded yet.", { title: "Mod log" });
+      await e.reply(
+        r.map((i) =>
+          `🛡️ ${new Date(i.at).toLocaleString("en-GB", { timeZone: e.tz(), day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })} • +${i.by} • ${bold(g(e) + i.cmd)} ${i.args}`.trim(),
+        ).join(`
+`),
+        { title: "Mod log" },
+      );
+    },
+  );
+};

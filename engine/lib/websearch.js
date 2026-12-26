@@ -1,0 +1,42 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var p = Object.defineProperty;
+var l = (e, a) => p(e, "name", { value: a, configurable: !0 });
+const U = require("./util"),
+  strip = l(
+    (e) =>
+      String(e)
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&amp;/g, "&")
+        .replace(/&#x27;|&#39;/g, "'")
+        .replace(/&quot;/g, '"')
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/\s+/g, " ")
+        .trim(),
+    "strip",
+  );
+async function ddg(e, a = 5) {
+  let r = "";
+  try {
+    r = await U.http("https://html.duckduckgo.com/html/?q=" + encodeURIComponent(e), {
+      as: "text",
+      timeout: 15e3,
+      headers: { "user-agent": "Mozilla/5.0 (compatible; TrevixBot/1.0)" },
+    });
+  } catch {
+    return [];
+  }
+  return [
+    ...String(r).matchAll(
+      /<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?(?:class="result__snippet"[^>]*>([\s\S]*?)<\/a>)?/g,
+    ),
+  ]
+    .slice(0, a)
+    .map((t) => {
+      let c = t[1].replace(/&amp;/g, "&");
+      const s = c.match(/uddg=([^&]+)/);
+      return s && (c = decodeURIComponent(s[1])), { title: strip(t[2]), snippet: t[3] ? strip(t[3]) : "", link: c };
+    });
+}
+l(ddg, "ddg"), (module.exports = { ddg, strip });

@@ -1,0 +1,223 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var y = Object.defineProperty;
+var r = (s, c) => y(s, "name", { value: c, configurable: !0 });
+const { UserError, http, getJson, sharp } = require("../lib/util");
+module.exports = ({ def: s }) => {
+  async function c(e) {
+    const t = [];
+    try {
+      const n = await http("https://text.pollinations.ai/" + encodeURIComponent(e) + "?model=openai", {
+        as: "text",
+        timeout: 45e3,
+      });
+      if (n && n.trim().length > 1) return n.trim();
+      t.push("empty reply");
+    } catch (n) {
+      t.push(n.message);
+    }
+    try {
+      const a = (
+        await getJson("https://text.pollinations.ai/openai", {
+          method: "POST",
+          timeout: 6e4,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ model: "openai", messages: [{ role: "user", content: e }] }),
+        })
+      )?.choices?.[0]?.message?.content;
+      if (a && a.trim().length > 1) return a.trim();
+      t.push("empty reply");
+    } catch (n) {
+      t.push(n.message);
+    }
+    throw new UserError(
+      `The free AI service did not answer (${t[t.length - 1]}). For reliable AI replies the owner can add a free key: GROQ_API_KEY (console.groq.com) or GEMINI_API_KEY (aistudio.google.com) in the dashboard's Environment panel.`,
+    );
+  }
+  r(c, "pollinationsText");
+  async function p({ base: e, key: t, model: n, prompt: a, image: o, extraHeaders: i = {} }) {
+    const l = o
+        ? [
+            { type: "text", text: a },
+            {
+              type: "image_url",
+              image_url: { url: `data:${o.mime || "image/jpeg"};base64,${o.buffer.toString("base64")}` },
+            },
+          ]
+        : a,
+      h = await getJson(e + "/chat/completions", {
+        method: "POST",
+        timeout: 9e4,
+        headers: { "content-type": "application/json", authorization: `Bearer ${t}`, ...i },
+        body: JSON.stringify({ model: n, messages: [{ role: "user", content: l }] }),
+      }),
+      d = h.choices?.[0]?.message?.content;
+    if (!d) throw new Error(h.error?.message || "Empty AI reply");
+    return d.trim();
+  }
+  r(p, "openaiCompat");
+  async function f(e, t) {
+    const n = process.env.GEMINI_MODEL || "gemini-2.0-flash",
+      a = [{ text: e }];
+    t && a.push({ inlineData: { mimeType: t.mime || "image/jpeg", data: t.buffer.toString("base64") } });
+    const o = await getJson(
+        `https://generativelanguage.googleapis.com/v1beta/models/${n}:generateContent?key=${process.env.GEMINI_API_KEY}`,
+        {
+          method: "POST",
+          timeout: 9e4,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ contents: [{ parts: a }] }),
+        },
+      ),
+      i = o.candidates?.[0]?.content?.parts?.map((l) => l.text).join("");
+    if (!i) throw new Error(o.error?.message || "Gemini returned no text");
+    return i.trim();
+  }
+  r(f, "gemini");
+  const m = {
+    gpt: {
+      env: "OPENAI_API_KEY",
+      run: r(
+        (e, t) =>
+          p({
+            base: "https://api.openai.com/v1",
+            key: process.env.OPENAI_API_KEY,
+            model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+            prompt: e,
+            image: t,
+          }),
+        "run",
+      ),
+    },
+    gemini: { env: "GEMINI_API_KEY", run: f },
+    groq: {
+      env: "GROQ_API_KEY",
+      run: r(
+        (e) =>
+          p({
+            base: "https://api.groq.com/openai/v1",
+            key: process.env.GROQ_API_KEY,
+            model: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
+            prompt: e,
+          }),
+        "run",
+      ),
+    },
+    or: {
+      env: "OPENROUTER_API_KEY",
+      run: r(
+        (e) =>
+          p({
+            base: "https://openrouter.ai/api/v1",
+            key: process.env.OPENROUTER_API_KEY,
+            model: process.env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct:free",
+            prompt: e,
+          }),
+        "run",
+      ),
+    },
+  };
+  async function g(e, t, n) {
+    const a = m[e];
+    if (a && process.env[a.env]) return { text: await a.run(t, n), via: e };
+    for (const [o, i] of Object.entries(m))
+      if (!(o === e || !process.env[i.env]))
+        try {
+          return { text: await i.run(t, o === "gpt" || o === "gemini" ? n : void 0), via: o };
+        } catch {}
+    return { text: await c(t), via: "free fallback model (set " + (a?.env || "an API key") + " for the real one)" };
+  }
+  r(g, "ask"), (module.exports.ask = g);
+  for (const e of Object.keys(m))
+    s(
+      e,
+      {
+        cat: "ai",
+        heavy: !0,
+        usage: `${e} <question>`,
+        desc: `Ask ${{ gpt: "ChatGPT", gemini: "Google Gemini", groq: "Groq (Llama)", or: "OpenRouter" }[e]}. Reply to an image to ask about it (gpt/gemini).`,
+      },
+      async (t) => {
+        const n = t.input();
+        if (!n) throw new UserError(`Ask something, e.g. *${t.var("PREFIX")}${e} explain black holes simply*`);
+        let a = null;
+        if (["gpt", "gemini"].includes(e)) {
+          const i = await t.media().catch(() => null);
+          i?.kind === "image" && (a = i);
+        }
+        const o = await g(e, n, a);
+        await t.reply(
+          o.text +
+            (o.via !== e
+              ? `
+
+_via ${o.via}_`
+              : ""),
+        );
+      },
+    );
+  async function u(e, t) {
+    if (t && process.env.OPENAI_API_KEY) {
+      const a = await getJson("https://api.openai.com/v1/images/generations", {
+          method: "POST",
+          timeout: 12e4,
+          headers: { "content-type": "application/json", authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+          body: JSON.stringify({
+            model: process.env.OPENAI_IMAGE_MODEL || "dall-e-3",
+            prompt: e,
+            n: 1,
+            size: "1024x1024",
+            response_format: "b64_json",
+          }),
+        }),
+        o = a.data?.[0]?.b64_json;
+      if (!o) throw new Error(a.error?.message || "No image returned");
+      return Buffer.from(o, "base64");
+    }
+    const n = Math.floor(Math.random() * 1e6);
+    return http(
+      `https://image.pollinations.ai/prompt/${encodeURIComponent(e)}?width=1024&height=1024&nologo=true&seed=${n}`,
+      { timeout: 12e4 },
+    );
+  }
+  r(u, "genImage"),
+    s(
+      "dall",
+      {
+        cat: "ai",
+        heavy: !0,
+        usage: "dall <prompt>",
+        desc: "Generate an image (DALL-E if OPENAI_API_KEY is set, otherwise a free generator).",
+      },
+      async (e) => {
+        const t = e.input();
+        if (!t) throw new UserError("Describe the image, e.g. *dall a samurai under a purple moon*");
+        await e.image(await u(t, !0), `🎨 ${t}`);
+      },
+    ),
+    s(
+      "bing",
+      { cat: "ai", heavy: !0, usage: "bing <prompt>", desc: "Generate an image from a prompt (free generator)." },
+      async (e) => {
+        const t = e.input();
+        if (!t) throw new UserError("Describe the image, e.g. *bing a neon city at night*");
+        await e.image(await u(t, !1), `🖼️ ${t}`);
+      },
+    ),
+    s("upscale", { cat: "ai", heavy: !0, desc: "Enlarge and sharpen a replied image (2x)." }, async (e) => {
+      const t = await e.needMedia("image"),
+        n = sharp(),
+        a = await n(t.buffer).metadata(),
+        o = Math.max(1, Math.min(2, 4096 / Math.max(a.width || 1, a.height || 1))),
+        i = await n(t.buffer)
+          .rotate()
+          .resize(Math.round(a.width * o), Math.round(a.height * o), { kernel: "lanczos3" })
+          .sharpen({ sigma: 1.1 })
+          .modulate({ saturation: 1.05 })
+          .png()
+          .toBuffer();
+      await e.doc(i, "upscaled.png", "image/png", {
+        caption: `✨ Upscaled ${a.width}x${a.height} → ${Math.round(a.width * o)}x${Math.round(a.height * o)}`,
+      });
+    });
+};

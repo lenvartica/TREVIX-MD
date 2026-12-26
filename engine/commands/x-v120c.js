@@ -1,0 +1,1359 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var A = Object.defineProperty;
+var h = (n, o) => A(n, "name", { value: o, configurable: !0 });
+const U = require("../lib/util"),
+  { UserError, bold } = U,
+  sports = require("./sports"),
+  wwe = require("./wwe"),
+  img = require("../lib/img"),
+  SINCE = "1.2.0",
+  { API, LEAGUES, leagueOf, getFeed, clean } = sports.helpers,
+  SOCCER = Object.keys(LEAGUES).filter((n) => LEAGUES[n].sport === "soccer"),
+  TOP = [
+    "epl",
+    "laliga",
+    "seriea",
+    "bundesliga",
+    "ligue1",
+    "ucl",
+    "kpl",
+    "primeira",
+    "eredivisie",
+    "mls",
+    "saudi",
+    "championship",
+    "scottish",
+    "super_lig",
+    "brasileirao",
+    "argentina",
+  ],
+  val = h((n) => (n && typeof n == "object" ? (n.displayValue ?? n.value) : n), "val"),
+  numOr = h((n, o = 0) => {
+    const t = Number(val(n));
+    return Number.isFinite(t) ? t : o;
+  }, "numOr");
+function parseStandings(n) {
+  const o = h(
+      (u) =>
+        (u || [])
+          .map((i, c) => {
+            const m = {};
+            for (const b of i.stats || []) m[b.name] = b.value;
+            const y = m.pointsFor ?? m.goalsFor,
+              w = m.pointsAgainst ?? m.goalsAgainst;
+            return {
+              rank: numOr(m.rank ?? m.playoffSeed, c + 1),
+              name: i.team?.displayName || i.athlete?.displayName || "?",
+              p: numOr(m.gamesPlayed),
+              w: numOr(m.wins),
+              d: numOr(m.ties ?? m.draws),
+              l: numOr(m.losses),
+              gf: y == null ? null : numOr(y),
+              ga: w == null ? null : numOr(w),
+              gd: numOr(m.pointDifferential ?? m.goalDifferential ?? (y != null && w != null ? y - w : 0)),
+              pts: numOr(m.points),
+              pct: m.winPercent == null ? null : numOr(m.winPercent),
+              gb: m.gamesBehind == null ? null : numOr(m.gamesBehind),
+            };
+          })
+          .sort((i, c) => (i.rank || 99) - (c.rank || 99)),
+      "rowsOf",
+    ),
+    t = [];
+  if (Array.isArray(n?.children) && n.children.length)
+    for (const u of n.children) {
+      const i = o(u.standings?.entries);
+      i.length && t.push({ name: u.name || u.abbreviation || "", rows: i });
+    }
+  else if (n?.standings?.entries) {
+    const u = o(n.standings.entries);
+    u.length && t.push({ name: "", rows: u });
+  }
+  return t;
+}
+h(parseStandings, "parseStandings");
+const signed = h((n) => (n > 0 ? `+${n}` : String(n)), "signed");
+function tableText(n, o = "short", t = 15) {
+  const u =
+      o === "full"
+        ? ` #  ${"Team".padEnd(t)} P  W  D  L  GF  GA   GD Pts`
+        : ` #  ${"Team".padEnd(t)} P  W  D  L   GD Pts`,
+    i = n.map((c) => {
+      const m = `${String(c.rank).padStart(2)} ${c.name.slice(0, t).padEnd(t)} ${String(c.p).padStart(2)} ${String(c.w).padStart(2)} ${String(c.d).padStart(2)} ${String(c.l).padStart(2)}`;
+      return o === "full"
+        ? `${m} ${String(c.gf ?? "-").padStart(3)} ${String(c.ga ?? "-").padStart(3)} ${signed(c.gd).padStart(4)} ${String(c.pts).padStart(3)}`
+        : `${m} ${signed(c.gd).padStart(4)} ${String(c.pts).padStart(3)}`;
+    });
+  return (
+    "```\n" +
+    u +
+    `
+` +
+    i.join(`
+`) +
+    "\n```"
+  );
+}
+h(tableText, "tableText");
+function parseTeams(n) {
+  return (n?.sports?.[0]?.leagues?.[0]?.teams || n?.teams || [])
+    .map((t) => t.team || t)
+    .filter((t) => t && t.id)
+    .map((t) => ({
+      id: String(t.id),
+      name: t.displayName || t.name || "?",
+      short: t.shortDisplayName || t.name || "",
+      abbr: t.abbreviation || "",
+      location: t.location || "",
+    }));
+}
+h(parseTeams, "parseTeams");
+function findTeam(n, o) {
+  const t = clean(o);
+  if (!t) return null;
+  const u = h((i) => n.find((c) => [c.name, c.short, c.abbr, c.location].some((m) => i(clean(m)))), "f");
+  return u((i) => i === t) || u((i) => i.startsWith(t)) || u((i) => t.length >= 3 && i.includes(t)) || null;
+}
+h(findTeam, "findTeam");
+const POS_ORDER = ["G", "GK", "D", "DF", "M", "MF", "F", "FW", "ST"],
+  POS_NAME = {
+    G: "Goalkeepers",
+    GK: "Goalkeepers",
+    D: "Defenders",
+    DF: "Defenders",
+    M: "Midfielders",
+    MF: "Midfielders",
+    F: "Forwards",
+    FW: "Forwards",
+    ST: "Forwards",
+  };
+function parseRoster(n) {
+  const o = [];
+  for (const t of n?.athletes || []) Array.isArray(t?.items) ? o.push(...t.items) : o.push(t);
+  return o
+    .filter((t) => t && (t.displayName || t.fullName))
+    .map((t) => ({
+      name: t.displayName || t.fullName,
+      jersey: t.jersey ? String(t.jersey) : "",
+      pos: String(t.position?.abbreviation || t.position?.name || "?").toUpperCase(),
+      age: t.age || null,
+    }));
+}
+h(parseRoster, "parseRoster");
+function rosterText(n) {
+  const o = new Map();
+  for (const u of n) {
+    const i = POS_NAME[u.pos] || "Others";
+    o.has(i) || o.set(i, []), o.get(i).push(u);
+  }
+  return ["Goalkeepers", "Defenders", "Midfielders", "Forwards", "Others"]
+    .filter((u) => o.has(u))
+    .map((u) => {
+      const i = o.get(u).sort((c, m) => (Number(c.jersey) || 99) - (Number(m.jersey) || 99));
+      return (
+        `*${u}* (${i.length})
+` +
+        i.map((c) => `${c.jersey ? `#${c.jersey}`.padEnd(4) : "•   "} ${c.name}${c.age ? ` · ${c.age}` : ""}`).join(`
+`)
+      );
+    }).join(`
+
+`);
+}
+h(rosterText, "rosterText");
+function parseSchedule(n) {
+  return (n?.events || [])
+    .map((o) => {
+      const t = o.competitions?.[0] || {},
+        u = t.competitors || [],
+        i = u.find((w) => w.homeAway === "home") || u[0],
+        c = u.find((w) => w.homeAway === "away") || u[1];
+      if (!i || !c) return null;
+      const m = t.status?.type || o.status?.type || {},
+        y = h((w) => w.score != null && val(w.score) !== "", "hasScore");
+      return {
+        date: new Date(o.date || t.date || 0),
+        home: {
+          id: String(i.id ?? i.team?.id ?? ""),
+          name: i.team?.displayName || i.team?.name || "?",
+          score: y(i) ? numOr(i.score) : null,
+          winner: i.winner,
+        },
+        away: {
+          id: String(c.id ?? c.team?.id ?? ""),
+          name: c.team?.displayName || c.team?.name || "?",
+          score: y(c) ? numOr(c.score) : null,
+          winner: c.winner,
+        },
+        done: !!m.completed || m.state === "post",
+        live: m.state === "in",
+        comp: o.league?.name || o.season?.name || "",
+      };
+    })
+    .filter((o) => o && !Number.isNaN(o.date.getTime()))
+    .sort((o, t) => o.date - t.date);
+}
+h(parseSchedule, "parseSchedule");
+function outcome(n, o) {
+  if (!n.done || n.home.score == null || n.away.score == null) return null;
+  const t = n.home.id === String(o) ? n.home : n.away,
+    u = t === n.home ? n.away : n.home;
+  return t.score > u.score ? "W" : t.score < u.score ? "L" : "D";
+}
+h(outcome, "outcome");
+const FORM_EMOJI = { W: "🟩", D: "🟨", L: "🟥" };
+function parseNews(n, o = 8) {
+  return (n?.articles || [])
+    .slice(0, o)
+    .map((t) => ({ title: t.headline || t.title || "", link: t.links?.web?.href || t.links?.mobile?.href || "" }))
+    .filter((t) => t.title);
+}
+h(parseNews, "parseNews");
+function parseScorers(n, o = 10) {
+  const u =
+    (n?.leaders || n?.categories || n?.stats?.categories || []).find(
+      (i) =>
+        /goal/i.test(`${i.name || ""} ${i.displayName || ""}`) &&
+        !/assist|against/i.test(`${i.name || ""} ${i.displayName || ""}`),
+    ) || null;
+  return ((u && (u.leaders || u.athletes)) || [])
+    .slice(0, o)
+    .map((i) => ({
+      name: i.athlete?.displayName || i.athlete?.fullName || i.displayName || "?",
+      team: i.team?.displayName || i.athlete?.team?.displayName || "",
+      value: numOr(i.value ?? i.displayValue),
+    }));
+}
+h(parseScorers, "parseScorers");
+async function teamsOf(n) {
+  return parseTeams(await getFeed(`${API}/site/v2/sports/soccer/${LEAGUES[n].slug}/teams?limit=200`, 6 * 3600 * 1e3));
+}
+h(teamsOf, "teamsOf");
+function splitLeague(n) {
+  const o = n.filter(Boolean),
+    t = o[o.length - 1],
+    u = o.length > 1 ? leagueOf(t) : null;
+  return u && LEAGUES[u].sport === "soccer"
+    ? { query: o.slice(0, -1).join(" "), league: u }
+    : { query: o.join(" "), league: null };
+}
+h(splitLeague, "splitLeague");
+async function locateTeam(n, o) {
+  const t = o ? [o] : TOP,
+    i = (await Promise.allSettled(t.map(async (c) => ({ k: c, team: findTeam(await teamsOf(c), n) })))).filter(
+      (c) => c.status === "fulfilled",
+    );
+  if (!i.length) throw new UserError("Football data is unreachable right now. Try again in a minute.");
+  for (const c of t) {
+    const m = i.map((y) => y.value).find((y) => y.k === c && y.team);
+    if (m) return { key: m.k, team: m.team };
+  }
+  throw new UserError(
+    `I could not find a club called *${n}*. Try the full name, e.g. *Manchester United*, or add a league code: *arsenal epl*.`,
+  );
+}
+h(locateTeam, "locateTeam");
+const LAP = { width: 3, height: 3, kernel: [-1, -1, -1, -1, 8, -1, -1, -1, -1], scale: 1, offset: 0 },
+  EMBOSS = { width: 3, height: 3, kernel: [-2, -1, 0, -1, 1, 1, 0, 1, 2], scale: 1, offset: 128 },
+  vig = h(
+    (n, o, t, u, i = 40) =>
+      img.svg(n, o, `<defs>${img.vignette("v", t, u, i)}</defs><rect width="100%" height="100%" fill="url(#v)"/>`),
+    "vig",
+  ),
+  hex = h((n) => (/^#?[0-9a-f]{6}$/i.test(n || "") ? "#" + n.replace("#", "") : null), "hex"),
+  FX = {
+    hd: [
+      "HD upscale: 2x size with sharper detail and cleaner colours",
+      async ({ s: n, b: o, w: t, h: u }) => {
+        const i = Math.min(2, 2048 / Math.max(t, u));
+        return img.out(
+          n(o)
+            .resize(Math.round(t * i), Math.round(u * i), { kernel: "lanczos3" })
+            .median(3)
+            .normalise({ lower: 1, upper: 99 })
+            .sharpen({ sigma: 1.2, m1: 1, m2: 2 })
+            .modulate({ saturation: 1.08 }),
+        );
+      },
+    ],
+    autofix: [
+      "One-tap fix: balance light, colour and sharpness",
+      async ({ s: n, b: o }) =>
+        img.out(n(o).normalise({ lower: 1, upper: 99 }).gamma(1.1).sharpen({ sigma: 1 }).modulate({ saturation: 1.1 })),
+    ],
+    hdr: [
+      "HDR look: local contrast and punchy colour",
+      async ({ s: n, b: o, w: t, h: u, k: i }) =>
+        img.out(
+          n(o)
+            .clahe({
+              width: Math.max(4, Math.ceil(t / 8)),
+              height: Math.max(4, Math.ceil(u / 8)),
+              maxSlope: Math.min(8, 2 + Math.round(i / 2)),
+            })
+            .modulate({ saturation: 1.2 })
+            .sharpen({ sigma: 1.1 }),
+        ),
+    ],
+    brighten: [
+      "Make it brighter (strength 1-10)",
+      async ({ s: n, b: o, k: t }) =>
+        img.out(
+          n(o)
+            .modulate({ brightness: 1 + t * 0.06 })
+            .gamma(1 + t * 0.03),
+        ),
+    ],
+    darken: [
+      "Make it darker (strength 1-10)",
+      async ({ s: n, b: o, k: t }) => img.out(n(o).modulate({ brightness: 1 - t * 0.06 })),
+    ],
+    contrast: [
+      "Boost contrast (strength 1-10)",
+      async ({ s: n, b: o, k: t }) => img.out(n(o).linear(1 + t * 0.07, -(t * 9))),
+    ],
+    saturate: [
+      "Richer colours (strength 1-10)",
+      async ({ s: n, b: o, k: t }) => img.out(n(o).modulate({ saturation: 1 + t * 0.12 })),
+    ],
+    fade: [
+      "Washed-out matte fade (strength 1-10)",
+      async ({ s: n, b: o, k: t }) =>
+        img.out(
+          n(o)
+            .modulate({ saturation: 1 - t * 0.06 })
+            .linear(1 - t * 0.04, 20 + t * 3),
+        ),
+    ],
+    warm: [
+      "Warm golden tone (strength 1-10)",
+      async ({ s: n, b: o, k: t }) => img.out(n(o).linear([1 + t * 0.012, 1, 1 - t * 0.018], [0, 0, 0])),
+    ],
+    cool: [
+      "Cool blue tone (strength 1-10)",
+      async ({ s: n, b: o, k: t }) => img.out(n(o).linear([1 - t * 0.018, 1, 1 + t * 0.012], [0, 0, 0])),
+    ],
+    vintage: [
+      "Faded retro film look",
+      async ({ s: n, b: o, w: t, h: u }) =>
+        img.out(
+          n(o)
+            .modulate({ saturation: 0.75, brightness: 1.03 })
+            .linear([1.08, 1, 0.88], [6, 2, -4])
+            .composite([{ input: vig(t, u, "#2a1500", 0.6) }]),
+        ),
+    ],
+    noir: [
+      "High-contrast black & white with a dark vignette",
+      async ({ s: n, b: o, w: t, h: u }) =>
+        img.out(
+          n(o)
+            .greyscale()
+            .linear(1.35, -30)
+            .composite([{ input: vig(t, u, "#000", 0.85, 30) }]),
+        ),
+    ],
+    glow: [
+      "Soft dreamy glow on highlights",
+      async ({ s: n, b: o, k: t }) => {
+        const u = await n(o)
+          .blur(6 + t)
+          .modulate({ brightness: 1.15 })
+          .toBuffer();
+        return img.out(
+          n(o)
+            .composite([{ input: u, blend: "screen" }])
+            .modulate({ saturation: 1.1 }),
+        );
+      },
+    ],
+    dreamy: [
+      "Soft pastel dream look",
+      async ({ s: n, b: o }) => {
+        const t = await n(o).blur(5).toBuffer();
+        return img.out(
+          n(o)
+            .composite([{ input: t, blend: "soft-light" }])
+            .modulate({ saturation: 1.15, brightness: 1.07 })
+            .linear(0.94, 14),
+        );
+      },
+    ],
+    cyberpunk: [
+      "Neon magenta and cyan grade",
+      async ({ s: n, b: o, w: t, h: u }) => {
+        const i = img.svg(
+          t,
+          u,
+          '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#00e5ff"/><stop offset="1" stop-color="#ff00c8"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/>',
+        );
+        return img.out(
+          n(o)
+            .modulate({ saturation: 1.35 })
+            .linear(1.15, -15)
+            .composite([{ input: i, blend: "soft-light" }, { input: vig(t, u, "#12002b", 0.7, 35) }]),
+        );
+      },
+    ],
+    sunset: [
+      "Golden-hour sunset grade",
+      async ({ s: n, b: o, w: t, h: u }) => {
+        const i = img.svg(
+          t,
+          u,
+          '<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5e62"/><stop offset="1" stop-color="#ffc371"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/>',
+        );
+        return img.out(
+          n(o)
+            .modulate({ saturation: 1.15 })
+            .composite([{ input: i, blend: "soft-light" }]),
+        );
+      },
+    ],
+    emboss: ["Embossed relief effect", async ({ s: n, b: o }) => img.out(n(o).greyscale().convolve(EMBOSS))],
+    oldphoto: [
+      "Aged sepia photo with grain",
+      async ({ s: n, b: o, w: t, h: u }) => {
+        const i = Buffer.alloc(t * u * 3);
+        for (let m = 0; m < i.length; m++) i[m] = 100 + Math.floor(Math.random() * 56);
+        const c = await n(i, { raw: { width: t, height: u, channels: 3 } })
+          .png()
+          .toBuffer();
+        return img.out(
+          n(o)
+            .greyscale()
+            .tint("#a67c4a")
+            .linear(0.95, 10)
+            .composite([{ input: c, blend: "soft-light" }, { input: vig(t, u, "#2b1a08", 0.7, 35) }]),
+        );
+      },
+    ],
+    vignettefx: [
+      "Dark cinematic edges (strength 1-10)",
+      async ({ s: n, b: o, w: t, h: u, k: i }) =>
+        img.out(n(o).composite([{ input: vig(t, u, "#000", Math.min(0.95, 0.3 + i * 0.07), 30) }])),
+    ],
+    cleanimg: [
+      "Reduce noise and speckle, keep edges",
+      async ({ s: n, b: o, k: t }) =>
+        img.out(
+          n(o)
+            .median(t > 6 ? 5 : 3)
+            .sharpen({ sigma: 0.8 }),
+        ),
+    ],
+    mirrorfx: [
+      "Mirror the left half onto the right (symmetry)",
+      async ({ s: n, b: o, w: t, h: u }) => {
+        const i = await n(o)
+            .extract({ left: 0, top: 0, width: Math.floor(t / 2), height: u })
+            .toBuffer(),
+          c = await n(i).flop().toBuffer();
+        return img.out(
+          n({ create: { width: Math.floor(t / 2) * 2, height: u, channels: 3, background: "#000" } }).composite([
+            { input: i, left: 0, top: 0 },
+            { input: c, left: Math.floor(t / 2), top: 0 },
+          ]),
+        );
+      },
+    ],
+    neonedge: [
+      "Glowing neon outlines on black",
+      async ({ s: n, b: o }) => img.out(n(o).greyscale().blur(0.8).convolve(LAP).linear(3, 0).tint("#00ffd5")),
+    ],
+  },
+  ghRepo = h((n) => {
+    const o = String(n || "")
+      .trim()
+      .match(/(?:github\.com\/)?([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?(?:\/tree\/([^\s/]+))?(?:[/?#].*)?$/);
+    return o ? { owner: o[1], repo: o[2], branch: o[3] || null } : null;
+  }, "ghRepo");
+(module.exports = ({ def: n, alias: o, registry: t, events: u }) => {
+  const i = h((e, s, a) => {
+      const r = [].concat(e).filter((l) => !t.has(l.toLowerCase()));
+      r.length && n(r, { since: SINCE, ...s }, a);
+    }, "def"),
+    c = h((e) => e.var("PREFIX"), "P"),
+    m = h((e) => {
+      try {
+        return e.tz?.() || e.var("TIMEZONE") || "UTC";
+      } catch {
+        return "UTC";
+      }
+    }, "tzOf"),
+    y = h((e, s) => {
+      try {
+        return new Intl.DateTimeFormat("en-GB", {
+          timeZone: s,
+          weekday: "short",
+          day: "2-digit",
+          month: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: !1,
+        }).format(e);
+      } catch {
+        return e.toISOString().slice(0, 16).replace("T", " ");
+      }
+    }, "when"),
+    w = h((e, s) => {
+      if (!e.args.trim())
+        throw new UserError(`Tell me ${s}. Example: *${c(e)}${e.cmd} ${s === "a club" ? "arsenal" : "epl"}*`);
+    }, "need");
+  i(
+    ["squad", "roster", "players"],
+    {
+      cat: "sports",
+      heavy: !0,
+      usage: "squad <club> [league]",
+      desc: "Full squad of a club by position with shirt numbers. Example: squad arsenal",
+    },
+    async (e) => {
+      w(e, "a club");
+      const { query: s, league: a } = splitLeague(e.argv),
+        { key: r, team: l } = await locateTeam(s, a),
+        d = await getFeed(`${API}/site/v2/sports/soccer/${LEAGUES[r].slug}/teams/${l.id}/roster`, 36e5).catch(() => {
+          throw new UserError("Squad data is unavailable right now.");
+        }),
+        p = parseRoster(d);
+      if (!p.length) throw new UserError(`No squad list is published for *${l.name}* right now.`);
+      await e.reply(
+        `${rosterText(p)}
+
+👥 ${p.length} players · ${LEAGUES[r].name}`,
+        { title: `⚽ ${l.name}` },
+      );
+    },
+  );
+  const b = h(async (e) => {
+    w(e, "a club");
+    const { query: s, league: a } = splitLeague(e.argv),
+      { key: r, team: l } = await locateTeam(s, a),
+      d = await getFeed(`${API}/site/v2/sports/soccer/${LEAGUES[r].slug}/teams/${l.id}/schedule`, 6e5).catch(() => {
+        throw new UserError("Fixture data is unavailable right now.");
+      });
+    return { key: r, team: l, events: parseSchedule(d) };
+  }, "scheduleFor");
+  i(
+    ["nextmatch", "nextgame", "nextfixtures"],
+    {
+      cat: "sports",
+      heavy: !0,
+      usage: "nextmatch <club> [league]",
+      desc: "The next matches a club will play. Example: nextmatch chelsea",
+    },
+    async (e) => {
+      const { key: s, team: a, events: r } = await b(e),
+        l = m(e),
+        d = r.filter((p) => !p.done).slice(0, 5);
+      if (!d.length) throw new UserError(`No upcoming matches are listed for *${a.name}* (${LEAGUES[s].name}).`);
+      await e.reply(
+        d.map(
+          (p, f) => `${f === 0 ? "🔜" : "▫️"} ${bold(`${p.home.name} vs ${p.away.name}`)}
+   🗓 ${y(p.date, l)}${p.live ? " · 🔴 LIVE" : ""}`,
+        ).join(`
+
+`),
+        { title: `⚽ ${a.name}: next` },
+      );
+    },
+  ),
+    i(
+      ["lastresults", "form", "recentresults"],
+      {
+        cat: "sports",
+        heavy: !0,
+        usage: "lastresults <club> [league]",
+        desc: "Last five results and current form of a club. Example: form liverpool",
+      },
+      async (e) => {
+        const { key: s, team: a, events: r } = await b(e),
+          l = r
+            .filter((g) => g.done && g.home.score != null)
+            .slice(-5)
+            .reverse();
+        if (!l.length) throw new UserError(`No finished matches are listed for *${a.name}* (${LEAGUES[s].name}).`);
+        const d = l.map((g) => outcome(g, a.id)).filter(Boolean),
+          p = l.map(
+            (g) =>
+              `${FORM_EMOJI[outcome(g, a.id)] || "▫️"} ${g.home.name} *${g.home.score}-${g.away.score}* ${g.away.name}`,
+          ),
+          f = d.reduce((g, $) => g + ($ === "W" ? 3 : $ === "D" ? 1 : 0), 0);
+        await e.reply(
+          `${d.map((g) => FORM_EMOJI[g]).join(" ")}   ${bold(d.join(" "))}
+
+${p.join(`
+`)}
+
+📈 ${f} points from ${d.length} games`,
+          { title: `⚽ ${a.name}: form` },
+        );
+      },
+    ),
+    i(
+      ["scorers", "topscorers", "goldenboot", "topscorer"],
+      {
+        cat: "sports",
+        heavy: !0,
+        usage: "scorers [league]",
+        desc: "Top goalscorers of a league (default Premier League). Example: scorers laliga",
+      },
+      async (e) => {
+        const s = leagueOf(e.argv[0] || "epl");
+        if (!s || LEAGUES[s].sport !== "soccer")
+          throw new UserError(`Which league? Example: *${c(e)}scorers epl*. See *${c(e)}leagues*.`);
+        const a = LEAGUES[s].slug;
+        let r = [];
+        for (const d of [
+          `https://site.web.api.espn.com/apis/site/v2/sports/soccer/${a}/leaders`,
+          `${API}/site/v2/sports/soccer/${a}/leaders`,
+          `https://site.web.api.espn.com/apis/v2/sports/soccer/${a}/leaders`,
+        ]) {
+          try {
+            r = parseScorers(await getFeed(d, 9e5));
+          } catch {
+            r = [];
+          }
+          if (r.length) break;
+        }
+        if (!r.length)
+          throw new UserError(
+            `The scorers chart for *${LEAGUES[s].name}* is not available from the data source right now. Try *${c(e)}table ${e.argv[0] || "epl"}* or *${c(e)}leaguenews ${e.argv[0] || "epl"}*.`,
+          );
+        const l = ["🥇", "🥈", "🥉"];
+        await e.reply(
+          r.map(
+            (d, p) => `${l[p] || bold(`${p + 1}.`)} ${bold(d.name)}${d.team ? ` _(${d.team})_` : ""} — ⚽ ${d.value}`,
+          ).join(`
+`),
+          { title: `${LEAGUES[s].icon} ${LEAGUES[s].name}: top scorers` },
+        );
+      },
+    ),
+    i(
+      ["leaguenews", "fnews"],
+      {
+        cat: "sports",
+        heavy: !0,
+        usage: "leaguenews [league]",
+        desc: "Latest headlines for a football league. Example: leaguenews epl",
+      },
+      async (e) => {
+        const s = leagueOf(e.argv[0] || "epl");
+        if (!s) throw new UserError(`Which league? Example: *${c(e)}leaguenews epl*.`);
+        const a = LEAGUES[s];
+        let r = [];
+        try {
+          r = parseNews(await getFeed(`${API}/site/v2/sports/${a.sport}/${a.slug}/news?limit=8`, 3e5));
+        } catch {
+          r = [];
+        }
+        if (
+          (r.length ||
+            (r = (await wwe.headlines(`${a.name} football`).catch(() => [])).map((l) => ({
+              title: l.title,
+              link: l.link,
+            }))),
+          !r.length)
+        )
+          throw new UserError("No headlines found right now.");
+        await e.reply(
+          r.map(
+            (l, d) =>
+              `${bold(`${d + 1}.`)} ${l.title}${
+                l.link
+                  ? `
+🔗 ${l.link}`
+                  : ""
+              }`,
+          ).join(`
+
+`),
+          { title: `${a.icon} ${a.name} news` },
+        );
+      },
+    ),
+    i(
+      ["injuries", "injurynews", "teamnews"],
+      {
+        cat: "sports",
+        heavy: !0,
+        usage: "injuries <club>",
+        desc: "Latest injury and team news for a club. Example: injuries arsenal",
+      },
+      async (e) => {
+        w(e, "a club");
+        const s = await wwe.headlines(`${e.cmd === "teamnews" ? "" : "injury news "}${e.args} football`.trim());
+        if (!s.length) throw new UserError("No stories found for that club right now.");
+        await e.reply(
+          s.map(
+            (a, r) => `${bold(`${r + 1}.`)} ${a.title}${
+              a.source
+                ? `
+_${a.source}_`
+                : ""
+            }
+🔗 ${a.link}`,
+          ).join(`
+
+`),
+          { title: `🩹 ${e.args}` },
+        );
+      },
+    );
+  const v = h(async (e, s = "epl") => {
+    const a = leagueOf(e.argv[0] || s);
+    if (!a) throw new UserError(`Which league? Example: *${c(e)}${e.cmd} epl*. See *${c(e)}leagues*.`);
+    const r = LEAGUES[a],
+      l = await getFeed(`${API}/v2/sports/${r.sport}/${r.slug}/standings`, 3e5).catch(() => {
+        throw new UserError("The table is unavailable right now. Try again in a minute.");
+      }),
+      d = parseStandings(l);
+    if (!d.length) throw new UserError(`No table is available for *${r.name}* right now.`);
+    return { key: a, lg: r, groups: d };
+  }, "tableFor");
+  i(
+    ["fulltable", "bigtable", "fullstandings"],
+    {
+      cat: "sports",
+      heavy: !0,
+      usage: "fulltable [league]",
+      desc: "Complete league table with goals for/against. Example: fulltable epl",
+    },
+    async (e) => {
+      const { lg: s, groups: a } = await v(e);
+      if (s.sport !== "soccer") throw new UserError(`For ${s.name} use *${c(e)}ustable ${e.argv[0]}*.`);
+      await e.reply(tableText(a[0].rows, "full"), { title: `${s.icon} ${s.name}` });
+    },
+  ),
+    i(
+      ["titlerace", "topfour"],
+      {
+        cat: "sports",
+        heavy: !0,
+        usage: "titlerace [league]",
+        desc: "Who is leading and how far ahead? Top 5 with gaps. Example: titlerace epl",
+      },
+      async (e) => {
+        const { lg: s, groups: a } = await v(e),
+          r = a[0].rows.slice(0, 5),
+          l = r[0],
+          d = r.map(
+            (f, g) =>
+              `${["🥇", "🥈", "🥉", "4️⃣", "5️⃣"][g]} ${bold(f.name)} — ${f.pts} pts${g ? ` _(${l.pts - f.pts} behind)_` : ` _(${f.p} played)_`}`,
+          ),
+          p = r[1] ? l.pts - r[1].pts : 0;
+        await e.reply(
+          `${d.join(`
+`)}
+
+📊 ${p ? `${l.name} lead by ${p} point${p === 1 ? "" : "s"}.` : "Level at the top!"}`,
+          { title: `${s.icon} ${s.name}: title race` },
+        );
+      },
+    ),
+    i(
+      ["relegation", "dropzone", "survival"],
+      {
+        cat: "sports",
+        heavy: !0,
+        usage: "relegation [league]",
+        desc: "The relegation battle: bottom five and the gap to safety. Example: relegation epl",
+      },
+      async (e) => {
+        const { lg: s, groups: a } = await v(e),
+          r = a[0].rows;
+        if (r.length < 8) throw new UserError("This competition has no relegation zone.");
+        const l = 3,
+          d = r.slice(-5),
+          p = r[r.length - l - 1],
+          f = d.map((g, $) => {
+            const S = r.indexOf(g) >= r.length - l;
+            return `${S ? "🔻" : "🟢"} ${bold(`${g.rank}.`)} ${g.name} — ${g.pts} pts ${S ? `_(${p.pts - g.pts} from safety)_` : "_(safe)_"}`;
+          });
+        await e.reply(
+          `${f.join(`
+`)}
+
+🔻 = in the drop zone (bottom ${l})`,
+          { title: `${s.icon} ${s.name}: relegation battle` },
+        );
+      },
+    ),
+    i(
+      ["wcgroups", "tablegroups", "groupstage"],
+      {
+        cat: "sports",
+        heavy: !0,
+        usage: "wcgroups [wc|euro|afcon|ucl…]",
+        desc: "Every group of a tournament table (default World Cup). Example: wcgroups euro",
+      },
+      async (e) => {
+        const { lg: s, groups: a } = await v(e, "wc"),
+          r = a.slice(0, 12).map(
+            (l) => `*${l.name || "Table"}*
+${tableText(l.rows.slice(0, 6), "short", 14)}`,
+          ).join(`
+`);
+        await e.reply(r, { title: `${s.icon} ${s.name}` });
+      },
+    ),
+    i(
+      ["ustable", "nbatable", "nfltable", "nhltable", "mlbtable", "conference"],
+      {
+        cat: "sports",
+        heavy: !0,
+        usage: "ustable <nba|nfl|nhl|mlb> (or nbatable, nfltable…)",
+        desc: "US league standings by conference/division. Example: nbatable",
+      },
+      async (e) => {
+        const s = e.cmd.endsWith("table") && e.cmd !== "ustable" ? e.cmd.slice(0, -5) : e.argv[0] || "nba",
+          a = leagueOf(s);
+        if (!a || LEAGUES[a].sport === "soccer")
+          throw new UserError(`Pick a US league: *${c(e)}ustable nba* (nba, nfl, nhl, mlb, wnba).`);
+        const r = Object.assign(Object.create(e), { argv: [a] }),
+          { lg: l, groups: d } = await v(r),
+          p = d.slice(0, 6).map((f) => {
+            const g = f.rows
+              .slice(0, 8)
+              .map(
+                ($) =>
+                  `${String($.rank).padStart(2)} ${$.name.slice(0, 18).padEnd(18)} ${String($.w).padStart(3)}-${String($.l).padEnd(3)}${$.pct != null ? ` ${$.pct.toFixed(3).replace(/^0/, "")}` : ""}`,
+              ).join(`
+`);
+            return `*${f.name || l.name}*
+\`\`\`
+${g}
+\`\`\``;
+          }).join(`
+`);
+        await e.reply(p, { title: `${l.icon} ${l.name}` });
+      },
+    ),
+    i(
+      ["sportsmenu", "sportshelp", "footballhelp"],
+      {
+        cat: "sports",
+        usage: "sportsmenu",
+        desc: "Everything sports in one cheat-sheet: football, WWE, tables, scores.",
+      },
+      async (e) => {
+        const s = new Set(),
+          a = [];
+        for (const l of t.values())
+          l.cat !== "sports" ||
+            s.has(l) ||
+            l.hidden ||
+            (s.add(l),
+            a.push(
+              `▫️ *${c(e)}${l.name}*${l.usage && l.usage.length < 48 && l.usage !== l.name ? ` — ${l.usage.replace(/^\S+\s*/, "") || ""}` : ""}`.replace(
+                / — $/,
+                "",
+              ),
+            ));
+        const r = c(e);
+        await e.reply(
+          `${a.join(`
+`)}
+
+💡 Start here: *${r}livescore* · *${r}table epl* · *${r}squad arsenal* · *${r}wwe*`,
+          { title: `🏟️ Sports hub (${a.length})` },
+        );
+      },
+    );
+  const j = [
+    [
+      ["wwechamps", "wwechampions"],
+      "WWE champions title change",
+      "WWE Champions",
+      "Who holds the WWE titles right now (from fresh headlines).",
+    ],
+    [
+      ["wweschedule", "wweevents"],
+      "WWE upcoming events schedule",
+      "WWE Schedule",
+      "Upcoming WWE shows and premium live events.",
+    ],
+    [
+      ["wweresults", "rawresults"],
+      "WWE Raw SmackDown results",
+      "WWE Results",
+      "Latest Raw, SmackDown and PLE results.",
+    ],
+    [
+      ["wwerumors", "wwerumours", "wwebackstage"],
+      "WWE rumors backstage news",
+      "WWE Rumors",
+      "Backstage news and rumours.",
+    ],
+    [["wwemania"], "WrestleMania", "WrestleMania", "WrestleMania news, card and results."],
+    [["royalrumble"], "Royal Rumble", "Royal Rumble", "Royal Rumble news, entrants and winners."],
+    [["summerslam"], "SummerSlam", "SummerSlam", "SummerSlam news, card and results."],
+    [["survivorseries"], "Survivor Series", "Survivor Series", "Survivor Series news, card and results."],
+    [["aew", "aewnews"], "AEW All Elite Wrestling", "AEW", "All Elite Wrestling news and results."],
+    [["wwedraft"], "WWE Draft", "WWE Draft", "WWE Draft picks and news."],
+    [["wwehof", "halloffame"], "WWE Hall of Fame", "WWE Hall of Fame", "Hall of Fame inductees and news."],
+    [["wwewomen", "womensdivision"], "WWE women's division", "WWE Women", "Women's division news and results."],
+  ];
+  for (const [e, s, a, r] of j)
+    i(e, { cat: "sports", heavy: !0, usage: `${e[0]} [extra words]`, desc: r }, async (l) => {
+      const d = await wwe.headlines(l.args ? `${s} ${l.args}` : s);
+      if (!d.length) throw new UserError("No stories found right now. Try *" + c(l) + "wwe*.");
+      await l.reply(
+        d.map(
+          (p, f) => `${bold(`${f + 1}.`)} ${p.title}${
+            p.source
+              ? `
+_${p.source}_`
+              : ""
+          }
+🔗 ${p.link}`,
+        ).join(`
+
+`),
+        { title: `🤼 ${a}` },
+      );
+    });
+  i(
+    ["superstar", "wwestar", "wrestler"],
+    {
+      cat: "sports",
+      heavy: !0,
+      usage: "superstar <name>",
+      desc: "Latest news about a wrestler. Example: superstar cody rhodes",
+    },
+    async (e) => {
+      w(e, "a wrestler");
+      const s = await wwe.headlines(`${e.args} wrestling`);
+      if (!s.length) throw new UserError(`No stories found for *${e.args}* right now.`);
+      await e.reply(
+        s.map(
+          (a, r) => `${bold(`${r + 1}.`)} ${a.title}${
+            a.source
+              ? `
+_${a.source}_`
+              : ""
+          }
+🔗 ${a.link}`,
+        ).join(`
+
+`),
+        { title: `🤼 ${e.args}` },
+      );
+    },
+  );
+  const M = h(
+    (e, s) =>
+      U.ff(e, {
+        inExt: "jpg",
+        outExt: "mp4",
+        args: h(
+          (a, r) => [
+            "-loop",
+            "1",
+            "-i",
+            a,
+            "-t",
+            String(s),
+            "-filter_complex",
+            "[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=24:6[bg];[0:v]scale=720:1280:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,zoompan=z='min(zoom+0.0006,1.12)':d=1:s=720x1280:fps=25,format=yuv420p",
+            "-r",
+            "25",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-movflags",
+            "+faststart",
+            "-an",
+            r,
+          ],
+          "args",
+        ),
+      }),
+    "photoToVideo",
+  );
+  i(
+    ["tostatus", "mystatus", "poststory"],
+    {
+      cat: "whatsapp",
+      owner: !0,
+      usage:
+        "tostatus [caption] (reply to a photo, video, voice note or text) • tostatus video [seconds] (photo → video) • tostatus <text>",
+      desc: 'Post anything to your WhatsApp status so your contacts and group members can see it. Reply to a photo/video/voice note, or type text. Add "video" to turn a photo into a short video.',
+    },
+    async (e) => {
+      let s = null,
+        a = e.input().trim(),
+        r = null;
+      if (e.quoted)
+        if (((r = await e.media().catch(() => null)), r?.kind === "image")) s = "statusimage";
+        else if (r?.kind === "video") s = "statusvideo";
+        else if (r?.kind === "audio") s = "statusaudio";
+        else {
+          const p = e.textOf?.(e.quoted?.message);
+          p && ((s = "textstatus"), (a = a || p));
+        }
+      else a && (s = "textstatus");
+      if (!s || !t.has(s))
+        throw new UserError(`Reply to a photo, video, voice note or text with *${c(e)}tostatus [caption]*, or type *${c(e)}tostatus Good morning!*
+To turn a photo into a video: reply to it with *${c(e)}tostatus video*`);
+      let l = e;
+      if (s === "statusimage" && /(?:^|\s)(video|animate|reel)(?=\s|$)/i.test(a)) {
+        const p = Math.min(30, Math.max(3, Number((/(?:^|\s)(\d{1,2})(?=\s|$)/.exec(a) || [])[1]) || 8));
+        a = a
+          .replace(/(?:^|\s)(video|animate|reel)(?=\s|$)/i, " ")
+          .replace(/(?:^|\s)\d{1,2}(?=\s|$)/, " ")
+          .trim();
+        let f;
+        try {
+          f = await M(r.buffer, p);
+        } catch {
+          throw new UserError("I could not turn that photo into a video on this host.");
+        }
+        (s = "statusvideo"),
+          (l = Object.assign(Object.create(e), {
+            needMedia: h(async () => ({ kind: "video", buffer: f }), "needMedia"),
+          }));
+      }
+      return t
+        .get(s)
+        .run(
+          Object.assign(Object.create(l), {
+            cmd: s,
+            args: a,
+            argv: a.split(/\s+/).filter(Boolean),
+            input: h(() => a, "input"),
+          }),
+        );
+    },
+  );
+  const N = require("../lib/statusaudience"),
+    k = h((e) => (Array.isArray(e) ? e : []).map((s) => s?.id || s?.jid || s?.phoneNumber).filter(Boolean), "ids");
+  for (const [e, s] of [
+    ["contacts.upsert", k],
+    ["contacts.update", k],
+    ["chats.upsert", k],
+    ["messaging-history.set", (a) => [...k(a?.contacts), ...k(a?.chats)]],
+  ])
+    u.push({
+      name: e,
+      run: h(async (a, r) => {
+        N.remember(a, s(r));
+      }, "run"),
+    });
+  const E = h((e) => {
+    const s = Number(e.argv.find((a) => /^\d+(\.\d+)?$/.test(a)));
+    return Number.isFinite(s) ? Math.min(10, Math.max(1, Math.round(s))) : 5;
+  }, "strength");
+  for (const [e, [s, a]] of Object.entries(FX))
+    i(e, { cat: "editor", heavy: !0, usage: `${e} [1-10]`, desc: `${s}. Reply to an image.` }, async (r) => {
+      const l = await r.needMedia("image", `Reply to an image with *${c(r)}${e}*.`);
+      let d;
+      try {
+        d = await img.base(l.buffer);
+      } catch {
+        throw new UserError("I could not read that image. Send a normal photo (JPG, PNG or WebP).");
+      }
+      await r.image(await a({ ...d, k: E(r) }), `✨ ${e}`);
+    });
+  i(
+    ["duotone", "twotone"],
+    {
+      cat: "editor",
+      heavy: !0,
+      usage: "duotone [#colour1] [#colour2]",
+      desc: "Two-colour poster look, e.g. duotone #ff0080 #00e5ff. Reply to an image.",
+    },
+    async (e) => {
+      const s = await e.needMedia("image", `Reply to an image with *${c(e)}duotone*.`),
+        [a, r] = [hex(e.argv[0]) || "#1b0a3c", hex(e.argv[1]) || "#ff7ab8"],
+        { s: l, b: d, w: p, h: f } = await img.base(s.buffer),
+        g = await l(d).greyscale().normalise().toColourspace("srgb").png().toBuffer(),
+        $ = img.svg(
+          p,
+          f,
+          `<defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${r}"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/>`,
+        );
+      await e.image(
+        await img.out(
+          l($)
+            .composite([{ input: g, blend: "overlay" }])
+            .modulate({ saturation: 1.2 }),
+        ),
+        `🎨 duotone ${a} → ${r}`,
+      );
+    },
+  ),
+    i(
+      ["polaroid", "instantphoto"],
+      {
+        cat: "editor",
+        heavy: !0,
+        usage: "polaroid [caption]",
+        desc: "Instant-photo frame with an optional handwritten-style caption. Reply to an image.",
+      },
+      async (e) => {
+        const s = await e.needMedia("image", `Reply to an image with *${c(e)}polaroid*.`),
+          { s: a, b: r, w: l, h: d } = await img.base(s.buffer),
+          p = Math.round(Math.max(l, d) * 0.05),
+          f = p * 4,
+          g = await a(r)
+            .rotate()
+            .extend({ top: p, left: p, right: p, bottom: f, background: "#fbfbf7" })
+            .png()
+            .toBuffer();
+        let $ = [];
+        e.args.trim() &&
+          ($ = [
+            {
+              input: await img.textPng(e.args.trim().slice(0, 40), l, Math.round(f * 0.6), "#333333"),
+              top: d + p + Math.round(f * 0.2),
+              left: p,
+            },
+          ]),
+          await e.image(
+            await img.out(
+              a(g).composite($).flatten({ background: "#fbfbf7" }).resize({ width: 1024, withoutEnlargement: !0 }),
+            ),
+            "📸 polaroid",
+          );
+      },
+    ),
+    i(
+      ["roundcorners", "rounded"],
+      {
+        cat: "editor",
+        heavy: !0,
+        usage: "roundcorners [1-10]",
+        desc: "Rounded corners on a transparent PNG (sent as a file). Reply to an image.",
+      },
+      async (e) => {
+        const s = await e.needMedia("image", `Reply to an image with *${c(e)}roundcorners*.`),
+          { s: a, b: r, w: l, h: d } = await img.base(s.buffer),
+          p = Math.round(Math.min(l, d) * 0.03 * E(e)),
+          f = img.svg(l, d, `<rect width="${l}" height="${d}" rx="${p}" ry="${p}" fill="#fff"/>`),
+          g = await a(r)
+            .ensureAlpha()
+            .composite([{ input: f, blend: "dest-in" }])
+            .png()
+            .toBuffer();
+        await e.doc(g, "rounded.png", "image/png");
+      },
+    ),
+    i(
+      ["picfilters", "editmenu", "photomenu"],
+      { cat: "editor", usage: "picfilters", desc: "List every picture-editing command." },
+      async (e) => {
+        const s = new Set(),
+          a = [];
+        for (const r of t.values()) r.cat !== "editor" || s.has(r) || (s.add(r), a.push(`▫️ *${c(e)}${r.name}*`));
+        await e.reply(
+          `${a.join("  ")}
+
+💡 Reply to a photo with any of these. Many accept a strength: *${c(e)}brighten 8*`,
+          { title: `🖼️ Photo studio (${a.length})` },
+        );
+      },
+    );
+  const W = require("../lib/appflow");
+  i(
+    ["apksearch", "apps"],
+    {
+      cat: "download",
+      heavy: !0,
+      usage: "apksearch <app name>",
+      desc: "Search Aptoide, F-Droid and GitHub at once; then download with apk <number>. Example: apksearch telegram",
+    },
+    (e) => W.apksearchCommand(e),
+  ),
+    i(
+      ["apkdl", "getapk"],
+      {
+        cat: "download",
+        heavy: !0,
+        usage: "apkdl <package name>",
+        desc: "Download an APK by exact package name (Aptoide, then F-Droid). Example: apkdl org.telegram.messenger",
+      },
+      (e) => W.apkdlCommand(e),
+    );
+  const _ = h(
+    async (e) =>
+      (
+        await U.getJson("https://ws75.aptoide.com/api/7/apps/search?limit=8&query=" + encodeURIComponent(e), {
+          timeout: 15e3,
+        })
+      )?.datalist?.list || [],
+    "aptoide",
+  );
+  i(
+    ["appinfo", "playstore"],
+    {
+      cat: "download",
+      heavy: !0,
+      usage: "appinfo <app name>",
+      desc: "Details of an Android app: version, size, downloads, rating.",
+    },
+    async (e) => {
+      const s = e.input().trim();
+      if (!s) throw new UserError(`Give an app name, e.g. *${c(e)}appinfo whatsapp*`);
+      const a = (await _(s).catch(() => []))[0];
+      if (!a) throw new UserError("App not found.");
+      const r = a.stats || {},
+        l = [
+          `📱 ${bold(a.name)}`,
+          `📦 ${a.package}`,
+          `🔢 Version ${a.file?.vername || "?"}`,
+          `💾 ${U.fmtBytes(a.size || a.file?.filesize || 0)}`,
+        ];
+      r.downloads != null && l.push(`⬇️ ${Number(r.downloads).toLocaleString("en-US")} downloads`),
+        r.rating?.avg && l.push(`⭐ ${Number(r.rating.avg).toFixed(1)} / 5`),
+        a.added && l.push(`🗓 Added ${String(a.added).slice(0, 10)}`),
+        await e
+          .send(
+            {
+              image: { url: a.icon || a.graphic },
+              caption: e.frame(
+                `${l.join(`
+`)}
+
+⬇️ ${c(e)}apkdl ${a.package}`,
+                "App info",
+              ),
+            },
+            { quoted: e.msg },
+          )
+          .catch(() =>
+            e.reply(
+              `${l.join(`
+`)}
+
+⬇️ ${c(e)}apkdl ${a.package}`,
+              { title: "App info" },
+            ),
+          );
+    },
+  ),
+    i(
+      ["gitclone", "repozip", "githubzip"],
+      {
+        cat: "download",
+        heavy: !0,
+        usage: "gitclone <owner/repo | github link>",
+        desc: "Download a GitHub repository as a ZIP. Example: gitclone nodejs/node",
+      },
+      async (e) => {
+        const s = ghRepo(e.input());
+        if (!s) throw new UserError(`Give a repo like *${c(e)}gitclone owner/repo* or a github.com link.`);
+        const a = await U.getJson(`https://api.github.com/repos/${s.owner}/${s.repo}`, {
+            timeout: 15e3,
+            headers: { "User-Agent": "trevix", Accept: "application/vnd.github+json" },
+          }).catch(() => {
+            throw new UserError("Repository not found (or it is private).");
+          }),
+          r = s.branch || a.default_branch || "main",
+          l = (a.size || 0) * 1024,
+          d = `📦 ${bold(a.full_name)}
+📝 ${a.description || "No description"}
+⭐ ${a.stargazers_count} · 🍴 ${a.forks_count} · 🌿 ${r}`;
+        if (l > U.maxDownloadBytes())
+          throw new UserError(`${d}
+
+This repo is about ${U.fmtBytes(l)}, over the ${U.fmtBytes(U.maxDownloadBytes())} limit.`);
+        await e.reply(
+          `${d}
+
+⏳ Zipping…`,
+          { title: "GitHub" },
+        );
+        const p = await U.download(
+          `https://codeload.github.com/${a.full_name}/zip/refs/heads/${encodeURIComponent(r)}`,
+          { maxBytes: U.maxDownloadBytes() },
+        );
+        await e.doc(p.buffer, `${a.name}-${r}.zip`, "application/zip");
+      },
+    ),
+    i(
+      ["ghrelease", "release"],
+      {
+        cat: "download",
+        heavy: !0,
+        usage: "ghrelease <owner/repo> [file number]",
+        desc: "Latest release of a GitHub project. List its files, then pick one. Example: ghrelease termux/termux-app 1",
+      },
+      async (e) => {
+        const s = ghRepo(e.argv[0]);
+        if (!s) throw new UserError(`Give a repo like *${c(e)}ghrelease owner/repo*.`);
+        const a = await U.getJson(`https://api.github.com/repos/${s.owner}/${s.repo}/releases/latest`, {
+            timeout: 15e3,
+            headers: { "User-Agent": "trevix", Accept: "application/vnd.github+json" },
+          }).catch(() => {
+            throw new UserError("No published release found for that repository.");
+          }),
+          r = a.assets || [];
+        if (!r.length) throw new UserError(`*${a.name || a.tag_name}* has no downloadable files.`);
+        const l = Number(e.argv[1]);
+        if (!l && r.length > 1) {
+          await e.reply(
+            `${bold(a.name || a.tag_name)} (${String(a.published_at || "").slice(0, 10)})
+
+${r.map((f, g) => `${bold(`${g + 1}.`)} ${f.name} · ${U.fmtBytes(f.size)}`).join(`
+`)}
+
+⬇️ Pick one: *${c(e)}ghrelease ${s.owner}/${s.repo} 1*`,
+            { title: "📦 Release" },
+          );
+          return;
+        }
+        const d = r[(l || 1) - 1];
+        if (!d) throw new UserError(`Choose a number from 1 to ${r.length}.`);
+        if (d.size > U.maxDownloadBytes())
+          throw new UserError(`${d.name} is ${U.fmtBytes(d.size)}, over the limit.
+⬇️ ${d.browser_download_url}`);
+        const p = await U.download(d.browser_download_url, { maxBytes: U.maxDownloadBytes() });
+        await e.doc(p.buffer, d.name, d.content_type || p.mime || "application/octet-stream");
+      },
+    ),
+    i(
+      ["ytthumb", "ytthumbnail", "thumbdl"],
+      {
+        cat: "download",
+        heavy: !0,
+        usage: "ytthumb <YouTube link>",
+        desc: "Download the full-size thumbnail of a YouTube video.",
+      },
+      async (e) => {
+        const s = (e.input().match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w-]{11})/) || [])[1];
+        if (!s) throw new UserError(`Send a YouTube link, e.g. *${c(e)}ytthumb https://youtu.be/dQw4w9WgXcQ*`);
+        let a = null;
+        for (const r of ["maxresdefault", "sddefault", "hqdefault"])
+          try {
+            if (
+              ((a = await U.download(`https://img.youtube.com/vi/${s}/${r}.jpg`, { maxBytes: 1e7 })),
+              a.buffer.length > 2e3)
+            )
+              break;
+          } catch {
+            a = null;
+          }
+        if (!a) throw new UserError("Could not fetch that thumbnail.");
+        await e.image(a.buffer, "🖼️ Thumbnail");
+      },
+    );
+}),
+  (module.exports.__test = {
+    parseStandings,
+    tableText,
+    parseTeams,
+    findTeam,
+    parseRoster,
+    rosterText,
+    parseSchedule,
+    outcome,
+    parseNews,
+    parseScorers,
+    splitLeague,
+    FX,
+    ghRepo,
+  });

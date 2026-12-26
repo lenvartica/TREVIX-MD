@@ -12,7 +12,7 @@ import { DisconnectReason } from '@whiskeysockets/baileys';
 import { PostgresAuthStore } from '../auth/auth-store.js';
 import { AdvisoryLockManager } from '../database/locks.js';
 import { ReconnectController } from './reconnect.js';
-import { createSocket, renderTerminalQR } from './connection.js';
+import { createSocket } from './connection.js';
 import { attachSocketEvents } from './events.js';
 import { SessionError } from '../utils/errors.js';
 import { maskJid } from '../utils/jid.js';
@@ -50,6 +50,7 @@ export class SessionManager {
         this.encryptionKey = encryptionKey;
         this.metrics = metrics;
         this.socketFactory = socketFactory;
+        this.waVersion = options.waVersion ?? null;
         this.instanceId = instanceId ?? `${os.hostname()}:${process.pid}`;
 
         /** @type {Map<string, object>} */
@@ -61,15 +62,7 @@ export class SessionManager {
         this.heartbeatTimer = null;
         this.bootedAt = null;
 
-        this.messageHandler = null;
-        this.moderation = null;
-        this.commandEngine = null;
-    }
-
-    setDependencies({ messageHandler, moderation, commandEngine }) {
-        if (messageHandler) this.messageHandler = messageHandler;
-        if (moderation) this.moderation = moderation;
-        if (commandEngine) this.commandEngine = commandEngine;
+        this.engine = options.engine ?? null;
     }
 
     get activeCount() {
@@ -208,6 +201,7 @@ export class SessionManager {
                 keyVersion: this.config.auth.keyVersion
             });
             session.authStore = authStore;
+            await this.engine?.prepare(id);
             await this._openSocket(session);
             session.starting = false;
             await this.repository.markStarted(id);
@@ -252,15 +246,13 @@ export class SessionManager {
     }
 
     async _openSocket(session) {
+        await this.waVersion?.();
         const socket = this.socketFactory({
             authState: session.authStore.state,
             logger: this.logger,
             config: this.config,
             sessionId: session.id,
-            cachedGroupMetadata: (jid) => {
-                const cached = session.groupCache.get(jid);
-                return cached && cached.expiresAt > Date.now() ? cached.value : undefined;
-            }
+            cachedGroupMetadata: (jid) => this.engine?.cachedGroup(session.id, jid)
         });
         session.socket = socket;
         session.detach = attachSocketEvents({
@@ -319,6 +311,14 @@ export class SessionManager {
         this.metrics.increment('session.stopped', 1, { sessionId: id, reason });
         this.logger.info({ sessionId: id, reason }, 'Session stopped');
         return true;
+    }
+
+    /** Stop a session and delete its credentials and settings. */
+    async removeSession(id, { reason = 'removed' } = {}) {
+        await this.repository.setSessionEnabled(id, false);
+        await this.stopSession(id, { reason });
+        await this.engine?.purge(id);
+        await this.repository.deleteSession(id);
     }
 
     async restartSession(id, { reason = 'restart' } = {}) {
@@ -380,17 +380,7 @@ export class SessionManager {
     // ------------------------------------------------------------------
 
     async handleConnectionUpdate(session, update) {
-        const { connection, lastDisconnect, qr } = update ?? {};
-
-        if (qr) {
-            session.qr = qr;
-            session.qrUpdatedAt = Date.now();
-            try {
-                await renderTerminalQR(qr, { sessionId: session.id, logger: this.logger });
-            } catch (error) {
-                this.logger.warn({ err: error, sessionId: session.id }, 'Failed to render QR code');
-            }
-        }
+        const { connection, lastDisconnect } = update ?? {};
 
         if (connection === 'open') {
             session.status = 'connected';
@@ -429,10 +419,8 @@ export class SessionManager {
             session.reconnect.cancel();
             await this.repository.setSessionStatus(session.id, 'logged_out', { lastError: errorMessage });
             this.metrics.increment('session.logged_out', 1, { sessionId: session.id });
-            this.logger.warn(
-                { sessionId: session.id, statusCode },
-                'Account logged out. Re-authenticate this session; automatic reconnect is disabled.'
-            );
+            this.logger.warn({ sessionId: session.id, statusCode }, 'Account logged out; removing this link');
+            await this.removeSession(session.id, { reason: 'logged_out' });
             return;
         }
 

@@ -1,0 +1,196 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var p = Object.defineProperty;
+var c = (a, s) => p(a, "name", { value: s, configurable: !0 });
+const fs = require("fs"),
+  path = require("path"),
+  { UserError, bold } = require("../lib/util"),
+  VERSION = require("../package.json").version;
+function parseNotes(a = VERSION) {
+  let s = "";
+  try {
+    s = fs.readFileSync(path.join(__dirname, "..", "CHANGELOG.md"), "utf8");
+  } catch {
+    return null;
+  }
+  const l = a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+    e = new RegExp(`^## .*?\\bVERSION\\s+${l}\\b\\s*[—-]?\\s*(.*)$`, "m"),
+    t = s
+      .split(/^## /m)
+      .slice(1)
+      .find((i) =>
+        e.test(
+          "## " +
+            i.split(`
+`)[0],
+        ),
+      );
+  if (!t) return null;
+  const [o, ...r] = t.trim().split(`
+`),
+    u = (e.exec("## " + o)?.[1] || "").trim(),
+    h = r
+      .map((i) => i.trim())
+      .filter(Boolean)
+      .filter((i) => i !== "---")
+      .map((i) => (/^###\s+/.test(i) ? `*${i.replace(/^###\s+/, "")}*` : i.replace(/^[-*]\s+/, "")))
+      .map((i) => i.replace(/`([^`]+)`/g, "*$1*").replace(/\*\*(.+?)\*\*/g, "*$1*"));
+  return { version: a, title: u, items: h };
+}
+c(parseNotes, "parseNotes");
+function notesPages(a = VERSION, s = 2800) {
+  const l = parseNotes(a);
+  if (!l) return null;
+  const e = [];
+  for (const o of l.items) /^\*[^*]+\*$/.test(o) ? e.push("", `📌 ${o}`) : e.push(`◈ ${o}`);
+  const n = [];
+  let t = "";
+  for (const o of e) {
+    const r =
+      (t
+        ? `
+`
+        : "") + o;
+    t && (t + r).length > s ? (n.push(t.trim()), (t = o.replace(/^\n/, ""))) : (t += r);
+  }
+  return t.trim() && n.push(t.trim()), { ...l, pages: n.length ? n : [""] };
+}
+c(notesPages, "notesPages");
+function notesText(a, s = VERSION, l = 1) {
+  const e = notesPages(s);
+  if (!e) return "";
+  const n = Math.min(Math.max(1, l | 0), e.pages.length),
+    t =
+      n === 1
+        ? `🚀 ${bold("What's new")}${e.title ? ` — ${e.title}` : ""}
+
+`
+        : "",
+    o = `
+
+🔖 ${bold("Version")} v${e.version}${e.pages.length > 1 ? `  ·  📄 ${n}/${e.pages.length}` : ""}`;
+  return a.frame(`${t}${e.pages[n - 1]}${o}`, `Update v${e.version}`);
+}
+c(notesText, "notesText");
+const releaseNotes = c((a = VERSION) => {
+    const s = parseNotes(a);
+    return s ? `${s.title} ${s.items.join(" ")}` : "";
+  }, "releaseNotes"),
+  friendly = c((a) => {
+    const s = String(a?.message || a);
+    return /forbidden|403|not.?authorized|admin|permission|401/i.test(s)
+      ? new UserError(
+          "WhatsApp refused the post. Only the account that owns or administers the channel can post. Link the bot with that account, or make the bot account an admin of the channel. Check with *.channelstatus*.",
+        )
+      : new UserError(`Could not post to the channel (${s.slice(0, 90)}).`);
+  }, "friendly");
+(module.exports = ({ def: a, tickers: s }) => {
+  async function l(e) {
+    const n = await e.channelInfo();
+    if (!n?.jid)
+      throw new UserError(
+        "I could not find your channel. Set it with *" + e.var("PREFIX") + "setchannel 1203630…@newsletter*.",
+      );
+    return n.jid;
+  }
+  c(l, "channelJid"),
+    a(
+      ["postupdate", "channelpost", "cpost"],
+      {
+        cat: "community",
+        owner: !0,
+        usage: "postupdate <text> • postupdate release • (reply to a photo or video to post it)",
+        desc: `Post an update to your WhatsApp channel. Use "release" to post the current version's release notes.`,
+      },
+      async (e) => {
+        const n = await l(e);
+        let t = e.input().trim(),
+          o = 0;
+        const r = await e.media().catch(() => null);
+        if (/^(release|changelog|notes)$/i.test(t)) {
+          if (((t = notesText(e)), !t)) throw new UserError("No release notes found for this version in CHANGELOG.md.");
+          o = notesPages().pages.length;
+        } else t && !r && (t = e.frame(t, "Update"));
+        if (!t && !r)
+          throw new UserError(
+            `Give me something to post: *${e.var("PREFIX")}postupdate New feature: live scores are here!* or reply to a photo.`,
+          );
+        try {
+          if (r?.kind === "image") await e.sendTo(n, { image: r.buffer, caption: t });
+          else if (r?.kind === "video") await e.sendTo(n, { video: r.buffer, caption: t, mimetype: "video/mp4" });
+          else {
+            if (r) throw new UserError("Only photos and videos can be posted this way.");
+            await e.sendTo(n, { text: t });
+            for (let u = 2; u <= o; u++) await e.sendTo(n, { text: notesText(e, VERSION, u) });
+          }
+        } catch (u) {
+          throw u instanceof UserError ? u : friendly(u);
+        }
+        await e.reply("✅ Posted to your channel.", { title: "Channel update" });
+      },
+    ),
+    a(
+      "channelauto",
+      {
+        cat: "community",
+        owner: !0,
+        usage: "channelauto on|off|status",
+        desc: "Automatically post release notes to your channel each time the bot is updated to a new version.",
+      },
+      async (e) => {
+        const n = (e.argv[0] || "status").toLowerCase();
+        if (n === "on")
+          return (
+            e.update("vars", {}, (t) => {
+              t.CHANNEL_AUTOPOST = "on";
+            }),
+            e.get("announcedVersion", "") || e.set("announcedVersion", VERSION),
+            e.reply(
+              `📡 Auto-posting is ON.
+The next update after v${VERSION} will be announced in your channel automatically.
+Post the current notes now with *${e.var("PREFIX")}postupdate release*.`,
+              { title: "Channel auto-post" },
+            )
+          );
+        if (n === "off")
+          return (
+            e.update("vars", {}, (t) => {
+              t.CHANNEL_AUTOPOST = "off";
+            }),
+            e.reply("🔕 Auto-posting is OFF.", { title: "Channel auto-post" })
+          );
+        await e.reply(
+          `Auto-post: ${bold(e.var("CHANNEL_AUTOPOST") === "on" ? "ON" : "OFF")}
+Running version: ${bold("v" + VERSION)}
+Last announced: ${e.get("announcedVersion", "") ? "v" + e.get("announcedVersion", "") : "none"}`,
+          { title: "Channel auto-post" },
+        );
+      },
+    ),
+    s.push({
+      name: "release-notes",
+      run: c(async (e) => {
+        if (e.var("CHANNEL_AUTOPOST") !== "on" || Date.now() - (e.rt.relCheck || 0) < 12e4) return;
+        e.rt.relCheck = Date.now();
+        const n = e.get("announcedVersion", "");
+        if (n === VERSION) return;
+        if (!n) {
+          e.set("announcedVersion", VERSION);
+          return;
+        }
+        const t = notesText(e);
+        if ((e.set("announcedVersion", VERSION), !!t))
+          try {
+            const o = await e.channelInfo();
+            if (o?.jid) {
+              await e.sendTo(o.jid, { text: t });
+              for (let r = 2; r <= notesPages().pages.length; r++)
+                await e.sendTo(o.jid, { text: notesText(e, VERSION, r) });
+            }
+          } catch (o) {
+            e.logger.warn({ error: o?.message }, "Release notes post failed");
+          }
+      }, "run"),
+    });
+}),
+  (module.exports._test = { releaseNotes, parseNotes, notesText, notesPages, VERSION });

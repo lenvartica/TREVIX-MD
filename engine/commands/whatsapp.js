@@ -1,0 +1,732 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var F = Object.defineProperty;
+var d = (s, c) => F(s, "name", { value: c, configurable: !0 });
+const U = require("../lib/util"),
+  { UserError, bold } = U,
+  { STATUS_EMOJIS } = require("../lib/dashboard-automations"),
+  viewOnceMedia = d(async (s) => {
+    const c = s.quoted?.key?.id;
+    if (c && s.rt?.voCache?.has(c)) return s.rt.voCache.get(c);
+    try {
+      const l = await s.media();
+      if (l && ["image", "video", "audio"].includes(l.kind)) return l;
+    } catch (l) {
+      s.logger?.debug?.({ error: l?.message, quotedId: c }, "ctx.media() for view-once deferred to cache fallback");
+    }
+    if (c && s.rt?.msgCache?.has(c)) {
+      const l = s.rt.msgCache.get(c);
+      if (l?.mediaResult) return l.mediaResult;
+      if (l?.message)
+        try {
+          const p = s.unwrap(l.message),
+            f = s.mediaTypeOf(p);
+          if (f && p[f]) {
+            const u = p[f];
+            u.directPath && !u.url && (u.url = "https://mmg.whatsapp.net" + u.directPath);
+            const w = await s.download({ key: l.key || s.quoted.key, message: l.message });
+            let g = f.replace("Message", "");
+            const $ = u.mimetype || "";
+            if (g === "document") {
+              const t = $.split("/")[0];
+              ["image", "video", "audio"].includes(t) && (g = t);
+            }
+            const e = {
+              buffer: w,
+              mime: $,
+              kind: g,
+              node: u,
+              ptt: !!u.ptt,
+              name: u.fileName,
+              caption: u.caption,
+              animated: !!u.isAnimated,
+              seconds: u.seconds,
+            };
+            return (s.rt.voCache ||= new Map()), s.rt.voCache.set(c, e), e;
+          }
+        } catch (p) {
+          s.logger?.warn?.(
+            { error: p?.message, quotedId: c },
+            "Fallback download from cached view-once message failed",
+          );
+        }
+    }
+    throw new UserError(
+      "Could not retrieve this view-once media. I can only open view-once messages that arrived while the bot was online (the copy is kept in memory, so a bot restart clears it). Reply directly to the view-once photo, video or voice note, and ask the sender to resend it if it came before the bot started.",
+    );
+  }, "viewOnceMedia");
+module.exports = ({ def: s, hooks: c, events: l, tickers: p }) => {
+  s(
+    "antiedit",
+    {
+      cat: "whatsapp",
+      owner: !0,
+      usage: "antiedit on|off",
+      desc: "Get a private notice when someone edits a message (shows before/after).",
+    },
+    async (e) => {
+      const t = e.argv[0]?.toLowerCase();
+      if (!["on", "off"].includes(t))
+        return e.reply(
+          `Anti-edit is *${e.get("antiedit", !1) ? "ON" : "OFF"}*. Use *${e.var("PREFIX")}antiedit on|off*.`,
+        );
+      e.set("antiedit", t === "on"),
+        await e.reply(`✏️ Anti-edit is now *${t.toUpperCase()}*. Notices are sent to your own chat.`);
+    },
+  ),
+    c.push({
+      name: "antiedit",
+      run: d(async (e) => {
+        const t = e.content?.protocolMessage;
+        if (!t?.editedMessage || !t.key?.id) return !1;
+        if (!e.get("antiedit", !1) || e.fromMe) return !0;
+        const a = e.rt.msgCache.get(t.key.id),
+          o = e.textOf(e.unwrap(t.editedMessage));
+        if (a && o && a.text !== o) {
+          const n = e.isGroup ? "in a group" : "in a private chat";
+          await e.sendTo(e.ownerJid, {
+            text: e.frame(`✏️ ${bold("Message edited")} ${n}
+👤 +${e.senderNum}
+
+${bold("Before")}:
+${a.text}
+
+${bold("After")}:
+${o}`),
+          });
+        }
+        return (
+          o && e.rt.msgCache.set(t.key.id, { ...(a || { sender: e.sender, chat: e.chat }), text: o, at: Date.now() }),
+          !0
+        );
+      }, "run"),
+    }),
+    s(
+      "call",
+      {
+        cat: "whatsapp",
+        owner: !0,
+        usage: "call on|off|block|msg <text>",
+        desc: "Auto-reject incoming calls (on), also block callers (block), or set the reply message.",
+      },
+      async (e) => {
+        const t = e.get("anticall", {
+            on: !1,
+            block: !1,
+            msg: "📵 Calls are not allowed. Please send a message instead.",
+          }),
+          a = e.argv[0]?.toLowerCase();
+        if (a === "on") (t.on = !0), (t.block = !1);
+        else if (a === "block") (t.on = !0), (t.block = !0);
+        else if (a === "off") t.on = !1;
+        else if (a === "msg" && e.argv[1]) t.msg = e.args.slice(3).trim();
+        else
+          return e.reply(`Call guard: *${t.on ? (t.block ? "REJECT + BLOCK" : "REJECT") : "OFF"}*
+Message: ${t.msg}
+
+Use: call on | call block | call off | call msg <text>`);
+        e.set("anticall", t),
+          await e.reply(`📵 Call guard: *${t.on ? (t.block ? "reject + block" : "reject") : "off"}*`);
+      },
+    ),
+    l.push({
+      name: "call",
+      run: d(async (e, t) => {
+        const a = e.get("anticall", null);
+        if (a?.on) {
+          for (const o of t)
+            if (!(o.status !== "offer" || !o.id || !o.from)) {
+              try {
+                await e.sock.rejectCall(o.id, o.from);
+              } catch {}
+              try {
+                await e.sendTo(o.chatId || o.from, { text: a.msg });
+              } catch {}
+              if (a.block)
+                try {
+                  await e.sock.updateBlockStatus(o.from, "block");
+                } catch {}
+            }
+        }
+      }, "run"),
+    }),
+    s(
+      "caption",
+      {
+        cat: "whatsapp",
+        heavy: !0,
+        usage: "caption <text> (reply to media)",
+        desc: "Re-send replied media with a new caption.",
+      },
+      async (e) => {
+        const t = await e.needMedia(["image", "video"]);
+        if (!e.args) throw new UserError("Write the new caption after the command.");
+        await (t.kind === "image" ? e.image(t.buffer, e.args) : e.video(t.buffer, e.args));
+      },
+    ),
+    s(
+      "doc",
+      {
+        cat: "whatsapp",
+        heavy: !0,
+        usage: "doc [file name] (reply to media or text)",
+        desc: "Send replied media or text as a document file.",
+      },
+      async (e) => {
+        const t = await e.media().catch(() => null);
+        if (t) {
+          const o = (t.mime.split("/")[1] || "bin").split(";")[0].replace("jpeg", "jpg"),
+            n = e.args || t.name || `file.${o}`;
+          return e.doc(t.buffer, /\.\w+$/.test(n) ? n : `${n}.${o}`, t.mime || "application/octet-stream");
+        }
+        const a = e.textOf(e.quoted?.message);
+        if (!a) throw new UserError("Reply to media or a text message.");
+        await e.doc(Buffer.from(a, "utf8"), (e.args || "note") + (/\.\w+$/.test(e.args) ? "" : ".txt"), "text/plain");
+      },
+    ),
+    s(
+      "vv",
+      {
+        cat: "whatsapp",
+        heavy: !0,
+        usage: "vv [me] (reply to a view-once)",
+        desc: 'Reveal a view-once photo/video/voice note (add "me" to get it privately).',
+      },
+      async (e) => {
+        if (!e.quoted) throw new UserError("Reply to a view-once message.");
+        const t = await viewOnceMedia(e),
+          a = /\bme\b/i.test(e.args),
+          o = a ? (e.isOwner ? e.ownerJid : e.sender || e.chat) : e.chat,
+          n = t.caption
+            ? `👁️ ${bold("View-Once")}
+${t.caption}`
+            : `👁️ ${bold("View-Once Revealed")}`,
+          i =
+            t.kind === "image"
+              ? { image: t.buffer, caption: n }
+              : t.kind === "video"
+                ? { video: t.buffer, caption: n }
+                : { audio: t.buffer, mimetype: t.mime || "audio/ogg; codecs=opus", ptt: t.ptt };
+        await e.sendTo(o, i, o === e.chat ? { quoted: e.msg } : void 0), a && e.chat !== o && (await e.react("📥"));
+      },
+    ),
+    s(
+      "vv2",
+      {
+        cat: "whatsapp",
+        owner: !0,
+        heavy: !0,
+        usage: "vv2 (reply to a view-once)",
+        desc: "Reveal a view-once photo/video/voice note straight to your own private chat — never back into the group or chat it came from.",
+      },
+      async (e) => {
+        if (!e.quoted) throw new UserError("Reply to a view-once message.");
+        const t = await viewOnceMedia(e),
+          a = e.isOwner ? e.ownerJid : e.sender || e.chat,
+          o = t.caption
+            ? `👁️ ${bold("View-Once (Private)")}
+${t.caption}`
+            : `👁️ ${bold("View-Once Revealed (Private)")}`,
+          n =
+            t.kind === "image"
+              ? { image: t.buffer, caption: o }
+              : t.kind === "video"
+                ? { video: t.buffer, caption: o }
+                : { audio: t.buffer, mimetype: t.mime || "audio/ogg; codecs=opus", ptt: t.ptt };
+        await e.sendTo(a, n), e.chat !== a && (await e.react("📥"));
+      },
+    ),
+    s(
+      "ss",
+      {
+        cat: "whatsapp",
+        heavy: !0,
+        usage: "ss [me] (reply to a status)",
+        desc: 'Save a status that was replied to or forwarded to you — photo, video, voice note or text. Add "me" to get it privately instead of in this chat.',
+      },
+      async (e) => {
+        if (!e.quoted)
+          throw new UserError(
+            "Reply to a status (photo, video or text someone sent you from their status) with this command to save it.",
+          );
+        const t = /\bme\b/i.test(e.args),
+          a = t ? (e.isOwner ? e.ownerJid : e.sender || e.chat) : e.chat,
+          o = await e.media().catch(() => null);
+        if (o && ["image", "video", "audio"].includes(o.kind)) {
+          const i = `💾 ${bold("Saved status")}${
+              o.caption
+                ? `
+${o.caption}`
+                : ""
+            }`,
+            r =
+              o.kind === "image"
+                ? { image: o.buffer, caption: i }
+                : o.kind === "video"
+                  ? { video: o.buffer, caption: i }
+                  : { audio: o.buffer, mimetype: o.mime || "audio/ogg; codecs=opus", ptt: o.ptt };
+          await e.sendTo(a, r, a === e.chat ? { quoted: e.msg } : void 0), t && e.chat !== a && (await e.react("📥"));
+          return;
+        }
+        const n = e.textOf(e.quoted?.message);
+        if (!n) throw new UserError("That reply has no photo, video or text I can save.");
+        await e.sendTo(
+          a,
+          {
+            text: `💾 ${bold("Saved status")}
+
+${n}`,
+          },
+          a === e.chat ? { quoted: e.msg } : void 0,
+        ),
+          t && e.chat !== a && (await e.react("📥"));
+      },
+    ),
+    s(
+      "react",
+      {
+        cat: "whatsapp",
+        usage: "react <emoji> (reply to a message)",
+        desc: "React to the replied message with an emoji.",
+      },
+      async (e) => {
+        const t = e.args.match(/\p{Extended_Pictographic}[\u{FE0F}\u{200D}\p{Extended_Pictographic}]*/u)?.[0];
+        if (!t) throw new UserError("Give an emoji, e.g. *react 🔥*");
+        await e.sock.sendMessage(e.chat, { react: { text: t, key: e.quoted?.key || e.key } });
+      },
+    ),
+    s(
+      "poll",
+      {
+        cat: "whatsapp",
+        usage: "poll Question; option 1; option 2; …",
+        desc: "Create a poll (2-12 options, separated by ; ).",
+      },
+      async (e) => {
+        const t = e.args
+          .split(/[;\n|]/)
+          .map((n) => n.trim())
+          .filter(Boolean);
+        if (t.length < 3)
+          throw new UserError(`Usage: *${e.var("PREFIX")}poll Best anime?; Solo Leveling; Naruto; One Piece*`);
+        const [a, ...o] = t;
+        await e.send({ poll: { name: a, values: o.slice(0, 12), selectableCount: 1 } });
+      },
+    ),
+    s(
+      ["delete", "dlt"],
+      {
+        cat: "whatsapp",
+        usage: "delete (reply to any message)",
+        desc: "Delete the replied message and this command message for everyone (bot must be admin in groups, unless it is the bot's own).",
+      },
+      async (e) => {
+        if (!e.quoted) throw new UserError("Reply to the message you want to delete.");
+        if (e.isGroup && !e.quoted.key.fromMe) {
+          if (!e.isOwner && !(await e.admin())) throw new UserError("Only admins can delete other people's messages.");
+          if (!(await e.botAdmin())) throw new UserError("Make me a group admin first.");
+        } else if (!e.isOwner && !e.quoted.key.fromMe)
+          throw new UserError("Only the bot owner can delete other people's messages in private chats.");
+        await e.sock.sendMessage(e.chat, { delete: e.quoted.key }),
+          await e.sock.sendMessage(e.chat, { delete: e.key }).catch(() => {});
+      },
+    ),
+    s("clear", { cat: "whatsapp", owner: !0, desc: "Clear all messages in this chat." }, async (e) => {
+      const t = [{ key: e.key, messageTimestamp: e.ts }];
+      try {
+        await e.sock.chatModify({ delete: !0, lastMessages: t }, e.chat);
+      } catch {
+        await e.sock.chatModify({ clear: !0, lastMessages: t }, e.chat);
+      }
+    });
+  const f = d((e) => (String(e).match(/whatsapp\.com\/channel\/([A-Za-z0-9_-]+)/) || [])[1], "channelCode");
+  s(
+    "cinfo",
+    { cat: "whatsapp", heavy: !0, usage: "cinfo <channel link>", desc: "Show info about a WhatsApp channel." },
+    async (e) => {
+      const t = f(e.args);
+      if (!t) throw new UserError("Send a channel link like https://whatsapp.com/channel/…");
+      const a = await e.sock.newsletterMetadata("invite", t).catch(() => null);
+      if (!a) throw new UserError("Could not read that channel.");
+      await e.reply(
+        [
+          `📢 ${bold("Name")}: ${a.name}`,
+          `🆔 ${bold("ID")}: ${a.id}`,
+          `👥 ${bold("Followers")}: ${a.subscribers ?? "-"}`,
+          a.verification ? `✔️ ${bold("Verified")}: ${a.verification}` : null,
+          a.description ? `📝 ${a.description}` : null,
+        ].filter(Boolean).join(`
+`),
+        { title: "Channel info" },
+      );
+    },
+  ),
+    s(
+      "creact",
+      {
+        cat: "whatsapp",
+        owner: !0,
+        usage: "creact <channel post link> <emoji>",
+        desc: "React to a channel post once from this WhatsApp account.",
+      },
+      async (e) => {
+        const t =
+          e.args.match(/whatsapp\.com\/channel\/([A-Za-z0-9_-]+)\/(\d+)/) || e.args.match(/(\d+@newsletter)\/(\d+)/);
+        if (!t) throw new UserError(`Usage: *${e.var("PREFIX")}creact https://whatsapp.com/channel/XXXX/123 🔥*`);
+        const a = t[2];
+        let o = t[1],
+          n = "Channel";
+        const i = e.args.match(/\p{Extended_Pictographic}[\u{FE0F}\u{200D}\p{Extended_Pictographic}]*/gu) || [];
+        if (!i.length) throw new UserError("Give at least one emoji to react with, e.g. 🔥 or ❤️🔥");
+        if (i.length > 1)
+          throw new UserError("Choose one emoji. WhatsApp allows one channel reaction per account on each post.");
+        const m = e.args.replace(t[0], "").match(/\b\d+\b/),
+          y = m ? Number.parseInt(m[0], 10) : 1;
+        if (!Number.isSafeInteger(y) || y < 1) throw new UserError("Reaction count must be a positive whole number.");
+        if (y > 1)
+          throw new UserError(
+            `WhatsApp counts one reaction per account per post. This command uses one account, so it cannot create ${y} separate likes; each additional like must come from a different WhatsApp account.`,
+          );
+        if (!o.endsWith("@newsletter")) {
+          const v = await e.sock.newsletterMetadata("invite", o).catch(() => null);
+          if (!v?.id) throw new UserError("Could not resolve channel invite link. Verify the channel URL.");
+          (o = v.id), (n = v.name || "Channel");
+        }
+        return (
+          await e.sock.newsletterReactMessage(o, a, i[0]), e.reply(`${i[0]} Reaction sent to *${n}* (post #${a}).`)
+        );
+      },
+    ),
+    s(
+      "setstatus",
+      { cat: "whatsapp", owner: !0, usage: "setstatus <text>", desc: "Change the About text of the bot account." },
+      async (e) => {
+        if (!e.args) throw new UserError("Write the new About text.");
+        await e.sock.updateProfileStatus(e.args.slice(0, 139)), await e.reply("✅ About updated.");
+      },
+    );
+  const u = d(
+    (e, t, a, o, n) =>
+      s(e, { cat: "whatsapp", owner: !0, usage: `${e} ${Object.keys(a).join("|")}`, desc: t }, async (i) => {
+        const r = i.argv[0]?.toLowerCase();
+        if (!a[r]) throw new UserError(`Choose one of: ${Object.keys(a).join(", ")}`);
+        await i.sock[o](a[r]), await i.reply(`🔐 ${n} privacy set to *${r}*.`);
+      }),
+    "privacy",
+  );
+  u(
+    "online",
+    "Who can see when the bot account is online.",
+    { all: "all", match: "match_last_seen" },
+    "updateOnlinePrivacy",
+    "Online",
+  ),
+    u(
+      "read",
+      "Read receipts (blue ticks).",
+      { all: "all", none: "none" },
+      "updateReadReceiptsPrivacy",
+      "Read receipts",
+    ),
+    u(
+      "status",
+      "Who can see the About text.",
+      { all: "all", contacts: "contacts", blacklist: "contact_blacklist", none: "none" },
+      "updateStatusPrivacy",
+      "About",
+    );
+  const w = d((e, t, a, o = "") => {
+    const n = e.argv[0]?.toLowerCase(),
+      i = e.get(t, !1);
+    return ["on", "off"].includes(n)
+      ? (e.set(t, n === "on"), n === "on")
+      : (e.reply(`${a} is *${i ? "ON" : "OFF"}*.
+Use *${e.var("PREFIX")}${e.cmd} on* or *off*.${o}`),
+        null);
+  }, "onOff");
+  s(
+    "scstatus",
+    {
+      cat: "whatsapp",
+      owner: !0,
+      usage: "scstatus view|save|off",
+      desc: "Auto-view contacts' statuses (view), or also copy them to your chat (save).",
+    },
+    async (e) => {
+      const t = e.argv[0]?.toLowerCase();
+      if (!["view", "save", "off"].includes(t))
+        return e.reply(`Status watcher: *${e.get("scstatus", "off").toUpperCase()}*
+Use *${e.var("PREFIX")}scstatus view | save | off*`);
+      e.set("scstatus", t),
+        await e.reply(
+          t === "off"
+            ? "👁️ Status watcher off."
+            : t === "view"
+              ? "👁️ I will now view statuses automatically."
+              : "💾 I will view statuses and copy photos/videos/text to your chat.",
+        );
+    },
+  ),
+    s(
+      "autoviewstatus",
+      { cat: "whatsapp", owner: !0, usage: "autoviewstatus on|off", desc: "Automatically view everyone's statuses." },
+      async (e) => {
+        const t = w(e, "autoviewstatus", "Auto view status");
+        t !== null &&
+          (await e.reply(
+            t ? "👁️ Auto view status is *ON*. I will mark statuses as seen." : "👁️ Auto view status is *OFF*.",
+          ));
+      },
+    ),
+    s(
+      ["autoreactstatus", "autolikestatus"],
+      {
+        cat: "whatsapp",
+        owner: !0,
+        usage: "autoreactstatus on|off|<emoji> • autolikestatus on|off",
+        desc: "Automatically react to statuses with a chosen emoji or emoji list. autolikestatus uses a heart by default.",
+      },
+      async (e) => {
+        const t = e.argv[0]?.toLowerCase(),
+          a = e.get("autoreactstatus", null),
+          o =
+            e.args.match(/\p{Extended_Pictographic}[\u{FE0F}\u{200D}\p{Extended_Pictographic}\p{Emoji_Modifier}]*/gu) ||
+            [],
+          n = o[0];
+        if (["off", "stop", "disable"].includes(t))
+          return e.set("autoreactstatus", null), e.reply("❤️ Auto react status is *OFF*.");
+        if (["on", "enable", "start"].includes(t) || n) {
+          const i =
+            e.cmd === "autolikestatus"
+              ? o.length
+                ? [...new Set(o)]
+                : ["❤️"]
+              : o.length
+                ? [...new Set(o)]
+                : a?.emojis || null;
+          return (
+            e.set("autoreactstatus", { emoji: i?.length === 1 ? i[0] : a?.emoji || null, emojis: i }),
+            e.reply(`❤️ Auto react status is *ON* ${i?.length ? `with ${i.join(" ")}` : "(random emojis)"}.`)
+          );
+        }
+        await e.reply(`Auto react status is *${a ? "ON" : "OFF"}*${a?.emojis?.length ? ` (${a.emojis.join(" ")})` : a?.emoji ? ` (${a.emoji})` : ""}.
+Use *${e.var("PREFIX")}autoreactstatus on*, *off*, or emojis like *${e.var("PREFIX")}autoreactstatus 🔥 😂*`);
+      },
+    ),
+    s(
+      "autoreadmessages",
+      {
+        cat: "whatsapp",
+        owner: !0,
+        usage: "autoreadmessages on|off",
+        desc: "Automatically mark incoming messages as read (blue ticks).",
+      },
+      async (e) => {
+        const t = w(e, "autoread", "Auto read messages");
+        t !== null && (await e.reply(t ? "✅ Auto read messages is *ON*." : "✅ Auto read messages is *OFF*."));
+      },
+    ),
+    s(
+      "autoreact",
+      {
+        cat: "whatsapp",
+        owner: !0,
+        usage: "autoreact on|off|<emoji>",
+        desc: "React to incoming messages automatically (random emoji, or your chosen one). Use sparingly: heavy auto-reacting can get a number restricted.",
+      },
+      async (e) => {
+        const t = e.argv[0]?.toLowerCase(),
+          a = e.get("autoreact", null),
+          o =
+            e.args.match(/\p{Extended_Pictographic}[\u{FE0F}\u{200D}\p{Extended_Pictographic}\p{Emoji_Modifier}]*/gu) ||
+            [],
+          n = o[0];
+        if (t === "off") return e.set("autoreact", null), e.reply("😎 Auto react is *OFF*.");
+        if (t === "on" || n) {
+          const i = o.length ? [...new Set(o)] : a?.emojis || null;
+          return (
+            e.set("autoreact", { emoji: i?.length === 1 ? i[0] : a?.emoji || null, emojis: i }),
+            e.reply(`😎 Auto react is *ON* ${i?.length ? `with ${i.join(" ")}` : "(random emojis)"}.
+⚠️ I react at most once every few seconds to stay safe.`)
+          );
+        }
+        await e.reply(`Auto react is *${a ? "ON" : "OFF"}*${a?.emojis?.length ? ` (${a.emojis.join(" ")})` : a?.emoji ? ` (${a.emoji})` : ""}.
+Use *${e.var("PREFIX")}autoreact on*, *off*, or emojis like *${e.var("PREFIX")}autoreact 🔥 😂*`);
+      },
+    ),
+    s(
+      "autotyping",
+      {
+        cat: "whatsapp",
+        owner: !0,
+        usage: "autotyping on|off",
+        desc: 'Show a brief "typing…" presence in the chat while a command is running.',
+      },
+      async (e) => {
+        const t = w(e, "autotyping", "Auto typing");
+        t !== null &&
+          (await e.reply(
+            t ? `⌨️ Auto typing is *ON*. I'll show "typing…" while I work on a command.` : "⌨️ Auto typing is *OFF*.",
+          ));
+      },
+    ),
+    s(
+      "autorecording",
+      {
+        cat: "whatsapp",
+        owner: !0,
+        usage: "autorecording on|off",
+        desc: 'Show a brief "recording audio…" presence in the chat while a command is running.',
+      },
+      async (e) => {
+        const t = w(e, "autorecording", "Auto recording");
+        t !== null &&
+          (await e.reply(
+            t
+              ? `🎙️ Auto recording is *ON*. I'll show "recording audio…" while I work on a command.`
+              : "🎙️ Auto recording is *OFF*.",
+          ));
+      },
+    ),
+    s(
+      "autobio",
+      {
+        cat: "whatsapp",
+        owner: !0,
+        usage: "autobio on|off",
+        desc: "Keep the bot account's About text showing its name and the current time, refreshed about once a minute.",
+      },
+      async (e) => {
+        const t = w(e, "autobio", "Auto bio");
+        t !== null &&
+          (t && (e.rt.lastBioText = ""),
+          await e.reply(
+            t
+              ? "🕒 Auto bio is *ON*. Your About text will show the bot name and the current time, updated about once a minute."
+              : "🕒 Auto bio is *OFF*.",
+          ));
+      },
+    ),
+    p.push({
+      name: "autobio",
+      run: d(async (e) => {
+        if (!e.get("autobio", !1) || Date.now() - (e.rt.lastBioCheck || 0) < 55e3) return;
+        e.rt.lastBioCheck = Date.now();
+        const t = new Date().toLocaleTimeString("en-GB", { timeZone: e.tz(), hour: "2-digit", minute: "2-digit" }),
+          a = `🤖 ${e.BOT_NAME} • ${t}`.slice(0, 139);
+        if (a !== e.rt.lastBioText)
+          try {
+            await e.sock.updateProfileStatus(a), (e.rt.lastBioText = a);
+          } catch (o) {
+            e.logger.warn({ error: o?.message }, "Auto bio update failed");
+          }
+      }, "run"),
+    });
+  const g = STATUS_EMOJIS;
+  c.push({
+    name: "statuswatch",
+    priority: -2,
+    run: d(async (e) => {
+      if (e.chat !== "status@broadcast") return !1;
+      if (e.fromMe) return !0;
+      const t = e.get("scstatus", "off"),
+        a = e.get("autoreactstatus", null);
+      if (!(t !== "off" || e.get("autoviewstatus", !1) || a)) return !0;
+      const n = e.key.participant || e.msg.participant || (e.chat === "status@broadcast" ? e.sender : null);
+      if (!n) return !0;
+      const i = { remoteJid: "status@broadcast", id: e.key.id, participant: n };
+      try {
+        await e.sock.readMessages([i]);
+      } catch {}
+      const r = e.rt;
+      (r.reactedStatuses ||= new Set()), (r.reactingStatuses ||= new Set());
+      const m = `${n}:${e.key.id}`,
+        y = r.reactedStatuses.has(m) || r.reactingStatuses.has(m),
+        v = !e.ts || Date.now() / 1e3 - e.ts < 86400;
+      if (a && v && !y) {
+        const b = Array.isArray(a.emojis) && a.emojis.length ? a.emojis : g,
+          h = a.emoji || b[Math.floor(Math.random() * b.length)],
+          j = [e.sock?.user?.id, e.sock?.user?.lid].filter(Boolean);
+        !j.length && e.ownerJid && j.push(e.ownerJid);
+        const A = d((k) => String(k).replace(/:\d+@/, "@"), "normalizeJid"),
+          O = [...new Set([n, e.key.participantAlt, e.msg.participant, ...j.map(A)].filter(Boolean).map(A))],
+          M = { ...e.key, remoteJid: "status@broadcast", id: e.key.id, participant: n, fromMe: !1 };
+        r.reactingStatuses.add(m);
+        try {
+          if (
+            (await e.sock.sendMessage("status@broadcast", { react: { text: h, key: M } }, { statusJidList: O }),
+            r.reactedStatuses.add(m),
+            r.reactedStatuses.size > 2e3)
+          ) {
+            const k = r.reactedStatuses.keys().next().value;
+            r.reactedStatuses.delete(k);
+          }
+        } catch (k) {
+          e.logger?.warn?.({ error: k?.message, poster: n, id: e.key?.id }, "Failed to send auto status reaction");
+        } finally {
+          r.reactingStatuses.delete(m);
+        }
+      }
+      if (t === "save" && v)
+        try {
+          const b = "+" + e.jidUser(n || "");
+          if (e.text && (e.type === "extendedTextMessage" || e.type === "conversation"))
+            await e.sendTo(e.ownerJid, {
+              text: `📥 Status from ${b}:
+
+${e.text}`,
+            });
+          else {
+            const h = await e.media();
+            h &&
+              ["image", "video"].includes(h.kind) &&
+              (await e.sendTo(e.ownerJid, {
+                [h.kind]: h.buffer,
+                caption: `📥 Status from ${b}${
+                  h.caption
+                    ? `
+` + h.caption
+                    : ""
+                }`,
+              }));
+          }
+        } catch {}
+      return !0;
+    }, "run"),
+  });
+  const $ = new Set([
+    "protocolMessage",
+    "reactionMessage",
+    "senderKeyDistributionMessage",
+    "pollUpdateMessage",
+    "encReactionMessage",
+  ]);
+  c.push({
+    name: "autoread",
+    priority: -9,
+    run: d(
+      async (e) => (
+        e.fromMe ||
+          !e.fresh ||
+          e.chat === "status@broadcast" ||
+          !e.get("autoread", !1) ||
+          e.sock.readMessages([e.key]).catch(() => {}),
+        !1
+      ),
+      "run",
+    ),
+  }),
+    c.push({
+      name: "autoreact",
+      priority: -8,
+      run: d(async (e) => {
+        if (e.fromMe || !e.fresh || e.chat === "status@broadcast" || $.has(e.type)) return !1;
+        const t = e.get("autoreact", null);
+        if (!t || Date.now() - (e.rt.lastAutoReact || 0) < 3e3) return !1;
+        e.rt.lastAutoReact = Date.now();
+        const a = Array.isArray(t.emojis) && t.emojis.length ? t.emojis : g,
+          o = t.emoji || a[Math.floor(Math.random() * a.length)];
+        return e.sock.sendMessage(e.chat, { react: { text: o, key: e.key } }).catch(() => {}), !1;
+      }, "run"),
+    });
+};

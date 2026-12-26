@@ -1,0 +1,195 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var $ = Object.defineProperty;
+var u = (d, m) => $(d, "name", { value: m, configurable: !0 });
+const U = require("../lib/util"),
+  { UserError, bold } = U,
+  fm = require("../lib/freemovies"),
+  bm = require("../lib/bigmedia"),
+  flows = require("../lib/appflow"),
+  SINCE = "1.2.0";
+(module.exports = ({ def: d, registry: m }) => {
+  const s = u((e) => e.var("PREFIX"), "P");
+  async function p(e, t, o, { quietEmpty: a = !1 } = {}) {
+    const { items: i, failed: r } = await fm.search(o, t);
+    if (!i.length) {
+      if (a) return !1;
+      throw new UserError(
+        r.length === 2
+          ? "Neither Internet Archive nor YouTube answered. Try again in a minute."
+          : `No free full-length ${t} found for *${o}*. Most recent films are not legally free; try an older title or a different spelling.`,
+      );
+    }
+    return (
+      flows.savePicks(e, t, i),
+      await e.reply(
+        `${i.map(fm.line).join(`
+
+`)}
+
+⬇️ Send *${s(e)}${t} <number>* to get it as a document.
+_Free & legal sources only: Internet Archive and YouTube._${
+          r.length
+            ? `
+⚠️ Not reachable right now: ${r.join(", ")}`
+            : ""
+        }`,
+        { title: `🎬 ${fm.KINDS[t].label}: ${o}`.slice(0, 60) },
+      ),
+      !0
+    );
+  }
+  u(p, "showList");
+  async function w(e, t, o) {
+    const a = bm.limits();
+    await e.react?.("⏳"),
+      await e.reply(
+        `⏳ Fetching ${bold(o.title)}…
+Big files take a few minutes. I will send it here as a document when it is ready.`,
+        { title: fm.KINDS[t].label },
+      );
+    let i, r;
+    if (o.src === "archive") {
+      const n = await fm.archiveFileFor(o, a.movie * bm.MB),
+        l = await bm.downloadToFile(n.url, { maxBytes: a.movie * bm.MB });
+      (i = { path: l.path, name: l.name }), (r = l.cleanup);
+    } else {
+      const n = await bm.fetchVideo(o.url, {
+        quality: 720,
+        maxMb: a.movie,
+        maxMinutes: a.movieMinutes,
+        cookies: e.get("yt_cookies", "") || void 0,
+      });
+      (i = { path: n.items[0].path, name: `${bm.safeName(n.title)}.${n.items[0].ext || "mp4"}` }), (r = n.cleanup);
+    }
+    try {
+      const n = require("fs").statSync(i.path).size,
+        l = (/\.([a-z0-9]{2,4})$/i.exec(i.name) || [, "mp4"])[1].toLowerCase();
+      await bm.sendDoc(
+        e,
+        i.path,
+        `${bm.safeName(o.title)}.${l}`,
+        l === "mp4" ? "video/mp4" : "application/octet-stream",
+        `🎬 ${o.title}${o.year ? ` (${o.year})` : ""}
+💾 ${U.fmtBytes(n)} · ${o.src === "archive" ? "Internet Archive" : "YouTube"}`,
+      ),
+        await e.react?.("✅");
+    } finally {
+      r();
+    }
+  }
+  u(w, "sendCopy");
+  async function h(e, t, o, a) {
+    if (/^\d{1,2}$/.test(o)) return w(e, t, flows.loadPick(e, t, Number(o)));
+    if (U.isUrl(o)) {
+      const n = U.findUrl(o);
+      return w(e, t, { src: "youtube", title: "Video", url: n });
+    }
+    let i = null,
+      r;
+    if (a) {
+      const [, n] = await Promise.allSettled([
+        a().catch((l) => {
+          l instanceof UserError && (i = l);
+        }),
+        p(e, t, o, { quietEmpty: !0 }),
+      ]);
+      if (n.status === "rejected") throw n.reason;
+      r = n.value;
+    } else r = await p(e, t, o);
+    if (!r && i) throw i;
+    r ||
+      (await e.reply(
+        `No free full-length copy was found for *${o}*.
+Most recent films are not legally free to download.`,
+        { title: fm.KINDS[t].label },
+      ));
+  }
+  u(h, "flow");
+  const f = m.get("movie");
+  if (f) {
+    const t = {
+      ...f,
+      name: "movie",
+      names: ["movie"],
+      since: SINCE,
+      usage: "movie <title> • movie <number> • movie <link>",
+      desc: "Movie details, plus free full-length copies you can download as a document (Internet Archive, YouTube).",
+      run: u(async (o) => {
+        const a = o.input().trim();
+        if (!a)
+          throw new UserError(
+            `Which movie? Example: *${s(o)}movie night of the living dead* (then *${s(o)}movie 1* to download).`,
+          );
+        return h(o, "movie", a, /^\d{1,2}$/.test(a) || U.isUrl(a) ? null : () => f.run(o));
+      }, "run"),
+    };
+    m.set("movie", t), m.set("movies", { ...t, name: "movies", names: ["movies"] });
+  }
+  d(
+    ["drama", "dramas", "episode"],
+    {
+      since: SINCE,
+      cat: "download",
+      heavy: !0,
+      usage: "drama <title> • drama <number> • drama <link>",
+      desc: "Find a free full drama / series episode and download it as a document.",
+    },
+    async (e) => {
+      const t = e.input().trim();
+      if (!t) throw new UserError(`Which drama? Example: *${s(e)}drama the twilight zone* (then *${s(e)}drama 1*).`);
+      return h(e, "drama", t);
+    },
+  );
+  const c = m.get("cartoon"),
+    y = u(async (e) => {
+      const t = e.input().trim();
+      if ((!!e.quoted || !!e.mediaTypeOf?.(e.unwrap?.(e.msg?.message))) && c) return c.run(e);
+      if (!t)
+        throw new UserError(
+          `Which cartoon? Example: *${s(e)}cartoon popeye* (then *${s(e)}cartoon 1*). Reply to a photo instead to cartoonize it.`,
+        );
+      return h(e, "cartoon", t);
+    }, "cartoonRun"),
+    v = u(async (e) => {
+      const t = e.input().trim();
+      if ((!!e.quoted || !!e.mediaTypeOf?.(e.unwrap?.(e.msg?.message))) && c) return c.run(e);
+      if (!t)
+        throw new UserError(
+          `Which anime? Example: *${s(e)}anime astro boy* (then *${s(e)}anime 1*). Reply to a photo instead to cartoonize it.`,
+        );
+      return h(e, "cartoon", t);
+    }, "animeRun");
+  if (c) {
+    const e = {
+      ...c,
+      name: "cartoon",
+      names: ["cartoon"],
+      since: SINCE,
+      usage: "cartoon <title> • cartoon <number> • (reply to a photo to cartoonize it)",
+      desc: "Find free full cartoons and download them as documents; reply to a photo to turn it into a cartoon.",
+      run: y,
+    };
+    m.set("cartoon", e),
+      m.set("anime", {
+        ...e,
+        name: "anime",
+        names: ["anime"],
+        usage: "anime <title> • anime <number> • (reply to a photo to cartoonize it)",
+        desc: "Find free anime and cartoons; reply to a photo to turn it into a cartoon.",
+        run: v,
+      });
+  } else
+    d(
+      "cartoon",
+      {
+        since: SINCE,
+        cat: "download",
+        heavy: !0,
+        usage: "cartoon <title>",
+        desc: "Find free full cartoons and download them as documents.",
+      },
+      y,
+    );
+}),
+  (module.exports.__test = { SINCE });

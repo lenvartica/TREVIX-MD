@@ -1,0 +1,903 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var I = Object.defineProperty;
+var n = (g, p) => I(g, "name", { value: p, configurable: !0 });
+const crypto = require("crypto"),
+  U = require("../lib/util"),
+  { UserError, escXml: esc } = U,
+  THEMES = [
+    ["#6a11cb", "#2575fc"],
+    ["#ff512f", "#dd2476"],
+    ["#11998e", "#38ef7d"],
+    ["#f7971e", "#ffd200"],
+    ["#0f2027", "#2c5364"],
+    ["#8e2de2", "#4a00e0"],
+    ["#ee0979", "#ff6a00"],
+    ["#134e5e", "#71b280"],
+    ["#1d976c", "#93f9b9"],
+    ["#373b44", "#4286f4"],
+  ],
+  themeFor = n((g) => THEMES[crypto.createHash("md5").update(String(g)).digest()[0] % THEMES.length], "themeFor"),
+  FONT = "'Segoe UI', 'Helvetica Neue', Arial, sans-serif",
+  IMPACT = "Impact, 'Arial Black', 'Helvetica Neue', Arial, sans-serif";
+function wrap(g, p) {
+  const m = [];
+  let s = "";
+  for (const $ of String(g).split(/\s+/).filter(Boolean))
+    (s + " " + $).trim().length > p && s ? (m.push(s), (s = $)) : (s = (s + " " + $).trim());
+  return s && m.push(s), m.length ? m : [""];
+}
+n(wrap, "wrap");
+function textBlock(
+  g,
+  {
+    x: p,
+    y: m,
+    size: s,
+    lh: $ = 1.2,
+    fill: M = "#fff",
+    weight: c = 700,
+    anchor: v = "middle",
+    font: x = FONT,
+    extra: y = "",
+  },
+) {
+  const z = m - ((g.length - 1) * s * $) / 2;
+  return `<text x="${p}" y="${z}" font-family="${x}" font-size="${s}" font-weight="${c}" fill="${M}" text-anchor="${v}" dominant-baseline="middle" ${y}>${g.map((A, d) => `<tspan x="${p}" dy="${d ? s * $ : 0}">${esc(A)}</tspan>`).join("")}</text>`;
+}
+n(textBlock, "textBlock");
+const gradDef = n(
+    (g, [p, m], s = "diag") =>
+      `<linearGradient id="${g}" x1="0" y1="0" x2="${s === "v" ? 0 : 1}" y2="1"><stop offset="0" stop-color="${p}"/><stop offset="1" stop-color="${m}"/></linearGradient>`,
+    "gradDef",
+  ),
+  svgDoc = n(
+    (g, p, m, s = "") =>
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${g}" height="${p}" viewBox="0 0 ${g} ${p}"><defs>${s}</defs>${m}</svg>`,
+    "svgDoc",
+  );
+(module.exports = ({ def: g, alias: p, registry: m }) => {
+  const s = n((e, t, a) => {
+      const i = [].concat(e).filter((o) => !m.has(o.toLowerCase()));
+      i.length && g(i, t, a);
+    }, "def"),
+    $ = n((e, ...t) => {
+      if (!m.has(e)) return;
+      const a = t.filter((i) => !m.has(i.toLowerCase()));
+      a.length && p(e, ...a);
+    }, "alias"),
+    M = n((e) => e.var("PREFIX"), "P"),
+    c = n(() => U.sharp(), "sharp"),
+    v = n((e) => c()(Buffer.from(e)).png().toBuffer(), "toPng"),
+    x = n((e, t) => {
+      const a = e.input().trim();
+      if (!a) throw new UserError(`Usage: *${M(e)}${t}*`);
+      return a;
+    }, "needText");
+  async function y(e) {
+    const t = await e.needMedia(["image", "sticker"], "Reply to an image with this command."),
+      a = await c()(t.buffer)
+        .rotate()
+        .resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: !0 })
+        .toBuffer(),
+      i = await c()(a).metadata();
+    return { buf: a, w: i.width, h: i.height, m: t };
+  }
+  n(y, "src");
+  const z = n(
+      async (e, t, a = {}) =>
+        c()(e.buf)
+          .composite([{ input: Buffer.from(t), top: 0, left: 0 }])
+          .png(a)
+          .toBuffer(),
+      "overlay",
+    ),
+    A = {
+      grayscale: [(e) => e.grayscale(), "Black and white"],
+      invert: [(e) => e.negate({ alpha: !1 }), "Invert the colours"],
+      sepia: [
+        (e) =>
+          e.recomb([
+            [0.393, 0.769, 0.189],
+            [0.349, 0.686, 0.168],
+            [0.272, 0.534, 0.131],
+          ]),
+        "Old-photo sepia tone",
+      ],
+      sharpen: [(e) => e.sharpen({ sigma: 2, m1: 1.5, m2: 2 }), "Sharpen the picture"],
+      saturate: [(e, t) => e.modulate({ saturation: t > 0 ? t : 1.8 }), "Boost colours (optional factor, e.g. 2)"],
+      brighten: [(e, t) => e.modulate({ brightness: t > 0 ? t : 1.3 }), "Brighten (optional factor, e.g. 1.5)"],
+      contrast: [
+        (e, t) => {
+          const a = t > 0 ? t : 1.3;
+          return e.linear(a, -(128 * a) + 128);
+        },
+        "More contrast (optional factor, e.g. 1.5)",
+      ],
+    };
+  for (const [e, [t, a]] of Object.entries(A))
+    s(e, { cat: "editor", heavy: !0, usage: `${e} [factor]`, desc: `${a}. Reply to an image.` }, async (i) => {
+      const o = await y(i),
+        r = Number(i.argv[0]);
+      await i.image(
+        await t(c()(o.buf), Number.isFinite(r) ? Math.min(5, r) : 0)
+          .png()
+          .toBuffer(),
+        `✅ ${e}`,
+      );
+    });
+  s(
+    "pixelate",
+    {
+      cat: "editor",
+      heavy: !0,
+      usage: "pixelate [size 4-60]",
+      desc: "Pixelate an image (mosaic effect). Reply to an image.",
+    },
+    async (e) => {
+      const t = await y(e),
+        a = Math.min(60, Math.max(4, Math.floor(Number(e.argv[0])) || 16)),
+        i = Math.max(1, Math.round(t.w / a)),
+        o = Math.max(1, Math.round(t.h / a)),
+        r = await c()(t.buf).resize(i, o, { kernel: "nearest" }).toBuffer();
+      await e.image(await c()(r).resize(t.w, t.h, { kernel: "nearest" }).png().toBuffer(), "✅ pixelate");
+    },
+  ),
+    s(
+      "mirror",
+      {
+        cat: "editor",
+        heavy: !0,
+        usage: "mirror [left|right]",
+        desc: "Mirror one half of an image onto the other for a symmetrical look. Reply to an image.",
+      },
+      async (e) => {
+        const t = await y(e),
+          a = Math.floor(t.w / 2),
+          i = /^r/i.test(e.argv[0] || ""),
+          o = await c()(t.buf)
+            .extract({ left: i ? t.w - a : 0, top: 0, width: a, height: t.h })
+            .toBuffer(),
+          r = await c()(o).flop().toBuffer(),
+          h = await c()({ create: { width: a * 2, height: t.h, channels: 3, background: "#000" } })
+            .composite(
+              i
+                ? [
+                    { input: r, left: 0, top: 0 },
+                    { input: o, left: a, top: 0 },
+                  ]
+                : [
+                    { input: o, left: 0, top: 0 },
+                    { input: r, left: a, top: 0 },
+                  ],
+            )
+            .png()
+            .toBuffer();
+        await e.image(h, "✅ mirror");
+      },
+    ),
+    s(
+      "imageinfo",
+      { cat: "editor", heavy: !0, desc: "Size, format and details of an image. Reply to an image." },
+      async (e) => {
+        const t = await e.needMedia(["image", "sticker"], "Reply to an image with this command."),
+          a = await c()(t.buffer).metadata();
+        await e.reply(
+          `🖼️ Format: *${a.format}*
+📐 Size: *${a.width} × ${a.height}* px
+💾 File: *${U.fmtBytes(t.buffer.length)}*
+🎨 Channels: ${a.channels}${a.hasAlpha ? " (transparency)" : ""}
+🔎 Density: ${a.density || "?"} dpi${
+            a.orientation
+              ? `
+↻ EXIF orientation: ${a.orientation}`
+              : ""
+          }`,
+          { title: "Image info" },
+        );
+      },
+    ),
+    s(
+      ["imageconvert", "imageformat"],
+      {
+        cat: "editor",
+        heavy: !0,
+        usage: "imageconvert <png|jpg|webp|avif|tiff>",
+        desc: "Convert an image to another format. Reply to an image.",
+      },
+      async (e) => {
+        const t = (e.argv[0] || "").toLowerCase().replace("jpeg", "jpg"),
+          a = { png: "image/png", jpg: "image/jpeg", webp: "image/webp", avif: "image/avif", tiff: "image/tiff" };
+        if (!a[t]) throw new UserError(`Usage: *${M(e)}imageconvert png* (formats: ${Object.keys(a).join(", ")})`);
+        const i = await e.needMedia(["image", "sticker"], "Reply to an image with this command."),
+          o = await c()(i.buffer)
+            .rotate()
+            .toFormat(t === "jpg" ? "jpeg" : t, { quality: 90 })
+            .toBuffer();
+        await e.doc(o, `image.${t}`, a[t]);
+      },
+    ),
+    s(
+      "imagecompress",
+      {
+        cat: "editor",
+        heavy: !0,
+        usage: "imagecompress [quality 10-90]",
+        desc: "Make an image file smaller. Reply to an image.",
+      },
+      async (e) => {
+        const t = await e.needMedia(["image"], "Reply to an image with this command."),
+          a = Math.min(90, Math.max(10, Math.floor(Number(e.argv[0])) || 60)),
+          i = await c()(t.buffer)
+            .rotate()
+            .resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: !0 })
+            .jpeg({ quality: a, mozjpeg: !0 })
+            .toBuffer();
+        await e.image(i, `📦 ${U.fmtBytes(t.buffer.length)} → *${U.fmtBytes(i.length)}* (quality ${a})`);
+      },
+    ),
+    s(
+      "addtext",
+      {
+        cat: "editor",
+        heavy: !0,
+        usage: "addtext <caption>",
+        desc: "Add a caption bar under an image. Reply to an image.",
+      },
+      async (e) => {
+        const t = x(e, "addtext Hello world"),
+          a = await y(e),
+          i = Math.max(18, Math.round(a.w / 18)),
+          o = wrap(t, Math.max(12, Math.round(a.w / (i * 0.55)))),
+          r = Math.round(o.length * i * 1.25 + i),
+          h = svgDoc(
+            a.w,
+            a.h + r,
+            `<rect width="${a.w}" height="${r}" y="${a.h}" fill="#fff"/>${textBlock(o, { x: a.w / 2, y: a.h + r / 2, size: i, fill: "#111", font: FONT })}`,
+          ),
+          l = await c()(a.buf).extend({ bottom: r, background: "#ffffff" }).toBuffer();
+        await e.image(
+          await c()(l)
+            .composite([{ input: Buffer.from(h), top: 0, left: 0 }])
+            .png()
+            .toBuffer(),
+          "✅ caption added",
+        );
+      },
+    ),
+    s(
+      "watermark",
+      {
+        cat: "editor",
+        heavy: !0,
+        usage: "watermark <text>",
+        desc: "Stamp a semi-transparent text watermark on an image. Reply to an image.",
+      },
+      async (e) => {
+        const t = x(e, "watermark © My Brand"),
+          a = await y(e),
+          i = Math.max(16, Math.round(a.w / 22)),
+          o = svgDoc(
+            a.w,
+            a.h,
+            `<text x="${a.w - i}" y="${a.h - i}" font-family="${FONT}" font-size="${i}" font-weight="700" fill="#fff" fill-opacity="0.7" stroke="#000" stroke-opacity="0.35" stroke-width="${i / 14}" paint-order="stroke" text-anchor="end">${esc(t.slice(0, 40))}</text>`,
+          );
+        await e.image(await z(a, o), "✅ watermark added");
+      },
+    ),
+    s(
+      ["memetext", "memecreate", "memeimage"],
+      {
+        cat: "editor",
+        heavy: !0,
+        usage: "memetext top text | bottom text",
+        desc: "Classic meme captions on an image. Reply to an image.",
+      },
+      async (e) => {
+        const [t, a] = x(e, "memetext when it works | on the first try")
+            .split("|")
+            .map((w) => w.trim().toUpperCase()),
+          i = await y(e),
+          o = Math.round(i.w / 9),
+          r = Math.max(8, Math.round(i.w / (o * 0.52))),
+          h = `font-family="${IMPACT}" font-size="${o}" font-weight="900" fill="#fff" stroke="#000" stroke-width="${o / 8}" paint-order="stroke" stroke-linejoin="round" text-anchor="middle"`,
+          l = n(
+            (w, R, C) =>
+              w.map((S, T) => `<text x="${i.w / 2}" y="${R + C * T * o * 1.05}" ${h}>${esc(S)}</text>`).join(""),
+            "block",
+          ),
+          f = t ? wrap(t, r) : [],
+          u = a ? wrap(a, r) : [],
+          k = svgDoc(i.w, i.h, l(f, o * 1.05, 1) + l(u.reverse(), i.h - o * 0.4, -1));
+        await e.image(await z(i, k), "😂");
+      },
+    ),
+    s(
+      "demotivator",
+      {
+        cat: "editor",
+        heavy: !0,
+        usage: "demotivator TITLE | smaller text",
+        desc: 'Black-framed "demotivational poster" from an image. Reply to an image.',
+      },
+      async (e) => {
+        const [t, a = ""] = x(e, "demotivator PROCRASTINATION | it can wait")
+            .split("|")
+            .map((S) => S.trim()),
+          i = await y(e),
+          o = Math.round(i.w * 0.08),
+          r = i.w + o * 2,
+          h = Math.round(i.w / 11),
+          l = Math.round(i.w / 24),
+          f = wrap(t.toUpperCase(), Math.round(i.w / (h * 0.65))),
+          u = a ? wrap(a, Math.round(i.w / (l * 0.5))) : [],
+          k = Math.round(f.length * h * 1.2 + u.length * l * 1.3 + o),
+          w = o + i.h + k,
+          R =
+            `<rect width="${r}" height="${w}" fill="#000"/><rect x="${o - 6}" y="${o - 6}" width="${i.w + 12}" height="${i.h + 12}" fill="none" stroke="#fff" stroke-width="3"/>` +
+            textBlock(f, {
+              x: r / 2,
+              y: o + i.h + o * 0.6 + (f.length * h * 1.2) / 2,
+              size: h,
+              font: "Georgia, 'Times New Roman', serif",
+              weight: 400,
+            }) +
+            (u.length
+              ? textBlock(u, {
+                  x: r / 2,
+                  y: o + i.h + o * 0.6 + f.length * h * 1.2 + (u.length * l * 1.3) / 2,
+                  size: l,
+                  fill: "#ccc",
+                  weight: 400,
+                })
+              : ""),
+          C = await c()({ create: { width: r, height: w, channels: 3, background: "#000" } })
+            .composite([{ input: i.buf, left: o, top: o }])
+            .png()
+            .toBuffer();
+        await e.image(
+          await c()(C)
+            .composite([
+              {
+                input: Buffer.from(svgDoc(r, w, R.replace(`<rect width="${r}" height="${w}" fill="#000"/>`, ""))),
+                top: 0,
+                left: 0,
+              },
+            ])
+            .png()
+            .toBuffer(),
+          "🖼️",
+        );
+      },
+    ),
+    s("wasted", { cat: "editor", heavy: !0, desc: 'GTA-style "WASTED" effect. Reply to an image.' }, async (e) => {
+      const t = await y(e),
+        a = Math.round(t.w / 6),
+        i = await c()(t.buf).grayscale().modulate({ brightness: 0.75 }).toBuffer(),
+        o = svgDoc(
+          t.w,
+          t.h,
+          `<rect y="${t.h / 2 - a * 0.8}" width="${t.w}" height="${a * 1.6}" fill="#000" fill-opacity="0.65"/><text x="${t.w / 2}" y="${t.h / 2}" font-family="${IMPACT}" font-size="${a}" font-weight="900" fill="#c4161c" text-anchor="middle" dominant-baseline="middle" letter-spacing="${a / 12}">WASTED</text>`,
+        );
+      await e.image(
+        await c()(i)
+          .composite([{ input: Buffer.from(o), top: 0, left: 0 }])
+          .png()
+          .toBuffer(),
+        "💀",
+      );
+    }),
+    s(
+      "comrade",
+      { cat: "editor", heavy: !0, desc: 'Red "comrade" tint with a star. Reply to an image.' },
+      async (e) => {
+        const t = await y(e),
+          a = Math.round(t.w / 5),
+          i = n(
+            (r, h, l) =>
+              `<polygon fill="#ffd700" points="${Array.from({ length: 10 }, (f, u) => {
+                const k = (Math.PI / 5) * u - Math.PI / 2,
+                  w = u % 2 ? l * 0.4 : l;
+                return `${(r + w * Math.cos(k)).toFixed(1)},${(h + w * Math.sin(k)).toFixed(1)}`;
+              }).join(" ")}"/>`,
+            "star",
+          ),
+          o = svgDoc(
+            t.w,
+            t.h,
+            `<rect width="${t.w}" height="${t.h}" fill="#c1121f" fill-opacity="0.38"/>${i(t.w * 0.14, t.h * 0.16, t.w * 0.08)}<text x="${t.w / 2}" y="${t.h - a * 0.5}" font-family="${IMPACT}" font-size="${a / 1.6}" font-weight="900" fill="#ffd700" stroke="#7a0b12" stroke-width="${a / 30}" paint-order="stroke" text-anchor="middle">COMRADE</text>`,
+          );
+        await e.image(await z(t, o), "☭");
+      },
+    ),
+    s(
+      "heartimage",
+      { cat: "editor", heavy: !0, desc: "Crop an image into a heart shape (PNG). Reply to an image." },
+      async (e) => {
+        const t = await y(e),
+          a = Math.min(t.w, t.h),
+          i = await c()(t.buf).resize(a, a, { fit: "cover" }).toBuffer(),
+          o = `<svg xmlns="http://www.w3.org/2000/svg" width="${a}" height="${a}" viewBox="0 0 100 100"><path fill="#fff" d="M50 92 C 12 62, 2 38, 2 27 C 2 12, 14 3, 27 3 C 38 3, 46 9, 50 17 C 54 9, 62 3, 73 3 C 86 3, 98 12, 98 27 C 98 38, 88 62, 50 92 Z"/></svg>`;
+        await e.image(
+          await c()(i)
+            .ensureAlpha()
+            .composite([{ input: Buffer.from(o), blend: "dest-in" }])
+            .png()
+            .toBuffer(),
+          "❤️",
+        );
+      },
+    );
+  const d = n(async (e, { w: t, h: a, text: i, usage: o, build: r }) => {
+      const h = i ?? x(e, o),
+        [l, f] = h.split("|").map((u) => u.trim());
+      return e.image(await v(r(l, f || "", themeFor(l), t, a)), "");
+    }, "card"),
+    b = n((e, t, a, i = "") => `<rect width="${e}" height="${t}" fill="url(#g)"/>${i}`, "BG"),
+    B = n(
+      (e) =>
+        e
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((t) => t[0])
+          .join("")
+          .toUpperCase() || "?",
+      "initials",
+    );
+  s(
+    "logo",
+    {
+      cat: "editor",
+      heavy: !0,
+      usage: "logo <name> | tagline",
+      desc: "Generate a simple badge-style logo from a name.",
+    },
+    (e) =>
+      d(e, {
+        w: 800,
+        h: 800,
+        usage: "logo Decan Labs | build better",
+        build: n(
+          (t, a, i, o, r) =>
+            svgDoc(
+              o,
+              r,
+              `<rect width="${o}" height="${r}" fill="#fff"/><circle cx="400" cy="330" r="210" fill="url(#g)"/><circle cx="400" cy="330" r="235" fill="none" stroke="${i[0]}" stroke-width="10"/>${textBlock([B(t)], { x: 400, y: 330, size: 190, font: FONT })}${textBlock(wrap(t, 16), { x: 400, y: 640, size: 64, fill: "#111" })}${a ? textBlock(wrap(a, 28), { x: 400, y: 735, size: 34, fill: "#666", weight: 400 }) : ""}`,
+              gradDef("g", i),
+            ),
+          "build",
+        ),
+      }),
+  ),
+    s(
+      "banner",
+      { cat: "editor", heavy: !0, usage: "banner <title> | subtitle", desc: "Generate a 1500×500 banner." },
+      (e) =>
+        d(e, {
+          w: 1500,
+          h: 500,
+          usage: "banner Grand Opening | this Saturday",
+          build: n(
+            (t, a, i, o, r) =>
+              svgDoc(
+                o,
+                r,
+                b(
+                  o,
+                  r,
+                  i,
+                  '<circle cx="1320" cy="90" r="220" fill="#fff" fill-opacity="0.08"/><circle cx="1180" cy="460" r="160" fill="#fff" fill-opacity="0.06"/>',
+                ) +
+                  textBlock(wrap(t, 26), { x: o / 2, y: a ? 210 : 250, size: 110 }) +
+                  (a ? textBlock(wrap(a, 50), { x: o / 2, y: 370, size: 48, weight: 400 }) : ""),
+                gradDef("g", i),
+              ),
+            "build",
+          ),
+        }),
+    ),
+    s(
+      "poster",
+      { cat: "editor", heavy: !0, usage: "poster <title> | details", desc: "Generate a 1080×1500 event/promo poster." },
+      (e) =>
+        d(e, {
+          w: 1080,
+          h: 1500,
+          usage: "poster Music Night | Fri 8pm • Nairobi",
+          build: n(
+            (t, a, i, o, r) =>
+              svgDoc(
+                o,
+                r,
+                b(
+                  o,
+                  r,
+                  i,
+                  `<rect x="60" y="60" width="${o - 120}" height="${r - 120}" fill="none" stroke="#fff" stroke-opacity="0.6" stroke-width="6"/><circle cx="540" cy="430" r="230" fill="#fff" fill-opacity="0.12"/>`,
+                ) +
+                  textBlock(wrap(t.toUpperCase(), 9), { x: o / 2, y: 650, size: 140 }) +
+                  (a ? textBlock(wrap(a, 28), { x: o / 2, y: 1150, size: 58, weight: 400 }) : "") +
+                  textBlock(["★ ★ ★"], { x: o / 2, y: 1330, size: 60, fill: "#ffd700" }),
+                gradDef("g", i, "v"),
+              ),
+            "build",
+          ),
+        }),
+    ),
+    s(
+      "cover",
+      { cat: "editor", heavy: !0, usage: "cover <title> | subtitle", desc: "Generate a 1280×720 cover image." },
+      (e) =>
+        d(e, {
+          w: 1280,
+          h: 720,
+          usage: "cover My Playlist | Chill vibes",
+          build: n(
+            (t, a, i, o, r) =>
+              svgDoc(
+                o,
+                r,
+                b(
+                  o,
+                  r,
+                  i,
+                  Array.from(
+                    { length: 9 },
+                    (h, l) =>
+                      `<circle cx="${140 + l * 140}" cy="${l % 2 ? 90 : 630}" r="${40 + (l % 3) * 18}" fill="#fff" fill-opacity="0.08"/>`,
+                  ).join(""),
+                ) +
+                  textBlock(wrap(t, 22), { x: o / 2, y: a ? 320 : 360, size: 96 }) +
+                  (a ? textBlock(wrap(a, 42), { x: o / 2, y: 500, size: 44, weight: 400 }) : ""),
+                gradDef("g", i),
+              ),
+            "build",
+          ),
+        }),
+    ),
+    s(
+      "thumbnail",
+      {
+        cat: "editor",
+        heavy: !0,
+        usage: "thumbnail <big words> | small tag",
+        desc: "Generate a YouTube-style 1280×720 thumbnail.",
+      },
+      (e) =>
+        d(e, {
+          w: 1280,
+          h: 720,
+          usage: "thumbnail I TRIED THIS | day 1",
+          build: n(
+            (t, a, i, o, r) =>
+              svgDoc(
+                o,
+                r,
+                b(o, r, i, '<polygon points="0,0 520,0 380,720 0,720" fill="#000" fill-opacity="0.25"/>') +
+                  textBlock(wrap(t.toUpperCase(), 14), {
+                    x: o / 2 + 60,
+                    y: 340,
+                    size: 128,
+                    font: IMPACT,
+                    weight: 900,
+                    extra: 'stroke="#000" stroke-width="10" paint-order="stroke" stroke-linejoin="round"',
+                  }) +
+                  (a
+                    ? `<rect x="60" y="560" rx="12" width="${Math.min(600, 40 + a.length * 26)}" height="84" fill="#ffd700"/>${textBlock([a.toUpperCase().slice(0, 22)], { x: 60 + Math.min(600, 40 + a.length * 26) / 2, y: 602, size: 46, fill: "#111" })}`
+                    : ""),
+                gradDef("g", i),
+              ),
+            "build",
+          ),
+        }),
+    ),
+    s(
+      "wallpaper",
+      {
+        cat: "editor",
+        heavy: !0,
+        usage: "wallpaper [text]",
+        desc: "Generate a 1080×1920 phone wallpaper (optional text).",
+      },
+      async (e) => {
+        const t = e.input().trim() || String(Date.now()),
+          a = themeFor(t),
+          i = 1080,
+          o = 1920,
+          r = Array.from(
+            { length: 6 },
+            (h, l) =>
+              `<circle cx="${
+                (crypto
+                  .createHash("md5")
+                  .update(t + l)
+                  .digest()[0] /
+                  255) *
+                i
+              }" cy="${
+                (crypto
+                  .createHash("md5")
+                  .update(t + l + "y")
+                  .digest()[0] /
+                  255) *
+                o
+              }" r="${160 + l * 40}" fill="#fff" fill-opacity="0.07"/>`,
+          ).join("");
+        await e.image(
+          await v(
+            svgDoc(
+              i,
+              o,
+              b(i, o, a, r) +
+                (e.input().trim() ? textBlock(wrap(e.input().trim(), 14), { x: i / 2, y: o / 2, size: 120 }) : ""),
+              gradDef("g", a, "v"),
+            ),
+          ),
+          "",
+        );
+      },
+    ),
+    s(
+      ["avatar", "profilepic"],
+      { cat: "editor", heavy: !0, usage: "avatar <name>", desc: "Generate an initials avatar (512×512)." },
+      (e) =>
+        d(e, {
+          w: 512,
+          h: 512,
+          usage: "avatar Jane Doe",
+          build: n(
+            (t, a, i, o, r) =>
+              svgDoc(
+                o,
+                r,
+                `<circle cx="256" cy="256" r="256" fill="url(#g)"/>${textBlock([B(t)], { x: 256, y: 262, size: 210 })}`,
+                gradDef("g", i),
+              ),
+            "build",
+          ),
+        }),
+    ),
+    s(
+      "signature",
+      {
+        cat: "editor",
+        heavy: !0,
+        usage: "signature <name>",
+        desc: "Make a handwritten-style signature on a white card.",
+      },
+      (e) =>
+        d(e, {
+          w: 900,
+          h: 320,
+          usage: "signature Jane Doe",
+          build: n(
+            (t) =>
+              svgDoc(
+                900,
+                320,
+                `<rect width="900" height="320" fill="#fff"/>${textBlock([t.slice(0, 24)], { x: 450, y: 150, size: 110, fill: "#14213d", weight: 400, font: "'Brush Script MT', 'Segoe Script', cursive", extra: 'font-style="italic"' })}<path d="M170 235 Q 450 200 730 240" stroke="#14213d" stroke-width="4" fill="none" stroke-linecap="round"/>`,
+              ),
+            "build",
+          ),
+        }),
+    ),
+    s(
+      "quoteimage",
+      { cat: "editor", heavy: !0, usage: "quoteimage <quote> | author", desc: "Put a quote on a gradient card." },
+      (e) =>
+        d(e, {
+          w: 1080,
+          h: 1080,
+          usage: "quoteimage Stay hungry, stay foolish | Steve Jobs",
+          build: n(
+            (t, a, i, o, r) =>
+              svgDoc(
+                o,
+                r,
+                b(o, r, i) +
+                  '<text x="90" y="230" font-family="Georgia, serif" font-size="260" fill="#fff" fill-opacity="0.3">“</text>' +
+                  textBlock(wrap(t, 24), {
+                    x: o / 2,
+                    y: 540,
+                    size: 76,
+                    weight: 600,
+                    font: "Georgia, 'Times New Roman', serif",
+                  }) +
+                  (a ? textBlock([`— ${a}`], { x: o / 2, y: 900, size: 46, weight: 400 }) : ""),
+                gradDef("g", i),
+              ),
+            "build",
+          ),
+        }),
+    ),
+    s(
+      "achievement",
+      { cat: "editor", heavy: !0, usage: "achievement <text>", desc: 'A game-style "Achievement unlocked" banner.' },
+      (e) =>
+        d(e, {
+          w: 900,
+          h: 200,
+          usage: "achievement Sent my first command",
+          build: n(
+            (t) =>
+              svgDoc(
+                900,
+                200,
+                `<rect width="900" height="200" rx="14" fill="#1c1c1c"/><rect x="6" y="6" width="888" height="188" rx="10" fill="none" stroke="#555" stroke-width="4"/><rect x="28" y="38" width="124" height="124" rx="10" fill="#3a3a3a" stroke="#777" stroke-width="3"/>${textBlock(["🏆"], { x: 90, y: 100, size: 78 })}<text x="185" y="82" font-family="${FONT}" font-size="34" font-weight="700" fill="#ffd700">Achievement unlocked!</text>${textBlock(wrap(t, 38).slice(0, 2), { x: 185, y: 135, size: 34, fill: "#fff", weight: 400, anchor: "start" })}`,
+              ),
+            "build",
+          ),
+        }),
+    ),
+    s("rip", { cat: "editor", heavy: !0, usage: "rip <name>", desc: "A tombstone card (for a joke)." }, (e) =>
+      d(e, {
+        w: 800,
+        h: 900,
+        usage: "rip my phone battery",
+        build: n(
+          (t) =>
+            svgDoc(
+              800,
+              900,
+              `<rect width="800" height="900" fill="#87b6d6"/><rect y="700" width="800" height="200" fill="#4a7c3a"/><path d="M200 760 V300 A200 200 0 0 1 600 300 V760 Z" fill="#9a9a9a" stroke="#555" stroke-width="8"/>${textBlock(["R.I.P"], { x: 400, y: 280, size: 120, fill: "#333", font: "Georgia, serif" })}${textBlock(wrap(t, 14).slice(0, 3), { x: 400, y: 470, size: 56, fill: "#333", weight: 600, font: "Georgia, serif" })}${textBlock(["gone but not forgotten"], { x: 400, y: 650, size: 28, fill: "#555", weight: 400 })}`,
+            ),
+          "build",
+        ),
+      }),
+    ),
+    s(
+      "shipimage",
+      {
+        cat: "editor",
+        heavy: !0,
+        usage: "shipimage <name> | <name>",
+        desc: "A love-meter card for two names (for fun).",
+      },
+      (e) =>
+        d(e, {
+          w: 1e3,
+          h: 500,
+          usage: "shipimage Sam | Alex",
+          build: n((t, a) => {
+            const i =
+              20 +
+              (crypto
+                .createHash("md5")
+                .update(
+                  [t, a]
+                    .map((o) => o.toLowerCase())
+                    .sort()
+                    .join("+"),
+                )
+                .digest()[0] %
+                81);
+            return svgDoc(
+              1e3,
+              500,
+              `<rect width="1000" height="500" fill="url(#g)"/>${textBlock([B(t)], { x: 200, y: 200, size: 150 })}${textBlock([B(a || "?")], { x: 800, y: 200, size: 150 })}<text x="500" y="230" font-family="${FONT}" font-size="190" text-anchor="middle" dominant-baseline="middle" fill="#fff">♥</text>${textBlock([t.slice(0, 14) + "  +  " + (a || "?").slice(0, 14)], { x: 500, y: 360, size: 48 })}${textBlock([`${i}% match`], { x: 500, y: 430, size: 56, weight: 400 })}`,
+              gradDef("g", ["#ee0979", "#ff6a00"]),
+            );
+          }, "build"),
+        }),
+    );
+  const j = n(
+    (e, t, a, i) =>
+      s(e, { cat: "editor", heavy: !0, usage: i, desc: `${t} card for a person or group.` }, (o) =>
+        d(o, {
+          w: 1100,
+          h: 500,
+          usage: i,
+          build: n(
+            (r, h, l, f, u) =>
+              svgDoc(
+                f,
+                u,
+                b(f, u, l, '<circle cx="1000" cy="80" r="170" fill="#fff" fill-opacity="0.09"/>') +
+                  textBlock([t.toUpperCase()], { x: f / 2, y: 150, size: 100, extra: 'letter-spacing="6"' }) +
+                  textBlock(wrap(r, 22).slice(0, 2), { x: f / 2, y: 290, size: 78 }) +
+                  (h
+                    ? textBlock(wrap(h, 44).slice(0, 1), { x: f / 2, y: 420, size: 40, weight: 400 })
+                    : textBlock([a], { x: f / 2, y: 420, size: 60, weight: 400 })),
+                gradDef("g", l),
+              ),
+            "build",
+          ),
+        }),
+      ),
+    "greet",
+  );
+  j("welcomeimage", "Welcome", "🎉", "welcomeimage Sam | to the group"),
+    j("goodbyeimage", "Goodbye", "👋", "goodbyeimage Sam | we will miss you"),
+    s(
+      "birthdayimage",
+      { cat: "editor", heavy: !0, usage: "birthdayimage <name>", desc: "A birthday card with confetti." },
+      (e) =>
+        d(e, {
+          w: 1e3,
+          h: 1e3,
+          usage: "birthdayimage Sam",
+          build: n(
+            (t, a, i, o, r) =>
+              svgDoc(
+                o,
+                r,
+                b(
+                  o,
+                  r,
+                  i,
+                  Array.from({ length: 60 }, (h, l) => {
+                    const f = crypto
+                      .createHash("md5")
+                      .update(t + l)
+                      .digest();
+                    return `<rect x="${(f[0] / 255) * o}" y="${(f[1] / 255) * r}" width="14" height="28" rx="3" fill="hsl(${f[2] * 1.4},85%,60%)" transform="rotate(${f[3]} ${(f[0] / 255) * o} ${(f[1] / 255) * r})"/>`;
+                  }).join(""),
+                ) +
+                  textBlock(["HAPPY"], { x: o / 2, y: 330, size: 150 }) +
+                  textBlock(["BIRTHDAY"], { x: o / 2, y: 480, size: 150 }) +
+                  textBlock(wrap(t, 16).slice(0, 2), { x: o / 2, y: 700, size: 110, fill: "#ffe66d" }) +
+                  textBlock(["🎂 🎈 🎁"], { x: o / 2, y: 880, size: 90, weight: 400 }),
+                gradDef("g", i, "v"),
+              ),
+            "build",
+          ),
+        }),
+    ),
+    s(
+      ["couple", "couplewallpaper"],
+      {
+        cat: "editor",
+        heavy: !0,
+        usage: "couple <name> | <name>",
+        desc: "A matching two-part couple wallpaper (sent as 2 images).",
+      },
+      async (e) => {
+        const [t, a = ""] = x(e, "couple Sam | Alex")
+          .split("|")
+          .map((i) => i.trim());
+        for (const [i, o] of [
+          [t, "#ee0979"],
+          [a || "♥", "#2575fc"],
+        ])
+          await e.image(
+            await v(
+              svgDoc(
+                1080,
+                1920,
+                `<rect width="1080" height="1920" fill="url(#g)"/><text x="540" y="860" font-family="${FONT}" font-size="420" text-anchor="middle" fill="#fff" fill-opacity="0.9">♥</text>${textBlock([i.slice(0, 14)], { x: 540, y: 1260, size: 130 })}`,
+                gradDef("g", [o, "#1a1a2e"], "v"),
+              ),
+            ),
+            "",
+          );
+      },
+    );
+  const G = n(
+    (e, t, a) =>
+      s(e, { cat: "editor", heavy: !0, usage: `${e} [text]`, desc: `A drawn ${e}, with optional text.` }, async (i) => {
+        const o = i.input().trim(),
+          r = Array.from(
+            { length: 8 },
+            (h, l) =>
+              `<ellipse cx="400" cy="250" rx="${e === "rose" ? 70 : 52}" ry="${e === "rose" ? 110 : 120}" fill="${t}" fill-opacity="${e === "rose" ? 0.85 : 0.9}" transform="rotate(${l * 45} 400 330)"/>`,
+          ).join("");
+        await i.image(
+          await v(
+            svgDoc(
+              800,
+              1e3,
+              `<rect width="800" height="1000" fill="#fdf6ec"/><path d="M400 440 C 380 620, 420 760, 400 940" stroke="#2e7d32" stroke-width="16" fill="none"/><ellipse cx="330" cy="700" rx="80" ry="34" fill="#43a047" transform="rotate(-30 330 700)"/><ellipse cx="470" cy="790" rx="80" ry="34" fill="#43a047" transform="rotate(30 470 790)"/>${r}<circle cx="400" cy="330" r="${e === "rose" ? 55 : 60}" fill="${e === "rose" ? "#b71c1c" : "#ffb300"}"/>${o ? textBlock(wrap(o, 20).slice(0, 2), { x: 400, y: 90, size: 56, fill: "#6d4c41", weight: 600 }) : ""}`,
+            ),
+          ),
+          a,
+        );
+      }),
+    "flora",
+  );
+  G("rose", "#e53935", "🌹"),
+    G("flower", "#ec407a", "🌸"),
+    $("cartoon", "anime"),
+    $("url", "imageurl", "tourl", "fileupload", "filelink");
+}),
+  (module.exports.helpers = { wrap, themeFor, initials: n((g) => g, "initials") });

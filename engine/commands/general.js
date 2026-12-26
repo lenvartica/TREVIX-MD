@@ -1,0 +1,354 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var y = Object.defineProperty;
+var h = (t, r) => y(t, "name", { value: r, configurable: !0 });
+const U = require("../lib/util"),
+  { requireHost } = require("../lib/host"),
+  { UserError, bold } = U;
+module.exports = ({ def: t }) => {
+  const r = h((e) => e.var("PREFIX"), "P"),
+    l = h(
+      (e, n, s) =>
+        e.update("vars", {}, (a) => {
+          a[n] = s;
+        }),
+      "setVar",
+    );
+  t(
+    "date",
+    { cat: "misc", usage: "date", desc: "Today's date, week number and days left in the year (bot timezone)." },
+    async (e) => {
+      const n = e.tz(),
+        s = new Date(),
+        a = h((g) => new Intl.DateTimeFormat("en-GB", { timeZone: n, ...g }).format(s), "fmt"),
+        o = Number(a({ year: "numeric" })),
+        u = Date.UTC(o, 0, 1),
+        p = Date.UTC(o, Number(a({ month: "numeric" })) - 1, Number(a({ day: "numeric" }))),
+        c = Math.floor((p - u) / 864e5) + 1,
+        m = o % 4 === 0 && (o % 100 !== 0 || o % 400 === 0) ? 366 : 365,
+        w = Math.ceil(c / 7);
+      await e.reply(
+        `📅 ${bold(a({ weekday: "long", day: "numeric", month: "long", year: "numeric" }))}
+🕒 ${a({ hour: "2-digit", minute: "2-digit" })} (${n})
+📆 Day ${c} of ${m} • Week ${w}
+⏳ ${m - c} days left this year`,
+        { title: "Date" },
+      );
+    },
+  ),
+    t("prefix", { cat: "vars", usage: "prefix", desc: "Show the command prefix." }, async (e) =>
+      e.reply(
+        `The prefix is *${r(e)}*
+Example: *${r(e)}menu*`,
+        { title: "Prefix" },
+      ),
+    ),
+    t(
+      "setprefix",
+      {
+        cat: "vars",
+        owner: !0,
+        core: !0,
+        usage: "setprefix <symbol>",
+        desc: "Change the command prefix (1 to 3 symbols, for example . ! #).",
+      },
+      async (e) => {
+        const n = e.argv[0];
+        if (!n || n.length > 3 || /[\p{L}\p{N}\s]/u.test(n))
+          throw new UserError(`Use 1 to 3 symbols, for example *${r(e)}setprefix !*`);
+        l(e, "PREFIX", n),
+          await e.reply(
+            `✅ Prefix changed to *${n}*
+Example: *${n}menu*`,
+            { title: "Prefix" },
+          );
+      },
+    ),
+    t(
+      "language",
+      {
+        cat: "vars",
+        owner: !0,
+        usage: "language <name>",
+        desc: "Set the language the AI commands answer in (for example English, Swahili, French).",
+      },
+      async (e) => {
+        const n = e.args.trim();
+        if (!n)
+          return e.reply(
+            `AI answers in: *${e.var("LANGUAGE") || "the language you write in"}*
+Change: *${r(e)}language Swahili* • reset: *${r(e)}language auto*`,
+            { title: "Language" },
+          );
+        if (/^(auto|default|off)$/i.test(n))
+          return (
+            e.update("vars", {}, (s) => {
+              delete s.LANGUAGE;
+            }),
+            e.reply("🌐 AI will answer in the language you write in.", { title: "Language" })
+          );
+        if (n.length > 30) throw new UserError("Give a language name, for example Swahili.");
+        l(e, "LANGUAGE", n), await e.reply(`🌐 AI answers will now be in *${n}*.`, { title: "Language" });
+      },
+    );
+  for (const [e, n, s] of [
+    ["report", "Report", "🚨"],
+    ["feedback", "Feedback", "💬"],
+  ])
+    t(
+      e,
+      {
+        cat: "bot",
+        usage: `${e} <message>`,
+        desc: `Send ${e === "report" ? "a problem report" : "feedback"} to the bot owner.`,
+      },
+      async (a) => {
+        const o = a.input().trim();
+        if (!o) throw new UserError(`Write your message, for example *${r(a)}${e} the play command is slow*`);
+        if (!a.isOwner && !a.cooldown(60, e)) throw new UserError("Please wait a minute before sending another one.");
+        await a.sendTo(a.ownerJid, {
+          text: a.frame(
+            `${s} ${bold(n)} from +${a.senderNum}${a.isGroup ? ` (group: ${a.chat})` : ""}
+
+${o.slice(0, 1500)}`,
+            n,
+          ),
+        }),
+          await a.reply(`✅ ${n} sent to the owner. Thank you!`, { title: n });
+      },
+    );
+  t(["owner", "creator"], { cat: "bot", desc: "Send the bot owner's contact card." }, async (e) => {
+    const n = e.ownerJid.split("@")[0],
+      s = e.OWNER_NAME || "Lenny / Decan",
+      a = `BEGIN:VCARD
+VERSION:3.0
+FN:${s}
+ORG:${e.COMPANY_NAME || "TREVIX XD"};
+TEL;type=CELL;type=VOICE;waid=${n}:+${n}
+END:VCARD`;
+    await e.sendTo(e.chat, { contacts: { displayName: s, contacts: [{ vcard: a }] } }, { quoted: e.msg });
+  }),
+    t("support", { cat: "bot", desc: "How to get help: owner, channel and source code." }, async (e) => {
+      await e.reply(
+        `👤 Owner: wa.me/${e.ownerJid.split("@")[0]}
+📡 Channel: ${e.CHANNEL_URL}
+💻 Code: ${require("../lib/repo").REPO_URL || e.CHANNEL_URL}
+
+Report a problem: *${r(e)}report <message>*`,
+        { title: "Support" },
+      );
+    }),
+    t(
+      ["helper", "chatowner", "contactowner"],
+      { cat: "bot", usage: "helper <message>", desc: "Send a private message to Lenny / Decan." },
+      async (e) => {
+        const n = e.input().trim();
+        if (!n) throw new UserError(`Write your message: *${r(e)}helper I need help with...*`);
+        if (!e.isOwner && !e.cooldown(30, "helper"))
+          throw new UserError("Please wait before sending another helper message.");
+        await e.sendTo(e.ownerJid, {
+          text: e.frame(
+            `💬 Helper message from +${e.senderNum}${e.isGroup ? ` (group: ${e.chat})` : ""}
+
+${n.slice(0, 1500)}
+
+Reply to this chat to contact the user directly.`,
+            "Helper inbox",
+          ),
+        }),
+          await e.reply("✅ Your message has been sent privately to the owner. They can reply to you directly.");
+      },
+    ),
+    t(
+      ["version", "changelog", "whatsnew"],
+      {
+        cat: "bot",
+        public: !0,
+        usage: "version • changelog [page]",
+        desc: "Bot version card, or the full release notes (changelog) one page at a time.",
+      },
+      async (e) => {
+        const { notesText: n, notesPages: s, VERSION: a } = require("./channelpost")._test,
+          o = s();
+        if (e.cmd === "version") {
+          const { registry: c } = require("./index"),
+            m = new Set([...c.values()].filter((i) => i.cat).map((i) => i.name)).size,
+            w = o ? o.items.filter((i) => /^\*[^*]+\*$/.test(i)).map((i) => i.replace(/\*/g, "")) : [],
+            g = [
+              `🔖 ${bold("Version")}: v${a}`,
+              o?.title ? `✨ ${bold("Release")}: ${o.title}` : null,
+              `🧩 ${bold("Commands")}: ${m}`,
+              `🟢 ${bold("Node")}: ${process.version}`,
+              w.length
+                ? `
+📌 ${bold("Highlights")}
+${w.slice(0, 6).map((i) => `◈ ${i}`).join(`
+`)}`
+                : null,
+              `
+📜 Full notes: *${r(e)}changelog*${o && o.pages.length > 1 ? ` (${o.pages.length} pages)` : ""}`,
+            ].filter((i) => i != null).join(`
+`);
+          return e.reply(g, { title: "Version" });
+        }
+        const u = Number(e.argv[0]) || 1,
+          p = n(e, a, u);
+        if (!p)
+          return e.reply(
+            `🔖 Running ${bold("v" + a)}
+No release notes for this version yet.`,
+            { title: "Changelog" },
+          );
+        await e.send({ text: p, noFrame: !0 }, { quoted: e.msg }),
+          o &&
+            u < o.pages.length &&
+            (await e.reply(`➡️ Next page: *${r(e)}changelog ${Math.max(1, u | 0) + 1}*`, { title: "Changelog" }));
+      },
+    ),
+    t(
+      "setname",
+      {
+        cat: "user",
+        usage: "setname <name>",
+        desc: "In a group (admins): rename the group. In private (owner): change the bot's WhatsApp profile name.",
+      },
+      async (e) => {
+        const n = e.input().trim();
+        if (!n) throw new UserError(`Give a name, for example *${r(e)}setname TREVIX XD*`);
+        if (e.isGroup) {
+          if (!e.isOwner && !(await e.admin())) throw new UserError("🛡️ Only group admins can rename the group.");
+          if (!(await e.botAdmin())) throw new UserError("⚠️ Make me a group admin first.");
+          if (n.length > 100) throw new UserError("Group names can be 100 characters at most.");
+          return (
+            await e.sock.groupUpdateSubject(e.chat, n), e.reply(`✅ Group renamed to *${n}*`, { title: "Group name" })
+          );
+        }
+        if (!e.isOwner) throw new UserError("🔒 Only the bot owner can change the profile name.");
+        if (n.length > 25) throw new UserError("Profile names can be 25 characters at most.");
+        await e.sock.updateProfileName(n), await e.reply(`✅ Profile name is now *${n}*`, { title: "Profile" });
+      },
+    ),
+    t(
+      "setbio",
+      { cat: "user", owner: !0, usage: "setbio <text>", desc: `Change the bot's WhatsApp "About" text.` },
+      async (e) => {
+        const n = e.input().trim();
+        if (!n || n.length > 139) throw new UserError("Give a bio of up to 139 characters.");
+        await e.sock.updateProfileStatus(n),
+          await e.reply(
+            `✅ About text updated:
+${n}`,
+            { title: "Profile" },
+          );
+      },
+    ),
+    t(
+      "public",
+      { cat: "vars", owner: !0, core: !0, desc: "Let everyone use the bot (same as mode public)." },
+      async (e) => {
+        l(e, "MODE", "public"),
+          await e.reply("🌍 Mode is now *PUBLIC*. Everyone can use my commands.", { title: "Mode" });
+      },
+    ),
+    t(
+      "self",
+      { cat: "vars", owner: !0, core: !0, desc: "Only you and sudo users can use the bot (same as mode private)." },
+      async (e) => {
+        l(e, "MODE", "private"),
+          await e.reply("🔒 Mode is now *PRIVATE*. Only you and sudo users can use commands.", { title: "Mode" });
+      },
+    ),
+    t(
+      "maintenance",
+      {
+        cat: "vars",
+        owner: !0,
+        core: !0,
+        usage: "maintenance on [message] • maintenance off",
+        desc: "Pause the bot for everyone except you, with a message people see when they try a command.",
+      },
+      async (e) => {
+        const n = (e.argv[0] || "").toLowerCase();
+        if (n === "on") {
+          l(e, "MAINTENANCE", "on");
+          const s = e.args.slice(2).trim();
+          return (
+            s && l(e, "MAINTENANCE_MESSAGE", s.slice(0, 200)),
+            e.reply("🛠️ Maintenance mode is *ON*. Only you can use commands.", { title: "Maintenance" })
+          );
+        }
+        if (n === "off")
+          return (
+            l(e, "MAINTENANCE", "off"),
+            e.reply("✅ Maintenance mode is *OFF*. The bot is back for everyone.", { title: "Maintenance" })
+          );
+        await e.reply(
+          `Maintenance is *${e.var("MAINTENANCE") === "on" ? "ON" : "OFF"}*.
+Use *${r(e)}maintenance on <message>* or *off*.`,
+          { title: "Maintenance" },
+        );
+      },
+    ),
+    t(
+      "shutdown",
+      {
+        cat: "vars",
+        owner: !0,
+        core: !0,
+        desc: 'Stop answering everyone except you until you run "maintenance off". The connection stays up so you can switch it back on.',
+      },
+      async (e) => {
+        l(e, "MAINTENANCE", "on"),
+          l(e, "MAINTENANCE_MESSAGE", "The bot has been shut down by its owner."),
+          await e.reply(
+            `⏻ Bot shut down for everyone except you.
+Turn it back on with *${r(e)}maintenance off*.`,
+            { title: "Shutdown" },
+          );
+      },
+    ),
+    t("shutdownstatus", { cat: "vars", owner: !0, core: !0, desc: "Is the bot paused for others?" }, async (e) => {
+      const n = e.var("MAINTENANCE") === "on";
+      await e.reply(
+        `${n ? "⏻ PAUSED" : "🟢 RUNNING"}
+${n ? `Message: ${e.var("MAINTENANCE_MESSAGE") || "under maintenance"}` : "The bot answers everyone allowed by the current mode."}
+Mode: ${e.var("MODE")}`,
+        { title: "Status" },
+      );
+    }),
+    t(
+      "logout",
+      {
+        cat: "bot",
+        owner: !0,
+        core: !0,
+        usage: "logout yes",
+        desc: 'Unlink this WhatsApp number from the bot (you will need to pair again). Needs "yes".',
+      },
+      async (e) => {
+        if ((e.argv[0] || "").toLowerCase() !== "yes")
+          throw new UserError(`This unlinks the bot from WhatsApp and you will have to pair again.
+Confirm with *${r(e)}logout yes*.`);
+        await e.reply("👋 Logging out. Pair again from the website when you want me back.", { title: "Logout" }),
+          setTimeout(() => e.sock.logout().catch(() => {}), 1500);
+      },
+    ),
+    t(
+      "reconnect",
+      { cat: "bot", owner: !0, core: !0, desc: "Drop and re-open this session's WhatsApp connection." },
+      async (e) => {
+        await e.reply("🔄 Reconnecting. I will be back in a few seconds.", { title: "Reconnect" }),
+          setTimeout(() => e.sock.end(new Error("Manual reconnect")), 1200);
+      },
+    ),
+    t(
+      "restart",
+      { cat: "bot", core: !0, desc: "Restart the whole bot service (server operator only; it restarts itself)." },
+      async (e) => {
+        requireHost(e),
+          await e.reply("♻️ Restarting the service. It will come back shortly.", { title: "Restart" }),
+          await e.store.flushAll().catch(() => {}),
+          setTimeout(() => process.exit(0), 1500);
+      },
+    );
+};

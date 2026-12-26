@@ -1,0 +1,54 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var i = Object.defineProperty;
+var n = (t, o) => i(t, "name", { value: o, configurable: !0 });
+const path = require("path"),
+  { sharp, escXml } = require("./util"),
+  FONT = path.join(__dirname, "..", "assets", "fonts", "Poppins-Bold.ttf");
+async function base(t) {
+  const o = sharp(),
+    e = await o(t)
+      .rotate()
+      .resize(1024, 1024, { fit: "inside", withoutEnlargement: !0 })
+      .flatten({ background: "#ffffff" })
+      .jpeg({ quality: 92 })
+      .toBuffer(),
+    r = await o(e).metadata();
+  return { s: o, b: e, w: r.width, h: r.height };
+}
+n(base, "base");
+const svg = n(
+    (t, o, e) =>
+      Buffer.from(
+        `<svg width="${t}" height="${o}" viewBox="0 0 ${t} ${o}" xmlns="http://www.w3.org/2000/svg">${e}</svg>`,
+      ),
+    "svg",
+  ),
+  out = n((t) => t.jpeg({ quality: 90 }).toBuffer(), "out"),
+  rnd = n((t, o) => t + Math.random() * (o - t), "rnd"),
+  heart = n(
+    (t, o, e) =>
+      `M${t} ${o + e * 0.35} C${t - e} ${o - e * 0.3} ${t - e * 0.5} ${o - e} ${t} ${o - e * 0.4} C${t + e * 0.5} ${o - e} ${t + e} ${o - e * 0.3} ${t} ${o + e * 0.35}Z`,
+    "heart",
+  ),
+  vignette = n(
+    (t, o, e, r = 45) =>
+      `<radialGradient id="${t}" cx="50%" cy="50%" r="75%"><stop offset="${r}%" stop-color="${o}" stop-opacity="0"/><stop offset="100%" stop-color="${o}" stop-opacity="${e}"/></radialGradient>`,
+    "vignette",
+  );
+async function textPng(t, o, e, r = "#000000") {
+  return sharp()({
+    text: {
+      text: `<span foreground="${r}">${escXml(t)}</span>`,
+      font: "Poppins Bold",
+      fontfile: FONT,
+      width: o,
+      height: e,
+      align: "centre",
+      rgba: !0,
+    },
+  })
+    .png()
+    .toBuffer();
+}
+n(textPng, "textPng"), (module.exports = { base, svg, out, rnd, heart, vignette, textPng, FONT });

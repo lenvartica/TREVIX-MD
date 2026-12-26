@@ -1,0 +1,85 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var w = Object.defineProperty;
+var n = (r, t) => w(r, "name", { value: t, configurable: !0 });
+const dns = require("dns").promises,
+  net = require("net"),
+  { UserError } = require("./util");
+function isPrivateIp(r) {
+  if (net.isIPv4(r)) {
+    const [e, s] = r.split(".").map(Number);
+    return (
+      e === 10 ||
+      e === 127 ||
+      e === 0 ||
+      (e === 169 && s === 254) ||
+      (e === 172 && s >= 16 && s <= 31) ||
+      (e === 192 && s === 168) ||
+      (e === 100 && s >= 64 && s <= 127) ||
+      e >= 224
+    );
+  }
+  const t = r.toLowerCase();
+  return (
+    t === "::1" ||
+    t === "::" ||
+    t.startsWith("fc") ||
+    t.startsWith("fd") ||
+    t.startsWith("fe80") ||
+    t.startsWith("::ffff:127.") ||
+    t.startsWith("::ffff:10.") ||
+    t.startsWith("::ffff:192.168.")
+  );
+}
+n(isPrivateIp, "isPrivateIp");
+async function assertPublicUrl(r) {
+  let t;
+  try {
+    t = new URL(/^https?:\/\//i.test(r) ? r : "https://" + r);
+  } catch {
+    throw new UserError("That does not look like a valid link.");
+  }
+  if (!/^https?:$/.test(t.protocol)) throw new UserError("Only http and https links are supported.");
+  const e = t.hostname.replace(/^\[|\]$/g, ""),
+    s = net.isIP(e)
+      ? [e]
+      : (
+          await dns.lookup(e, { all: !0 }).catch(() => {
+            throw new UserError("That domain could not be found.");
+          })
+        ).map((i) => i.address);
+  if (!s.length || s.some(isPrivateIp))
+    throw new UserError("That address points to a private network, so I will not open it.");
+  return t;
+}
+n(assertPublicUrl, "assertPublicUrl");
+async function safeFetch(r, { method: t = "GET", timeout: e = 1e4, maxHops: s = 6, maxBytes: i = 3e5 } = {}) {
+  const u = [];
+  let a = (await assertPublicUrl(r)).href;
+  const d = Date.now();
+  for (let f = 0; f <= s; f++) {
+    const o = await fetch(a, {
+        method: t,
+        redirect: "manual",
+        signal: AbortSignal.timeout(e),
+        headers: { "user-agent": "Mozilla/5.0 (compatible; TrevixBot/1.0)" },
+      }).catch((c) => {
+        throw new UserError(`Could not connect (${String(c.cause?.code || c.message).slice(0, 60)}).`);
+      }),
+      h = o.headers.get("location");
+    if (o.status >= 300 && o.status < 400 && h) {
+      u.push({ status: o.status, url: a }), (a = (await assertPublicUrl(new URL(h, a).href)).href);
+      continue;
+    }
+    let l = "";
+    return (
+      t === "GET" &&
+        (l = Buffer.from(await o.arrayBuffer())
+          .subarray(0, i)
+          .toString("utf8")),
+      { status: o.status, headers: o.headers, url: a, hops: u, ms: Date.now() - d, body: l }
+    );
+  }
+  throw new UserError(`Too many redirects (more than ${s}).`);
+}
+n(safeFetch, "safeFetch"), (module.exports = { assertPublicUrl, safeFetch, isPrivateIp });

@@ -1,0 +1,160 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+const { UserError, bold } = require("../lib/util");
+module.exports = ({ def: s }) => {
+  s(
+    "forwardmode",
+    {
+      cat: "bot",
+      owner: !0,
+      usage: "forwardmode on|off",
+      desc: 'Show every bot reply as "Forwarded from <your channel>" (on) or as plain replies (off).',
+    },
+    async (e) => {
+      const a = (e.argv[0] || "").toLowerCase();
+      if (!["on", "off"].includes(a))
+        return e.reply(
+          `Channel-forward style is *${e.var("CHANNEL_FORWARD") === "off" ? "OFF" : "ON"}*.
+Change it: *${e.var("PREFIX")}forwardmode on* or *off*.`,
+          { title: "Forward mode" },
+        );
+      e.update("vars", {}, (r) => {
+        r.CHANNEL_FORWARD = a;
+      }),
+        await e.reply(
+          a === "on" ? "📡 Done. Replies now appear forwarded from the channel." : "✅ Done. Replies are now plain.",
+          { title: "Forward mode" },
+        );
+    },
+  ),
+    s(
+      "setchannel",
+      {
+        cat: "bot",
+        owner: !0,
+        usage: "setchannel <1203630…@newsletter> [display name] • setchannel auto",
+        desc: 'Set the channel used in the forwarded header (JID + name). "auto" re-detects it from CHANNEL_URL.',
+      },
+      async (e) => {
+        const [a, ...r] = e.argv;
+        if (!a) {
+          const n = await e.channelInfo();
+          return e.reply(
+            n
+              ? `${bold("Channel")}: ${n.name}
+${bold("JID")}: ${n.jid}`
+              : "⚠️ The channel could not be detected. Set it with *" +
+                  e.var("PREFIX") +
+                  "setchannel 1203630xxxxxxxxxx@newsletter TREVIX XD*.",
+            { title: "Forward channel" },
+          );
+        }
+        if (a.toLowerCase() === "auto") {
+          e.update("vars", {}, (o) => {
+            delete o.CHANNEL_JID, delete o.CHANNEL_NAME;
+          }),
+            e.resetChannel();
+          const n = await e.channelInfo();
+          return e.reply(
+            n
+              ? `✅ Detected *${n.name}*
+${n.jid}`
+              : "⚠️ Auto-detection failed. Set the JID manually.",
+            { title: "Forward channel" },
+          );
+        }
+        if (!/^\d{10,25}@newsletter$/.test(a))
+          throw new UserError("The channel JID looks like *1203630xxxxxxxxxx@newsletter*.");
+        e.update("vars", {}, (n) => {
+          (n.CHANNEL_JID = a), r.length && (n.CHANNEL_NAME = r.join(" "));
+        }),
+          e.resetChannel(),
+          await e.reply(`✅ Forward channel saved: *${r.join(" ") || "TREVIX XD"}*`, { title: "Forward channel" });
+      },
+    ),
+    s(
+      ["frame", "frames", "theme"],
+      {
+        cat: "bot",
+        owner: !0,
+        usage: "frame • frame <style> • frame preview",
+        desc: "Choose how every bot message is framed: box, classic, neon, royal, minimal, dots, fire, channel, banner, elegant, clean.",
+      },
+      async (e) => {
+        const { FRAME_STYLES: a, frame: r } = require("../lib/bot"),
+          n = (e.argv[0] || "").toLowerCase(),
+          o = e.var("FRAME_STYLE") in a ? e.var("FRAME_STYLE") : "decan";
+        if (n && a[n])
+          return (
+            e.update("vars", {}, (t) => {
+              t.FRAME_STYLE = n;
+            }),
+            e.send(
+              {
+                text: r(
+                  `✅ Frame style is now *${a[n].name}*.
+Every message will use it.`,
+                  "Frame",
+                  n,
+                ),
+              },
+              { quoted: e.msg },
+            )
+          );
+        if (n === "preview" || n === "all") {
+          for (const t of Object.keys(a))
+            await e.send({
+              text: r(
+                `Sample message in the *${a[t].name}* style.
+Use: *${e.var("PREFIX")}frame ${t}*`,
+                t,
+                t,
+              ),
+            });
+          return;
+        }
+        if (n) throw new UserError(`Unknown style. Choose: ${Object.keys(a).join(", ")}`);
+        await e.reply(
+          `Current: ${bold(a[o].name)}
+
+${Object.keys(a).map((t) => `${t === o ? "✅" : "▫️"} ${t}`).join(`
+`)}
+
+Set one: *${e.var("PREFIX")}frame neon*
+See them all: *${e.var("PREFIX")}frame preview*`,
+          { title: "Frame styles" },
+        );
+      },
+    ),
+    s(
+      "channelstatus",
+      {
+        cat: "community",
+        owner: !0,
+        desc: "Show your channel, whether this account can post to it, and the forwarded-header settings.",
+      },
+      async (e) => {
+        const a = (String(e.CHANNEL_URL).match(/channel\/([\w-]+)/) || [])[1];
+        let r = null;
+        try {
+          r = a ? await e.sock.newsletterMetadata("invite", a) : null;
+        } catch {}
+        const n = await e.channelInfo(),
+          o = String(r?.viewer_metadata?.role || r?.viewerMetadata?.role || "").toUpperCase(),
+          t = ["OWNER", "ADMIN"].includes(o),
+          l = r?.subscribers || r?.thread_metadata?.subscribers_count;
+        await e.reply(
+          [
+            `${bold("Channel")}: ${n?.name || r?.name || "not found"}`,
+            `${bold("JID")}: ${n?.jid || "unknown"}`,
+            l ? `${bold("Followers")}: ${l}` : "",
+            `${bold("This account is")}: ${o || "unknown"} ${o ? (t ? "✅ can post" : "⚠️ cannot post") : ""}`,
+            `${bold("Header")}: ${e.var("CHANNEL_FORWARD") === "off" ? "off" : "on"} • msg id ${n?.msgId || "n/a"}`,
+            `${bold("Auto-post")}: ${e.var("CHANNEL_AUTOPOST") === "on" ? "on" : "off"}`,
+          ].filter(Boolean).join(`
+`),
+          { title: "Channel status" },
+        );
+      },
+    );
+};

@@ -1,0 +1,260 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var f = Object.defineProperty;
+var d = (o, r) => f(o, "name", { value: r, configurable: !0 });
+const U = require("../lib/util"),
+  cards = require("../lib/cards"),
+  { UserError, bold } = U,
+  getMedia = d(async (o, r, p) => {
+    const l = await o.media().catch(() => null);
+    if (!l || !r.includes(l.kind)) throw new UserError(p);
+    return l;
+  }, "getMedia"),
+  kb = d((o) => (o < 1048576 ? (o / 1024).toFixed(0) + " KB" : (o / 1048576).toFixed(2) + " MB"), "kb");
+module.exports = ({ def: o }) => {
+  const r = d((e) => e.var("PREFIX"), "P");
+  o(
+    "blur",
+    {
+      cat: "editor",
+      heavy: !0,
+      usage: "blur [1-40] (reply to an image)",
+      desc: "Blur an image. Higher number = more blur (default 10).",
+    },
+    async (e) => {
+      const a = await getMedia(e, ["image"], `Reply to an image with *${r(e)}blur* (or *${r(e)}blur 25*).`),
+        t = Math.min(40, Math.max(1, parseFloat(e.argv[0]) || 10));
+      await e.image(await U.sharp()(a.buffer).rotate().blur(t).jpeg({ quality: 90 }).toBuffer(), `🌫️ Blur ${t}`);
+    },
+  ),
+    o(
+      ["resize", "scale"],
+      {
+        cat: "editor",
+        heavy: !0,
+        usage: "resize 800x600 • resize 50% • resize 1024 (reply to an image)",
+        desc: "Change an image size by pixels (800x600, or one side only) or by percent.",
+      },
+      async (e) => {
+        const a = await getMedia(
+            e,
+            ["image"],
+            `Reply to an image, for example *${r(e)}resize 800x600* or *${r(e)}resize 50%*.`,
+          ),
+          t = (e.argv[0] || "").toLowerCase(),
+          i = U.sharp()(a.buffer).rotate(),
+          n = await U.sharp()(a.buffer).metadata();
+        let s, c;
+        const m = t.match(/^(\d{1,3})%$/),
+          h = t.match(/^(\d{1,4})(?:x(\d{1,4}))?$/);
+        if (m) (s = Math.round((n.width * m[1]) / 100)), (c = Math.round((n.height * m[1]) / 100));
+        else if (h) (s = +h[1]), (c = h[2] ? +h[2] : void 0);
+        else throw new UserError(`Examples: *${r(e)}resize 800x600*, *${r(e)}resize 50%*, *${r(e)}resize 1024*`);
+        if (s < 16 || s > 4e3 || (c && (c < 16 || c > 4e3)))
+          throw new UserError("Sizes must be between 16 and 4000 pixels.");
+        const u = await i
+            .resize(s, c, { fit: c ? "fill" : "inside" })
+            .jpeg({ quality: 90 })
+            .toBuffer(),
+          g = await U.sharp()(u).metadata();
+        await e.image(u, `📐 ${g.width}×${g.height} • ${kb(u.length)}`);
+      },
+    ),
+    o("triggered", { cat: "editor", heavy: !0, desc: 'Red "TRIGGERED" meme effect. Reply to an image.' }, async (e) => {
+      const a = await getMedia(e, ["image"], `Reply to an image with *${r(e)}triggered*.`),
+        t = 512,
+        i = await U.sharp()(a.buffer)
+          .rotate()
+          .resize(t, t, { fit: "cover" })
+          .modulate({ saturation: 1.5 })
+          .linear(1.1, -8)
+          .tint("#ff3b3b")
+          .toBuffer(),
+        n = `<svg xmlns="http://www.w3.org/2000/svg" width="${t}" height="${t}"><rect y="${t - 90}" width="${t}" height="90" fill="#e11d1d"/>${cards.text("TRIGGERED", t / 2, t - 70, 8, "#ffffff", "middle")}<rect width="${t}" height="${t}" fill="none" stroke="#ff0000" stroke-width="10"/></svg>`;
+      await e.image(
+        await U.sharp()(i)
+          .composite([{ input: Buffer.from(n) }])
+          .jpeg({ quality: 90 })
+          .toBuffer(),
+        "😡",
+      );
+    }),
+    o(
+      ["metadata", "mediainfo"],
+      { cat: "editor", heavy: !0, desc: "Technical details of a replied image, video, audio, sticker or file." },
+      async (e) => {
+        const a = await getMedia(
+            e,
+            ["image", "video", "audio", "sticker", "document"],
+            `Reply to a photo, video, audio, sticker or file with *${r(e)}metadata*.`,
+          ),
+          t = [
+            `${bold("Type")}: ${a.kind}${a.animated ? " (animated)" : ""}`,
+            `${bold("Format")}: ${a.mime || "unknown"}`,
+            `${bold("Size")}: ${kb(a.buffer.length)}`,
+          ];
+        if (
+          (a.name && t.push(`${bold("Name")}: ${a.name}`),
+          a.seconds && t.push(`${bold("Duration")}: ${a.seconds}s`),
+          ["image", "sticker"].includes(a.kind))
+        ) {
+          const i = await U.sharp()(a.buffer)
+            .metadata()
+            .catch(() => null);
+          i &&
+            t.push(
+              `${bold("Dimensions")}: ${i.width}×${i.height}`,
+              `${bold("Color")}: ${i.space || "?"}${i.hasAlpha ? " + transparency" : ""}`,
+              `${bold("Camera data")}: ${i.exif ? "present" : "none"}`,
+            );
+        }
+        await e.reply(
+          t.join(`
+`),
+          { title: "Metadata" },
+        );
+      },
+    );
+  async function p(e, a) {
+    const { ask: t } = require("./ai");
+    for (const i of ["gemini", "gpt"])
+      if (process.env[{ gemini: "GEMINI_API_KEY", gpt: "OPENAI_API_KEY" }[i]]) return (await t(i, a, e)).text;
+    return null;
+  }
+  d(p, "aiVision");
+  async function l(e) {
+    const a = new URLSearchParams({
+        apikey: process.env.OCR_SPACE_KEY || "helloworld",
+        language: "eng",
+        isOverlayRequired: "false",
+        base64Image: `data:${e.mime || "image/jpeg"};base64,${e.buffer.toString("base64")}`,
+      }),
+      t = await U.getJson("https://api.ocr.space/parse/image", {
+        method: "POST",
+        timeout: 6e4,
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: a.toString(),
+      });
+    if (t.IsErroredOnProcessing) throw new Error([].concat(t.ErrorMessage || "OCR failed").join(" "));
+    return (t.ParsedResults || [])
+      .map((i) => i.ParsedText)
+      .join(
+        `
+`,
+      )
+      .trim();
+  }
+  d(l, "ocrSpace"),
+    o(
+      ["ocr", "imgtext", "totext"],
+      { cat: "editor", heavy: !0, usage: "ocr (reply to an image)", desc: "Read the text inside an image." },
+      async (e) => {
+        const a = await getMedia(e, ["image"], `Reply to a photo of text with *${r(e)}ocr*.`);
+        let t = await p(
+          a,
+          "Extract ALL the text visible in this image exactly as written. Output only the text, no commentary. If there is no text, reply with: NO TEXT",
+        ).catch(() => null);
+        if (
+          (t ||
+            (t = await l(a).catch((i) => {
+              throw new UserError("Could not read the text (" + String(i.message).slice(0, 80) + ").");
+            })),
+          !t || /^NO TEXT$/i.test(t.trim()))
+        )
+          throw new UserError("I could not find any text in that image.");
+        await e.reply(t.slice(0, 3500), { title: "Text from image" });
+      },
+    ),
+    o(
+      ["transcribe", "speech2text", "stt"],
+      {
+        cat: "audio",
+        heavy: !0,
+        usage: "transcribe (reply to a voice note or audio)",
+        desc: "Turn a voice note into text (needs GROQ_API_KEY or OPENAI_API_KEY on the server).",
+      },
+      async (e) => {
+        const a = await getMedia(e, ["audio", "video"], `Reply to a voice note with *${r(e)}transcribe*.`),
+          t = process.env.GROQ_API_KEY
+            ? {
+                url: "https://api.groq.com/openai/v1/audio/transcriptions",
+                key: process.env.GROQ_API_KEY,
+                model: "whisper-large-v3",
+              }
+            : process.env.OPENAI_API_KEY
+              ? {
+                  url: "https://api.openai.com/v1/audio/transcriptions",
+                  key: process.env.OPENAI_API_KEY,
+                  model: "whisper-1",
+                }
+              : null;
+        if (!t)
+          throw new UserError(
+            "Voice-to-text needs a speech service. Add GROQ_API_KEY (free at groq.com) or OPENAI_API_KEY to the server settings.",
+          );
+        if (a.buffer.length > 24 * 1048576) throw new UserError("That audio is too large (limit about 24 MB).");
+        const i = new FormData();
+        i.append("model", t.model),
+          i.append(
+            "file",
+            new Blob([a.buffer], { type: a.mime || "audio/ogg" }),
+            a.kind === "video" ? "audio.mp4" : "audio.ogg",
+          );
+        const n = await fetch(t.url, {
+            method: "POST",
+            headers: { authorization: `Bearer ${t.key}` },
+            body: i,
+            signal: AbortSignal.timeout(12e4),
+          }),
+          s = await n.json().catch(() => ({}));
+        if (!n.ok || !s.text)
+          throw new UserError("Transcription failed: " + String(s.error?.message || n.status).slice(0, 100));
+        await e.reply(s.text.trim() || "(no speech detected)", { title: "Transcript" });
+      },
+    ),
+    o(
+      ["readpdf", "pdftext", "pdf2text"],
+      { cat: "document", heavy: !0, usage: "readpdf (reply to a PDF)", desc: "Extract the text from a PDF document." },
+      async (e) => {
+        const a = await getMedia(e, ["document"], `Reply to a PDF with *${r(e)}readpdf*.`);
+        if (!/pdf/i.test(a.mime || "") && !/\.pdf$/i.test(a.name || "")) throw new UserError("That file is not a PDF.");
+        let t;
+        try {
+          t = require("pdf-parse");
+        } catch {
+          throw new UserError(
+            "PDF reading is not installed on this server yet. Run npm install (pdf-parse is in package.json) and redeploy.",
+          );
+        }
+        const i = await t(a.buffer).catch(() => {
+            throw new UserError("I could not read that PDF (it may be scanned images or password protected).");
+          }),
+          n = String(i.text || "")
+            .replace(
+              /\n{3,}/g,
+              `
+
+`,
+            )
+            .trim();
+        if (!n)
+          throw new UserError(
+            "That PDF has no selectable text (it is probably a scan). Try *" + r(e) + "ocr* on a photo of the page.",
+          );
+        await e.reply(
+          `${n.slice(0, 3200)}${
+            n.length > 3200
+              ? `
+
+…(` +
+                (n.length - 3200) +
+                " more characters)"
+              : ""
+          }
+
+📄 ${i.numpages} page${i.numpages > 1 ? "s" : ""}`,
+          { title: "PDF text" },
+        );
+      },
+    );
+};

@@ -1,0 +1,38 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var l = Object.defineProperty;
+var c = (t, e) => l(t, "name", { value: e, configurable: !0 });
+const MAX = 5e3,
+  isUser = c((t) => typeof t == "string" && /^\d{6,15}@s\.whatsapp\.net$/.test(t), "isUser"),
+  toUser = c((t) => {
+    const e = /^(\d{6,15})(?::\d+)?@s\.whatsapp\.net$/.exec(String(t || ""));
+    return e ? `${e[1]}@s.whatsapp.net` : null;
+  }, "toUser");
+function remember(t, e) {
+  const o = [...new Set((e || []).map(toUser).filter(Boolean))];
+  if (!o.length) return 0;
+  try {
+    t.update("statusAudience", {}, (s) => {
+      for (const n of o) s[n] = s[n] || Date.now();
+      const r = Object.keys(s);
+      if (r.length > 5e3) for (const n of r.sort((a, i) => s[a] - s[i]).slice(0, r.length - 5e3)) delete s[n];
+    });
+  } catch {}
+  return o.length;
+}
+c(remember, "remember");
+const participantJid = c((t) => toUser(t?.phoneNumber) || toUser(t?.jid) || toUser(t?.id), "participantJid");
+async function collect(t) {
+  const e = toUser(t.sock.user?.id),
+    o = Object.keys(t.get("statusAudience", {})).map(toUser).filter(Boolean);
+  let s = [];
+  try {
+    const a = await t.sock.groupFetchAllParticipating();
+    s = Object.values(a || {})
+      .flatMap((i) => (i.participants || []).map(participantJid))
+      .filter(Boolean);
+  } catch {}
+  const n = [...new Set([...(e ? [e] : []), ...o, ...s])].slice(0, 5e3);
+  return { list: n, me: e, chats: o.length, groupMembers: new Set(s).size, total: n.length };
+}
+c(collect, "collect"), (module.exports = { remember, collect, toUser, isUser, participantJid, MAX: 5e3 });

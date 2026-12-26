@@ -1,0 +1,727 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var g = Object.defineProperty;
+var d = (a, o) => g(a, "name", { value: o, configurable: !0 });
+const U = require("../lib/util"),
+  { UserError, bold } = U;
+function calculate(a) {
+  const o = {
+      sqrt: Math.sqrt,
+      abs: Math.abs,
+      sin: Math.sin,
+      cos: Math.cos,
+      tan: Math.tan,
+      log: Math.log10,
+      ln: Math.log,
+      exp: Math.exp,
+      round: Math.round,
+      floor: Math.floor,
+      ceil: Math.ceil,
+    },
+    m = { pi: Math.PI, e: Math.E },
+    e = a.toLowerCase().replace(/×/g, "*").replace(/÷/g, "/").replace(/,/g, "").replace(/\s+/g, "");
+  let t = 0;
+  const n = d(() => e[t], "peek");
+  function s() {
+    const c = e.slice(t).match(/^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/);
+    return c ? ((t += c[0].length), parseFloat(c[0])) : null;
+  }
+  d(s, "num");
+  function l() {
+    if (n() === "(") {
+      t++;
+      const p = i();
+      if (n() !== ")") throw new Error("missing )");
+      return t++, p;
+    }
+    if (n() === "-") return t++, -r();
+    if (n() === "+") return t++, r();
+    const c = s();
+    if (c !== null) return c;
+    const f = (e.slice(t).match(/^[a-z]+/) || [])[0];
+    if (!f) throw new Error('unexpected "' + (n() || "end") + '"');
+    if (((t += f.length), f in m)) return m[f];
+    if (f in o) {
+      if (n() !== "(") throw new Error(f + " needs ( )");
+      t++;
+      const p = i();
+      if (n() !== ")") throw new Error("missing )");
+      return t++, o[f](p);
+    }
+    throw new Error('unknown "' + f + '"');
+  }
+  d(l, "primary");
+  function r() {
+    let c = l();
+    for (; n() === "^"; ) t++, (c = Math.pow(c, r()));
+    for (; n() === "%" && !/[\d(a-z.]/.test(e[t + 1] || ""); ) t++, (c /= 100);
+    return c;
+  }
+  d(r, "power");
+  function u() {
+    let c = r();
+    for (; n() === "*" || n() === "/" || n() === "%"; ) {
+      const f = e[t++],
+        p = r();
+      c = f === "*" ? c * p : f === "/" ? c / p : c % p;
+    }
+    return c;
+  }
+  d(u, "term");
+  function i() {
+    let c = u();
+    for (; n() === "+" || n() === "-"; ) {
+      const f = e[t++],
+        p = u();
+      c = f === "+" ? c + p : c - p;
+    }
+    return c;
+  }
+  d(i, "expr");
+  const h = i();
+  if (t < e.length) throw new Error('unexpected "' + e[t] + '"');
+  if (!Number.isFinite(h)) throw new Error("result is not a finite number");
+  return h;
+}
+d(calculate, "calculate");
+const range = d(
+    (a, o, m, e) => (t) => {
+      const n = t.codePointAt(0);
+      return n >= 65 && n <= 90 && o
+        ? String.fromCodePoint(o + n - 65)
+        : n >= 97 && n <= 122 && m
+          ? String.fromCodePoint(m + n - 97)
+          : n >= 48 && n <= 57 && e
+            ? String.fromCodePoint(e + n - 48)
+            : t;
+    },
+    "range",
+  ),
+  mapFrom = d((a, o) => {
+    const m = {};
+    return [...a].forEach((e, t) => (m[e] = [...o][t])), (e) => m[e] || e;
+  }, "mapFrom"),
+  FONTS = [
+    ["Bold", range(0, 120276, 120302, 120812)],
+    ["Bold Serif", range(0, 119808, 119834, 120782)],
+    ["Italic", range(0, 120328, 120354)],
+    ["Bold Italic", range(0, 120380, 120406)],
+    ["Script", range(0, 120016, 120042)],
+    ["Fraktur", range(0, 120172, 120198)],
+    ["Double-struck", range(0, 120120, 120146, 120792)],
+    ["Monospace", range(0, 120432, 120458, 120822)],
+    [
+      "Circled",
+      (a) => {
+        const o = a.codePointAt(0);
+        return o >= 65 && o <= 90
+          ? String.fromCodePoint(9398 + o - 65)
+          : o >= 97 && o <= 122
+            ? String.fromCodePoint(9424 + o - 97)
+            : a;
+      },
+    ],
+    [
+      "Squared",
+      (a) => {
+        const o = a.toUpperCase().codePointAt(0);
+        return o >= 65 && o <= 90 ? String.fromCodePoint(127280 + o - 65) : a;
+      },
+    ],
+    [
+      "Fullwidth",
+      (a) => {
+        const o = a.codePointAt(0);
+        return o >= 33 && o <= 126 ? String.fromCodePoint(65281 + o - 33) : a === " " ? "　" : a;
+      },
+    ],
+    ["Small caps", mapFrom("abcdefghijklmnopqrstuvwxyz", "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀsᴛᴜᴠᴡxʏᴢ")],
+    ["Upside down", null],
+    [
+      "Bubble text",
+      (a) => {
+        const o = a.codePointAt(0);
+        return o >= 97 && o <= 122
+          ? String.fromCodePoint(9424 + o - 97)
+          : o >= 65 && o <= 90
+            ? String.fromCodePoint(9398 + o - 65)
+            : a;
+      },
+    ],
+    ["Strikethrough", (a) => a + "̶"],
+    ["Underline", (a) => a + "̲"],
+  ],
+  FLIP = mapFrom("abcdefghijklmnopqrstuvwxyz", "ɐqɔpǝɟƃɥᴉɾʞlɯuodbɹsʇnʌʍxʎz"),
+  styled = d((a, o) => {
+    const [, m] = FONTS[a];
+    return m ? [...o].map(m).join("") : [...o.toLowerCase()].map(FLIP).reverse().join("");
+  }, "styled"),
+  normJid = d((a) => {
+    if (((a = String(a).trim()), a.includes("@"))) return a;
+    const o = a.replace(/\D/g, "");
+    return o.length >= 7 ? o + "@s.whatsapp.net" : null;
+  }, "normJid");
+module.exports = ({ def: a, hooks: o }) => {
+  a(
+    ["channelpromo", "followchannel"],
+    { cat: "bot", desc: "Share the official TREVIX XD WhatsApp channel invitation.", public: !0 },
+    async (e) => {
+      const t = process.env.CHANNEL_URL || "https://whatsapp.com/channel/0029VbDqBjyFnSzHeIHAzH3m";
+      await e.reply(
+        `╭━━━〔 ✦ TREVIX XD ✦ 〕━━━╮
+
+🚀 *WELCOME TO THE TREVIX XD COMMUNITY*
+
+Updates, new features, useful tools and announcements live on our official WhatsApp channel.
+
+📣 *Join and follow the channel:*
+${t}
+
+✅ Open the invite and tap *Follow* so you do not miss updates.
+
+╰━━━〔 POWERED BY TREVIX XD 〕━━━╯`,
+        { title: "Official Channel Invite" },
+      );
+    },
+  ),
+    a(
+      "calc",
+      {
+        cat: "misc",
+        usage: "calc 2+2*5",
+        desc: "Calculator: + - * / % ^ ( ), sqrt, sin, cos, tan, log, ln, abs, round, pi, e.",
+      },
+      async (e) => {
+        const t = e.input();
+        if (!t) throw new UserError("Give an expression, e.g. *calc (12+8)*3/4*");
+        let n;
+        try {
+          n = calculate(t);
+        } catch (s) {
+          throw new UserError("Cannot calculate: " + s.message);
+        }
+        await e.reply(
+          `🧮 ${t}
+
+${bold("= " + (Number.isInteger(n) ? n : +n.toFixed(10)))}`,
+          { title: "Calculator" },
+        );
+      },
+    ),
+    a(
+      "fancy",
+      {
+        cat: "misc",
+        usage: "fancy <text> • fancy <number> <text>",
+        desc: "Stylish fonts. Without a number it shows all styles.",
+      },
+      async (e) => {
+        let t = null,
+          n = e.args;
+        const s =
+          e.args.match(/^(\d{1,2})\s+([\s\S]+)$/) ||
+          (e.quoted && e.args.match(/^(\d{1,2})$/) ? [null, e.args, e.textOf(e.quoted.message)] : null);
+        if ((s ? ((t = Number(s[1])), (n = s[2])) : !n && e.quoted && (n = e.textOf(e.quoted.message)), !n))
+          throw new UserError("Usage: *fancy Hello* then *fancy 3 Hello* to get one style.");
+        if (t) {
+          if (t < 1 || t > FONTS.length) throw new UserError(`Pick a style from 1 to ${FONTS.length}.`);
+          return e.reply(styled(t - 1, n), { title: "Fancy fonts" });
+        }
+        await e.reply(
+          FONTS.map(([l], r) => `${r + 1}. ${styled(r, n.slice(0, 60))}`).join(`
+`) +
+            `
+
+Use *${e.var("PREFIX")}fancy <number> <text>* to get just one.`,
+          { title: "Fancy fonts" },
+        );
+      },
+    ),
+    a(
+      "qr",
+      {
+        cat: "misc",
+        heavy: !0,
+        usage: "qr <text/link> • reply to a QR image to read it",
+        desc: "Create a QR code, or read one from a replied image.",
+      },
+      async (e) => {
+        const t = e.args,
+          n = t ? null : await e.media().catch(() => null);
+        if (n?.kind === "image") {
+          const l = require("jsqr"),
+            { data: r, info: u } = await U.sharp()(n.buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: !0 }),
+            i = l(new Uint8ClampedArray(r), u.width, u.height);
+          if (!i) throw new UserError("No QR code found in that image.");
+          return e.reply(i.data, { title: "QR content" });
+        }
+        if (!t) throw new UserError("Give text/link to encode, or reply to a QR image.");
+        const s = require("qrcode");
+        await e.image(await s.toBuffer(t, { width: 600, margin: 2 }), "🔳 QR code");
+      },
+    ),
+    a(
+      "tts",
+      {
+        cat: "misc",
+        heavy: !0,
+        usage: "tts [lang] <text>",
+        desc: "Text to speech voice note (lang like en, sw, fr; default en).",
+      },
+      async (e) => {
+        let t = "en",
+          n = e.input();
+        const s = e.args.split(/\s+/)[0];
+        if (
+          (e.args &&
+            /^[a-z]{2}(-[A-Z]{2})?$/.test(s) &&
+            e.args.length > s.length &&
+            ((t = s), (n = e.args.slice(s.length).trim())),
+          !n)
+        )
+          throw new UserError("Give some text, e.g. *tts Hello there*");
+        const l = n.slice(0, 600).match(/[\s\S]{1,180}(?:\s|$)/g) || [n],
+          r = [];
+        for (const i of l)
+          r.push(
+            await U.http(
+              `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${t}&q=${encodeURIComponent(i.trim())}`,
+              { timeout: 2e4 },
+            ),
+          );
+        const u = await U.ff(Buffer.concat(r), {
+          inExt: "mp3",
+          outExt: "ogg",
+          args: ["-vn", "-c:a", "libopus", "-b:a", "48k", "-ac", "1"],
+        });
+        await e.audio(u, !0);
+      },
+    ),
+    a(
+      "url",
+      { cat: "misc", heavy: !0, desc: "Upload replied media and get a public link (catbox.moe)." },
+      async (e) => {
+        const t = await e.media();
+        if (!t) throw new UserError("Reply to an image, video, audio or file.");
+        const n = new FormData();
+        n.append("reqtype", "fileupload"),
+          n.append(
+            "fileToUpload",
+            new Blob([t.buffer], { type: t.mime || "application/octet-stream" }),
+            t.name || `file.${(t.mime.split("/")[1] || "bin").split(";")[0]}`,
+          );
+        const s = (
+          await U.getText("https://catbox.moe/user/api.php", { method: "POST", body: n, timeout: 9e4 })
+        ).trim();
+        if (!/^https?:/.test(s)) throw new UserError("Upload failed: " + s.slice(0, 100));
+        await e.reply(`🔗 ${s}`, { title: "Uploaded" });
+      },
+    ),
+    a(
+      "rmbg",
+      { cat: "misc", heavy: !0, desc: "Remove an image background (needs REMOVEBG_API_KEY on the server)." },
+      async (e) => {
+        if (!process.env.REMOVEBG_API_KEY)
+          throw new UserError(
+            "Background removal needs a remove.bg key. Add REMOVEBG_API_KEY to the local .env file and restart the bot.",
+          );
+        const t = await e.needMedia("image"),
+          n = new FormData();
+        n.append("size", "auto"),
+          n.append("image_file", new Blob([t.buffer], { type: t.mime || "image/jpeg" }), "image.jpg");
+        const s = await U.http("https://api.remove.bg/v1.0/removebg", {
+          method: "POST",
+          headers: { "X-Api-Key": process.env.REMOVEBG_API_KEY },
+          body: n,
+          timeout: 9e4,
+        });
+        await e.doc(s, "no-background.png", "image/png", { caption: "✂️ Background removed" });
+      },
+    ),
+    a("news", { cat: "misc", heavy: !0, usage: "news [topic]", desc: "Top headlines (Google News)." }, async (e) => {
+      const t = process.env.NEWS_REGION || "KE",
+        n = e.input(),
+        s = n
+          ? `https://news.google.com/rss/search?q=${encodeURIComponent(n)}&hl=en-${t}&gl=${t}&ceid=${t}:en`
+          : `https://news.google.com/rss?hl=en-${t}&gl=${t}&ceid=${t}:en`,
+        l = await U.getText(s),
+        r = d(
+          (i) =>
+            i
+              .replace(/<!\[CDATA\[|\]\]>/g, "")
+              .replace(/&amp;/g, "&")
+              .replace(/&lt;/g, "<")
+              .replace(/&gt;/g, ">")
+              .replace(/&quot;/g, '"')
+              .replace(/&#39;/g, "'")
+              .trim(),
+          "dec",
+        ),
+        u = [...l.matchAll(/<item>([\s\S]*?)<\/item>/g)]
+          .slice(0, 8)
+          .map((i) => ({
+            title: r((i[1].match(/<title>([\s\S]*?)<\/title>/) || [])[1] || ""),
+            link: r((i[1].match(/<link>([\s\S]*?)<\/link>/) || [])[1] || ""),
+          }));
+      if (!u.length) throw new UserError("No news found.");
+      await e.reply(
+        u.map(
+          (i, h) => `${h + 1}. ${i.title}
+🔗 ${i.link}`,
+        ).join(`
+
+`),
+        { title: n ? `News: ${n}` : "Top news" },
+      );
+    }),
+    a(
+      "whois",
+      { cat: "misc", heavy: !0, usage: "whois [@user | number | reply]", desc: "Show info about a WhatsApp user." },
+      async (e) => {
+        const [t] = e.targets(!0);
+        if (!t) throw new UserError("Mention someone, reply to them, or give a number.");
+        const n = e.jidUser(t),
+          s = [`📞 ${bold("Number")}: ${/^\d+$/.test(n) ? "+" + n : n}`],
+          l = await e.sock.onWhatsApp(t).catch(() => null);
+        l?.[0] && s.push(`✅ ${bold("On WhatsApp")}: ${l[0].exists ? "yes" : "no"}`);
+        try {
+          const u = await e.sock.fetchStatus(t),
+            i = Array.isArray(u) ? u[0]?.status : u,
+            h = typeof i == "object" ? i?.status : i;
+          h && s.push(`💬 ${bold("About")}: ${h}`);
+        } catch {}
+        try {
+          const u = await e.sock.getBusinessProfile(t);
+          u &&
+            s.push(
+              `🏢 ${bold("Business")}: ${u.description || "yes"}${
+                u.email
+                  ? `
+📧 ${u.email}`
+                  : ""
+              }${
+                u.website?.[0]
+                  ? `
+🌐 ${u.website[0]}`
+                  : ""
+              }`,
+            );
+        } catch {}
+        let r = null;
+        try {
+          r = await e.sock.profilePictureUrl(t, "image");
+        } catch {}
+        r
+          ? await e.send(
+              {
+                image: { url: r },
+                caption: s.join(`
+`),
+              },
+              { quoted: e.msg },
+            )
+          : await e.reply(
+              s.join(`
+`),
+              { title: "Who is" },
+            );
+      },
+    ),
+    a(
+      "forward",
+      {
+        cat: "misc",
+        owner: !0,
+        usage: "forward <jid or number> (reply to a message)",
+        desc: "Forward the replied message to a chat.",
+      },
+      async (e) => {
+        if (!e.quoted) throw new UserError("Reply to the message you want to forward.");
+        const t = normJid(e.argv[0] || "");
+        if (!t) throw new UserError("Give a number or chat JID to forward to.");
+        await e.sock.sendMessage(t, { forward: { key: e.quoted.key, message: e.quoted.message } }),
+          await e.reply("✅ Forwarded.");
+      },
+    ),
+    a(
+      "mforward",
+      {
+        cat: "misc",
+        owner: !0,
+        usage: "mforward <jid1,jid2,…> (reply to a message)",
+        desc: "Forward the replied message to several chats.",
+      },
+      async (e) => {
+        if (!e.quoted) throw new UserError("Reply to the message you want to forward.");
+        const t = e.args
+          .split(/[\s,]+/)
+          .map(normJid)
+          .filter(Boolean)
+          .slice(0, 25);
+        if (!t.length) throw new UserError("Give numbers or JIDs separated by commas.");
+        let n = 0;
+        for (const s of t)
+          try {
+            await e.sock.sendMessage(s, { forward: { key: e.quoted.key, message: e.quoted.message } }),
+              n++,
+              await U.sleep(1200);
+          } catch {}
+        await e.reply(`✅ Forwarded to ${n}/${t.length} chats.`);
+      },
+    ),
+    a(
+      "save",
+      {
+        cat: "misc",
+        owner: !0,
+        usage: "save [here] (reply to a message or a status)",
+        desc: 'Save the replied message, photo, video, voice note or status to your own chat (add "here" to keep it in this chat).',
+      },
+      async (e) => {
+        if (!e.quoted) throw new UserError("Reply to the message or status you want to save.");
+        const t = /\bhere\b/i.test(e.args) ? e.chat : e.ownerJid,
+          n = await e.media().catch(() => null);
+        if (n && ["image", "video", "audio"].includes(n.kind)) {
+          const s = n.caption ? `💾 ${n.caption}` : "💾 Saved",
+            l =
+              n.kind === "image"
+                ? { image: n.buffer, caption: s }
+                : n.kind === "video"
+                  ? { video: n.buffer, caption: s }
+                  : { audio: n.buffer, mimetype: n.mime || "audio/ogg; codecs=opus", ptt: n.ptt };
+          await e.sendTo(t, l);
+        } else {
+          const s = e.textOf?.(e.quoted?.message);
+          try {
+            await e.sock.sendMessage(t, { forward: { key: e.quoted.key, message: e.quoted.message } });
+          } catch {
+            if (!s) throw new UserError("I could not save that message.");
+            await e.sendTo(t, { text: `💾 ${s}` });
+          }
+        }
+        await e.react("💾");
+      },
+    ),
+    a("avm", { cat: "misc", heavy: !0, desc: "Convert replied audio/video into a WhatsApp voice note." }, async (e) => {
+      const t = await e.needMedia(["audio", "video"]),
+        n = await U.ff(t.buffer, {
+          inExt: "bin",
+          outExt: "ogg",
+          args: ["-vn", "-t", "600", "-c:a", "libopus", "-b:a", "48k", "-ac", "1"],
+        });
+      await e.audio(n, !0);
+    }),
+    a(
+      "reboot",
+      {
+        cat: "misc",
+        owner: !0,
+        core: !0,
+        desc: "Restart the whole bot service (server operator only; it restarts itself).",
+      },
+      async (e) => {
+        require("../lib/host").requireHost(e),
+          await e.reply("♻️ Restarting… The bot will come back shortly."),
+          await e.store.flushAll().catch(() => {}),
+          setTimeout(() => process.exit(0), 1500);
+      },
+    ),
+    a(
+      "afk",
+      {
+        cat: "misc",
+        owner: !0,
+        usage: "afk <reason> • afk off",
+        desc: "Set an away message that auto-replies when people mention or message you.",
+      },
+      async (e) => {
+        if (/^(off|stop|back)$/i.test(e.args)) return e.del("afk"), e.reply("👋 Welcome back! AFK is off.");
+        e.set("afk", { since: Date.now(), reason: e.args || "Away" }),
+          await e.reply(`😴 AFK is on: ${e.args || "Away"}
+I will let people know. I switch it off when you send a message.`);
+      },
+    ),
+    o.push({
+      name: "afk",
+      run: d(async (e) => {
+        const t = e.get("afk", null);
+        if (!t || e.chat === "status@broadcast") return !1;
+        if (e.fromMe)
+          return (
+            e.text &&
+              !e.text.startsWith(e.prefix || ".") &&
+              Date.now() - t.since > 3e4 &&
+              !e.rt.sent.has(e.key.id) &&
+              (e.del("afk"), await e.send({ text: "👋 AFK off — welcome back!" })),
+            !1
+          );
+        const n = e.mentioned.some((l) => e.botIds().includes(e.jidUser(l)));
+        if (!(!e.isGroup || n) || !e.fresh) return !1;
+        const s = e.chat + e.senderNum;
+        return (
+          Date.now() - (e.rt.afkSeen.get(s) || 0) < 10 * 6e4 ||
+            (e.rt.afkSeen.set(s, Date.now()),
+            await e.send(
+              {
+                text: e.frame(`😴 ${bold("Owner is AFK")}
+📝 ${t.reason}
+⏱ Since ${U.fmtDur((Date.now() - t.since) / 1e3)} ago`),
+              },
+              { quoted: e.msg },
+            )),
+          !1
+        );
+      }, "run"),
+    }),
+    a(
+      "mention",
+      {
+        cat: "misc",
+        owner: !0,
+        usage: "mention <text> • mention off",
+        desc: "Auto-reply with a message when someone @mentions you in a group.",
+      },
+      async (e) => {
+        if (!e.args) {
+          const t = e.get("mention", null);
+          return e.reply(
+            t
+              ? `📌 Current mention reply:
+${t}`
+              : `No mention reply set. Use *${e.var("PREFIX")}mention <text>*`,
+          );
+        }
+        if (/^(off|stop|delete)$/i.test(e.args)) return e.del("mention"), e.reply("✅ Mention reply removed.");
+        e.set("mention", e.args), await e.reply("✅ Mention reply saved.");
+      },
+    ),
+    o.push({
+      name: "mention",
+      run: d(async (e) => {
+        if (e.fromMe || !e.isGroup || !e.fresh || !e.mentioned.length) return !1;
+        const t = e.get("mention", null);
+        return (
+          !t ||
+            !e.mentioned.some((n) => e.botIds().includes(e.jidUser(n))) ||
+            !e.cooldown(30, "mention") ||
+            (await e.send({ text: t }, { quoted: e.msg })),
+          !1
+        );
+      }, "run"),
+    }),
+    a(
+      "lydia",
+      {
+        cat: "misc",
+        owner: !0,
+        usage: "lydia on|off",
+        desc: "Turn the AI chatbot on or off in this chat (in groups it answers when replied to or mentioned).",
+      },
+      async (e) => {
+        const t = e.get("lydia", {}),
+          n = e.argv[0]?.toLowerCase();
+        if (n === "on") t[e.chat] = !0;
+        else if (n === "off") delete t[e.chat];
+        else return e.reply(`Lydia is *${t[e.chat] ? "ON" : "OFF"}* here. Use *${e.var("PREFIX")}lydia on* or *off*.`);
+        e.set("lydia", t),
+          await e.reply(t[e.chat] ? "🤖 Lydia is on — I will chat with people here." : "🤖 Lydia is off.");
+      },
+    ),
+    o.push({
+      name: "lydia",
+      run: d(async (e) => {
+        if (
+          e.fromMe ||
+          !e.fresh ||
+          !e.text ||
+          e.text.startsWith(e.prefix || ".") ||
+          !e.get("lydia", {})[e.chat] ||
+          (e.isGroup &&
+            !(
+              e.mentioned.some((l) => e.botIds().includes(e.jidUser(l))) ||
+              (e.quoted && e.botIds().includes(e.jidUser(e.quoted.sender)))
+            )) ||
+          !e.cooldown(3, "lydia")
+        )
+          return !1;
+        const { ask: t } = require("./ai"),
+          n = await t(
+            "gpt",
+            `You are Lydia, a friendly, concise WhatsApp assistant. Reply briefly in the user's language.
+User: ${e.text}`,
+          );
+        return await e.send({ text: n.text }, { quoted: e.msg }), !1;
+      }, "run"),
+    });
+  const m = d((e) => {
+    const t = e?.stickerMessage?.fileSha256;
+    return t ? Buffer.from(t).toString("hex") : null;
+  }, "shaOf");
+  a(
+    "setcmd",
+    {
+      cat: "misc",
+      owner: !0,
+      usage: "setcmd <command> (reply to a sticker)",
+      desc: "Make a sticker trigger a command when sent.",
+    },
+    async (e) => {
+      const t = m(e.quoted?.message);
+      if (!t) throw new UserError("Reply to a sticker with *setcmd <command>*, e.g. *setcmd menu*");
+      if (!e.args) throw new UserError("Which command should this sticker run?");
+      const n = e.get("stickercmds", {});
+      (n[t] = e.args.replace(/^[^a-zA-Z0-9]+/, "")),
+        e.set("stickercmds", n),
+        await e.reply(`✅ That sticker now runs *${n[t]}*.`);
+    },
+  ),
+    a(
+      "delcmd",
+      {
+        cat: "misc",
+        owner: !0,
+        usage: "delcmd (reply to the sticker) • delcmd <command>",
+        desc: "Remove a sticker command.",
+      },
+      async (e) => {
+        const t = e.get("stickercmds", {}),
+          n = m(e.quoted?.message);
+        let s = 0;
+        if (n && t[n]) delete t[n], s++;
+        else if (e.args)
+          for (const [l, r] of Object.entries(t))
+            r.toLowerCase().split(" ")[0] === e.args.toLowerCase() && (delete t[l], s++);
+        if (!s) throw new UserError("Reply to a sticker that has a command, or give the command name.");
+        e.set("stickercmds", t), await e.reply(`🗑️ Removed ${s} sticker command(s).`);
+      },
+    ),
+    a("getcmd", { cat: "misc", owner: !0, desc: "List the stickers that run commands." }, async (e) => {
+      const t = Object.values(e.get("stickercmds", {}));
+      await e.reply(
+        t.length
+          ? t.map((n, s) => `${s + 1}. ${n}`).join(`
+`)
+          : "No sticker commands set.",
+        { title: "Sticker commands" },
+      );
+    }),
+    o.push({
+      name: "stickercmd",
+      run: d(async (e) => {
+        if (!e.fresh || e.type !== "stickerMessage") return !1;
+        const t = e.get("stickercmds", {})[m(e.content)];
+        if (!t || (!e.isOwner && e.var("MODE") === "private")) return !1;
+        const { registry: n } = require("./index"),
+          [s, ...l] = t.split(/\s+/),
+          r = n.get(s.toLowerCase());
+        if (!r) return !1;
+        if (((e.cmd = s.toLowerCase()), (e.args = l.join(" ")), (e.argv = l), r.owner && !e.isOwner)) return !0;
+        try {
+          await r.run(e);
+        } catch (i) {
+          await e.reply("⚠️ " + (i instanceof UserError ? i.message : "Command failed."));
+        }
+        return !0;
+      }, "run"),
+    });
+};

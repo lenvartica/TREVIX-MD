@@ -162,16 +162,6 @@ export function loadConfig(env = process.env) {
         return value;
     }, undefined);
 
-    const adminToken = capture(() => {
-        const value = asString(env, 'ADMIN_TOKEN');
-        if (!value) throw new ConfigError('ADMIN_TOKEN is required');
-        if (value.length < 16) throw new ConfigError('ADMIN_TOKEN must be at least 16 characters');
-        if (/^(change[-_ ]?me|password|admin|secret|letmein)/i.test(value)) {
-            throw new ConfigError('ADMIN_TOKEN is a well-known placeholder; generate a random token');
-        }
-        return value;
-    }, undefined);
-
     const encryptionKey = capture(() => {
         const value = asString(env, 'AUTH_ENCRYPTION_KEY');
         if (!value) {
@@ -202,7 +192,6 @@ export function loadConfig(env = process.env) {
             connectionTimeoutMs: asInt(env, 'DB_CONNECTION_TIMEOUT_MS', { fallback: 15_000, min: 1_000, max: 120_000 }),
             statementTimeoutMs: asInt(env, 'DB_STATEMENT_TIMEOUT_MS', { fallback: 30_000, min: 1_000, max: 600_000 })
         },
-        adminToken,
         auth: {
             encryptionKey,
             keyVersion: 1,
@@ -249,7 +238,7 @@ export function loadConfig(env = process.env) {
             baseDelayMs: asInt(env, 'RECONNECT_BASE_DELAY_MS', { fallback: 2_000, min: 250, max: 300_000 }),
             maxDelayMs: asInt(env, 'RECONNECT_MAX_DELAY_MS', { fallback: 300_000, min: 1_000, max: 3_600_000 }),
             jitterRatio: asFloat(env, 'RECONNECT_JITTER_RATIO', { fallback: 0.2, min: 0, max: 0.9 }),
-            maxAttempts: asInt(env, 'RECONNECT_MAX_ATTEMPTS', { fallback: 12, min: 1, max: 1_000 })
+            maxAttempts: asInt(env, 'RECONNECT_MAX_ATTEMPTS', { fallback: 1_000, min: 1, max: 100_000 })
         },
         rateLimit: {
             max: asInt(env, 'RATE_LIMIT_MAX', { fallback: 15, min: 1, max: 1_000 }),

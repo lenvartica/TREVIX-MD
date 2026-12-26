@@ -1,0 +1,790 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var $ = Object.defineProperty;
+var p = (e, a) => $(e, "name", { value: a, configurable: !0 });
+const U = require("../lib/util"),
+  { UserError, bold } = U,
+  API = "https://site.api.espn.com/apis",
+  LEAGUES = {
+    epl: {
+      sport: "soccer",
+      slug: "eng.1",
+      name: "Premier League",
+      icon: "🏴󠁧󠁢󠁥󠁮󠁧󠁿",
+      aka: ["pl", "premier", "premierleague", "england"],
+    },
+    laliga: { sport: "soccer", slug: "esp.1", name: "La Liga", icon: "🇪🇸", aka: ["liga", "spain"] },
+    seriea: { sport: "soccer", slug: "ita.1", name: "Serie A", icon: "🇮🇹", aka: ["italy"] },
+    bundesliga: { sport: "soccer", slug: "ger.1", name: "Bundesliga", icon: "🇩🇪", aka: ["germany", "bundes"] },
+    ligue1: { sport: "soccer", slug: "fra.1", name: "Ligue 1", icon: "🇫🇷", aka: ["france", "l1"] },
+    ucl: {
+      sport: "soccer",
+      slug: "uefa.champions",
+      name: "Champions League",
+      icon: "🏆",
+      aka: ["championsleague", "cl"],
+    },
+    uel: { sport: "soccer", slug: "uefa.europa", name: "Europa League", icon: "🏆", aka: ["europa", "el"] },
+    kpl: { sport: "soccer", slug: "ken.1", name: "Kenyan Premier League", icon: "🇰🇪", aka: ["kenya", "fkf"] },
+    afcon: { sport: "soccer", slug: "caf.nations", name: "Africa Cup of Nations", icon: "🌍", aka: ["africa", "can"] },
+    cafcl: { sport: "soccer", slug: "caf.champions", name: "CAF Champions League", icon: "🌍", aka: ["caf"] },
+    facup: { sport: "soccer", slug: "eng.fa", name: "FA Cup", icon: "🏆", aka: ["fa"] },
+    mls: { sport: "soccer", slug: "usa.1", name: "MLS", icon: "🇺🇸", aka: ["usa"] },
+    wc: { sport: "soccer", slug: "fifa.world", name: "World Cup", icon: "🌎", aka: ["worldcup", "fifa"] },
+    nba: { sport: "basketball", slug: "nba", name: "NBA", icon: "🏀", aka: ["basketball"] },
+    uecl: { sport: "soccer", slug: "uefa.europa.conf", name: "Conference League", icon: "🏆", aka: ["conference"] },
+    championship: { sport: "soccer", slug: "eng.2", name: "EFL Championship", icon: "🏴󠁧󠁢󠁥󠁮󠁧󠁿", aka: ["efl", "eng2"] },
+    carabao: { sport: "soccer", slug: "eng.league_cup", name: "Carabao Cup", icon: "🏆", aka: ["leaguecup", "eflcup"] },
+    copadelrey: { sport: "soccer", slug: "esp.copa_del_rey", name: "Copa del Rey", icon: "🇪🇸", aka: ["copa"] },
+    dfb: { sport: "soccer", slug: "ger.dfb_pokal", name: "DFB Pokal", icon: "🇩🇪", aka: ["pokal"] },
+    coppa: { sport: "soccer", slug: "ita.coppa_italia", name: "Coppa Italia", icon: "🇮🇹", aka: ["coppaitalia"] },
+    coupe: {
+      sport: "soccer",
+      slug: "fra.coupe_de_france",
+      name: "Coupe de France",
+      icon: "🇫🇷",
+      aka: ["coupedefrance"],
+    },
+    eredivisie: { sport: "soccer", slug: "ned.1", name: "Eredivisie", icon: "🇳🇱", aka: ["netherlands", "dutch"] },
+    primeira: { sport: "soccer", slug: "por.1", name: "Primeira Liga", icon: "🇵🇹", aka: ["portugal"] },
+    scottish: { sport: "soccer", slug: "sco.1", name: "Scottish Premiership", icon: "🏴󠁧󠁢󠁳󠁣󠁴󠁿", aka: ["scotland", "spl"] },
+    super_lig: { sport: "soccer", slug: "tur.1", name: "Süper Lig", icon: "🇹🇷", aka: ["turkey", "superlig"] },
+    saudi: { sport: "soccer", slug: "ksa.1", name: "Saudi Pro League", icon: "🇸🇦", aka: ["spl2", "roshn"] },
+    brasileirao: { sport: "soccer", slug: "bra.1", name: "Brasileirão", icon: "🇧🇷", aka: ["brazil"] },
+    argentina: { sport: "soccer", slug: "arg.1", name: "Argentine Primera", icon: "🇦🇷", aka: ["arg"] },
+    libertadores: {
+      sport: "soccer",
+      slug: "conmebol.libertadores",
+      name: "Copa Libertadores",
+      icon: "🌎",
+      aka: ["conmebol"],
+    },
+    euro: { sport: "soccer", slug: "uefa.euro", name: "UEFA Euro", icon: "🇪🇺", aka: ["euros"] },
+    nations: { sport: "soccer", slug: "uefa.nations", name: "UEFA Nations League", icon: "🇪🇺", aka: ["nationsleague"] },
+    nfl: { sport: "football", slug: "nfl", name: "NFL", icon: "🏈", aka: ["americanfootball"] },
+    nhl: { sport: "hockey", slug: "nhl", name: "NHL", icon: "🏒", aka: ["hockey"] },
+    mlb: { sport: "baseball", slug: "mlb", name: "MLB", icon: "⚾", aka: ["baseball"] },
+    wnba: { sport: "basketball", slug: "wnba", name: "WNBA", icon: "🏀", aka: [] },
+  },
+  KEYS = Object.keys(LEAGUES),
+  DEFAULT_LEAGUES = ["epl", "laliga", "seriea", "bundesliga", "ligue1", "ucl", "uel", "kpl"],
+  ALIAS = new Map();
+for (const e of KEYS) {
+  ALIAS.set(e, e);
+  for (const a of LEAGUES[e].aka) ALIAS.set(a, e);
+}
+const leagueOf = p(
+    (e) =>
+      ALIAS.get(
+        String(e || "")
+          .toLowerCase()
+          .replace(/[^a-z0-9]/g, ""),
+      ),
+    "leagueOf",
+  ),
+  cache = new Map();
+async function getFeed(e, a = 3e4) {
+  const n = cache.get(e);
+  if (n && Date.now() - n.at < a) return n.data;
+  const t = await U.getJson(e, { timeout: 9e3 });
+  return cache.set(e, { at: Date.now(), data: t }), cache.size > 120 && cache.delete(cache.keys().next().value), t;
+}
+p(getFeed, "getFeed");
+const ymd = p(
+  (e) =>
+    `${e.getUTCFullYear()}${String(e.getUTCMonth() + 1).padStart(2, "0")}${String(e.getUTCDate()).padStart(2, "0")}`,
+  "ymd",
+);
+function dayStamp(e, a = 0) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: e, year: "numeric", month: "2-digit", day: "2-digit" })
+    .format(new Date(Date.now() + a * 864e5))
+    .replace(/-/g, "");
+}
+p(dayStamp, "dayStamp");
+function parseEvent(e, a) {
+  const n = LEAGUES[a],
+    t = e?.competitions?.[0];
+  if (!t?.competitors?.length) return null;
+  const s = p((d) => t.competitors.find((h) => h.homeAway === d) || t.competitors[d === "home" ? 0 : 1], "side"),
+    r = s("home"),
+    o = s("away");
+  if (!r || !o) return null;
+  const i = e.status || {},
+    c = i.type || {},
+    l = p(
+      (d) => ({
+        id: String(d.team?.id ?? d.id ?? ""),
+        name: d.team?.displayName || d.team?.name || "?",
+        short: d.team?.shortDisplayName || d.team?.abbreviation || d.team?.displayName || "?",
+        abbr: d.team?.abbreviation || "",
+        score: Number.parseInt(d.score, 10) || 0,
+      }),
+      "team",
+    ),
+    f = (t.details || []).map((d) => {
+      const h = String(d.type?.text || ""),
+        u = d.athletesInvolved?.[0];
+      return {
+        kind: d.redCard ? "red" : d.scoringPlay ? "goal" : d.yellowCard ? "yellow" : "other",
+        minute: d.clock?.displayValue || "",
+        teamId: String(d.team?.id ?? ""),
+        player: u?.displayName || u?.shortName || "",
+        own: /own/i.test(h),
+        pen: /penalty/i.test(h),
+      };
+    });
+  return {
+    id: `${a}:${e.id}`,
+    league: a,
+    leagueName: n.name,
+    icon: n.icon,
+    sport: n.sport,
+    state: c.state || "pre",
+    statusName: c.name || "",
+    detail: c.shortDetail || c.detail || "",
+    clock: i.displayClock || "",
+    period: i.period || 0,
+    date: e.date,
+    venue: t.venue?.fullName || "",
+    home: l(r),
+    away: l(o),
+    details: f,
+    note: t.notes?.[0]?.headline || "",
+  };
+}
+p(parseEvent, "parseEvent");
+async function board(e, a) {
+  const n = LEAGUES[e],
+    t = `${API}/site/v2/sports/${n.sport}/${n.slug}/scoreboard${a ? `?dates=${a}` : ""}`;
+  return ((await getFeed(t, a ? 12e4 : 3e4)).events || []).map((r) => parseEvent(r, e)).filter(Boolean);
+}
+p(board, "board");
+async function boards(e, a) {
+  const t = (await Promise.allSettled(e.map((s) => board(s, a)))).filter((s) => s.status === "fulfilled");
+  if (!t.length) throw new UserError("Live data is unreachable right now. Try again in a minute.");
+  return t.flatMap((s) => s.value);
+}
+p(boards, "boards");
+async function standings(e) {
+  const a = LEAGUES[e],
+    n = await getFeed(`${API}/v2/sports/${a.sport}/${a.slug}/standings`, 3e5);
+  return (n.children?.[0]?.standings?.entries || n.standings?.entries || [])
+    .map((s) => {
+      const r = {};
+      for (const o of s.stats || []) r[o.name] = o.value;
+      return {
+        name: s.team?.displayName || "?",
+        rank: r.rank ?? r.playoffSeed ?? 0,
+        p: r.gamesPlayed ?? 0,
+        w: r.wins ?? 0,
+        d: r.ties ?? 0,
+        l: r.losses ?? 0,
+        gd: r.pointDifferential ?? 0,
+        pts: r.points ?? 0,
+      };
+    })
+    .sort((s, r) => (s.rank || 99) - (r.rank || 99));
+}
+p(standings, "standings");
+const clean = p(
+    (e) =>
+      String(e || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9 ]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim(),
+    "clean",
+  ),
+  teamMatch = p((e, a) => {
+    const n = clean(a);
+    return !n || [e.home, e.away].some((t) => [t.name, t.short, t.abbr].some((s) => clean(s).includes(n)));
+  }, "teamMatch"),
+  isHT = p((e) => /half_?time/i.test(e.statusName) || /^(ht|half[- ]?time)$/i.test(e.detail), "isHT");
+function clockTime(e, a) {
+  try {
+    return new Date(e).toLocaleTimeString("en-GB", { timeZone: a, hour: "2-digit", minute: "2-digit" });
+  } catch {
+    return "--:--";
+  }
+}
+p(clockTime, "clockTime");
+function dayLabel(e, a) {
+  try {
+    return new Date(e).toLocaleDateString("en-GB", { timeZone: a, weekday: "short", day: "numeric", month: "short" });
+  } catch {
+    return "";
+  }
+}
+p(dayLabel, "dayLabel");
+function line(e, a) {
+  const n = `${e.home.score} - ${e.away.score}`;
+  if (e.state === "in") {
+    const s = isHT(e) ? "HT" : e.sport === "basketball" ? e.detail || `Q${e.period}` : e.detail || e.clock || "LIVE";
+    return `🔴 ${bold(s)}  ${e.home.name} ${bold(n)} ${e.away.name}`;
+  }
+  return e.state === "post"
+    ? `✅ ${bold("FT")}  ${e.home.name} ${bold(n)} ${e.away.name}`
+    : `${/postpone|cancel|delay|suspend/i.test(e.statusName) ? `⚠️ ${e.detail || "Postponed"}` : `🕒 ${bold(clockTime(e.date, a))}`}  ${e.home.name} vs ${e.away.name}`;
+}
+p(line, "line");
+function grouped(e, a, { cap: n = 40 } = {}) {
+  const t = new Map();
+  for (const o of e.slice(0, n)) t.has(o.league) || t.set(o.league, []), t.get(o.league).push(o);
+  const s = [...t.entries()].map(
+      ([o, i]) => `${LEAGUES[o].icon} ${bold(LEAGUES[o].name)}
+${i.map((c) => line(c, a)).join(`
+`)}`,
+    ),
+    r =
+      e.length > n
+        ? `
+
+…and ${e.length - n} more. Narrow it down, e.g. *livescore epl*.`
+        : "";
+  return (
+    s.join(`
+
+`) + r
+  );
+}
+p(grouped, "grouped");
+function timeline(e) {
+  const a = e.details
+    .filter((n) => n.kind !== "other" && n.kind !== "yellow")
+    .map((n) => {
+      const t = n.teamId === e.home.id ? e.home.short : n.teamId === e.away.id ? e.away.short : "";
+      return `${n.kind === "goal" ? (n.own ? "⚽(OG)" : n.pen ? "⚽(P)" : "⚽") : "🟥"} ${n.minute} ${n.player || "Unknown"}${t ? ` (${t})` : ""}`;
+    });
+  return a.length
+    ? a.join(`
+`)
+    : "";
+}
+p(timeline, "timeline");
+function matchCard(e, a) {
+  const n =
+      e.state === "in"
+        ? isHT(e)
+          ? "⏸ Half time"
+          : `🔴 LIVE ${e.detail || e.clock}`
+        : e.state === "post"
+          ? "✅ Full time"
+          : `🕒 ${dayLabel(e.date, a)} ${clockTime(e.date, a)}`,
+    t = timeline(e),
+    s = [
+      `${e.icon} ${bold(e.leagueName)}`,
+      "",
+      `${e.home.name}  ${bold(`${e.home.score} - ${e.away.score}`)}  ${e.away.name}`,
+      n,
+    ];
+  return (
+    e.venue && s.push(`📍 ${e.venue}`),
+    t && s.push("", bold("Match events"), t),
+    s.join(`
+`)
+  );
+}
+p(matchCard, "matchCard");
+function parseQuery(e, { dateWords: a = !1 } = {}) {
+  let n = null,
+    t = null;
+  const s = [];
+  for (const r of e.argv) {
+    const o = r.toLowerCase();
+    a && /^(today|tomorrow|yesterday)$/.test(o)
+      ? (t = dayStamp(e.tz(), o === "tomorrow" ? 1 : o === "yesterday" ? -1 : 0))
+      : a && /^\d{4}-\d{2}-\d{2}$/.test(o)
+        ? (t = o.replace(/-/g, ""))
+        : !n && leagueOf(o) && !s.length
+          ? (n = leagueOf(o))
+          : s.push(r);
+  }
+  return { league: n, date: t, team: s.join(" ").trim() };
+}
+p(parseQuery, "parseQuery");
+const defaultKeys = p((e) => {
+    const a = String(e.var("SPORTS_LEAGUES", "") || "")
+      .split(/[\s,]+/)
+      .map(leagueOf)
+      .filter(Boolean);
+    return [...new Set(a.length ? a : DEFAULT_LEAGUES)];
+  }, "defaultKeys"),
+  searchKeys = p((e, a) => (a.league ? [a.league] : a.team ? KEYS : defaultKeys(e)), "searchKeys"),
+  reds = p((e) => e.details.filter((a) => a.kind === "red").length, "reds");
+function diffMatch(e, a) {
+  const n = [];
+  if (
+    (e.state === "pre" && a.state === "in" && n.push({ type: "kickoff" }),
+    a.state !== "pre" && (a.home.score !== e.hs || a.away.score !== e.as))
+  ) {
+    const t = a.home.score > e.hs,
+      s = a.away.score > e.as;
+    if (t || s) {
+      const r = t ? a.home.id : a.away.id,
+        o =
+          [...a.details].reverse().find((i) => i.kind === "goal" && i.teamId === r) ||
+          [...a.details].reverse().find((i) => i.kind === "goal");
+      n.push({ type: "goal", side: t ? "home" : "away", goal: o });
+    } else n.push({ type: "var" });
+  }
+  if (reds(a) > e.reds && a.state === "in") {
+    const t = [...a.details].reverse().find((s) => s.kind === "red");
+    n.push({ type: "red", card: t });
+  }
+  return (
+    a.state === "in" && isHT(a) && !e.ht && n.push({ type: "ht" }),
+    e.state === "in" && a.state === "post" && n.push({ type: "ft" }),
+    n
+  );
+}
+p(diffMatch, "diffMatch");
+function alertText(e, a, n) {
+  const t = `${a.home.name} ${bold(`${a.home.score} - ${a.away.score}`)} ${a.away.name}`,
+    s = `${a.icon} ${a.leagueName}`;
+  switch (e.type) {
+    case "kickoff":
+      return {
+        title: "Kick-off",
+        body: `🟢 ${bold("KICK OFF!")}
+${a.home.name} vs ${a.away.name}
+${s}${
+          a.venue
+            ? `
+📍 ${a.venue}`
+            : ""
+        }`,
+      };
+    case "goal": {
+      const r = e.goal,
+        o = r
+          ? `
+👤 ${r.player || "Goal"}${r.minute ? ` ${r.minute}` : ""}${r.own ? " (own goal)" : r.pen ? " (penalty)" : ""}`
+          : "",
+        i = e.side === "home" ? a.home.name : a.away.name;
+      return {
+        title: "Goal",
+        body: `⚽ ${bold("GOAL!")} ${i}
+${t}${o}
+${s}`,
+      };
+    }
+    case "var":
+      return {
+        title: "Score changed",
+        body: `🖥️ ${bold("Score corrected / goal disallowed")}
+${t}
+${s}`,
+      };
+    case "red":
+      return {
+        title: "Red card",
+        body: `🟥 ${bold("RED CARD!")}${
+          e.card?.player
+            ? `
+👤 ${e.card.player} ${e.card.minute}`
+            : ""
+        }
+${t}
+${s}`,
+      };
+    case "ht":
+      return {
+        title: "Half time",
+        body: `⏸ ${bold("HALF TIME")}
+${t}
+${s}`,
+      };
+    case "ft":
+      return {
+        title: "Full time",
+        body: `🏁 ${bold("FULL TIME")}
+${t}
+${s}`,
+      };
+    default:
+      return null;
+  }
+}
+p(alertText, "alertText");
+const subMatches = p(
+  (e, a) =>
+    (!e.leagues?.length || e.leagues.includes(a.league)) && (!e.teams?.length || e.teams.some((n) => teamMatch(a, n))),
+  "subMatches",
+);
+async function pollAndAlert(e, a = Date.now()) {
+  const n = e.get("sportsSubs", []);
+  if (!n.length || a - (e.rt.sportsPoll || 0) < 45e3) return;
+  e.rt.sportsPoll = a;
+  const s = n.some((l) => l.teams?.length && !l.leagues?.length)
+    ? KEYS
+    : [...new Set(n.flatMap((l) => (l.leagues?.length ? l.leagues : KEYS)))];
+  let r;
+  try {
+    r = (await Promise.allSettled(s.map((l) => board(l)))).flatMap((l) => (l.status === "fulfilled" ? l.value : []));
+  } catch {
+    return;
+  }
+  if (!r.length) return;
+  const o = (e.rt.sportsState ||= new Map()),
+    i = [];
+  for (const l of r) {
+    const f = o.get(l.id),
+      d = { state: l.state, hs: l.home.score, as: l.away.score, reds: reds(l), ht: isHT(l), at: a };
+    if ((o.set(l.id, d), !!f)) for (const h of diffMatch(f, l)) i.push({ e: h, m: l });
+  }
+  if (o.size > 600) for (const [l, f] of o) a - f.at > 6 * 36e5 && o.delete(l);
+  let c = 0;
+  for (const { e: l, m: f } of i) {
+    const d = alertText(l, f, e.tz());
+    if (d) {
+      for (const h of n)
+        if (subMatches(h, f)) {
+          if (c >= 30) return;
+          try {
+            await e.sendTo(h.chat, { text: e.frame(d.body, `Live • ${d.title}`), contextInfo: e.adContext() }),
+              c++,
+              await U.sleep(800);
+          } catch (u) {
+            e.logger.warn({ error: u?.message, chat: h.chat }, "Live alert send failed");
+          }
+        }
+    }
+  }
+}
+p(pollAndAlert, "pollAndAlert");
+async function matchdayDigest(e, a = new Date()) {
+  const n = e.get("matchdaySubs", []);
+  if (!n.length) return;
+  const t = e.tz(),
+    s = new Intl.DateTimeFormat("en-GB", { timeZone: t, hour: "2-digit", minute: "2-digit", hour12: !1 }).format(a),
+    r = dayStamp(t);
+  for (const o of n)
+    if (!(o.time !== s || o.last === r)) {
+      e.update("matchdaySubs", [], (i) => {
+        const c = i.find((l) => l.chat === o.chat);
+        c && (c.last = r);
+      });
+      try {
+        const i = (await boards(o.leagues, r))
+          .filter((c) => c.state !== "post")
+          .sort((c, l) => new Date(c.date) - new Date(l.date));
+        if (!i.length) continue;
+        await e.sendTo(o.chat, {
+          text: e.frame(
+            grouped(i, t),
+            `Today's games • ${new Date().toLocaleDateString("en-GB", { timeZone: t, weekday: "long", day: "numeric", month: "short" })}`,
+          ),
+          contextInfo: e.adContext(),
+        });
+      } catch (i) {
+        e.logger.warn({ error: i?.message }, "Matchday digest failed");
+      }
+    }
+}
+p(matchdayDigest, "matchdayDigest"),
+  (module.exports = ({ def: e, tickers: a }) => {
+    const n = p((t) => t.var("PREFIX"), "P");
+    e(
+      ["livescore", "live", "scores"],
+      {
+        cat: "sports",
+        heavy: !0,
+        usage: "livescore [league|team]",
+        desc: "Matches being played right now (football leagues + NBA). Example: livescore epl",
+      },
+      async (t) => {
+        const s = parseQuery(t),
+          r = (await boards(searchKeys(t, s))).filter((c) => teamMatch(c, s.team)),
+          o = r.filter((c) => c.state === "in");
+        if (o.length)
+          return t.reply(
+            grouped(o, t.tz()) +
+              `
+
+🔔 ${n(t)}livealerts on — get goals pushed to this chat`,
+            { title: `Live now (${o.length})` },
+          );
+        const i = r
+          .filter((c) => c.state === "pre")
+          .sort((c, l) => new Date(c.date) - new Date(l.date))
+          .slice(0, 8);
+        if (i.length)
+          return t.reply(
+            `No live games right now. Coming up:
+
+${grouped(i, t.tz())}`,
+            { title: "Live scores" },
+          );
+        throw new UserError(
+          "No live or upcoming games found. Try *" +
+            n(t) +
+            "fixtures tomorrow* or pick a league: *" +
+            n(t) +
+            "leagues*.",
+        );
+      },
+    ),
+      e(
+        ["fixtures", "upcoming"],
+        {
+          cat: "sports",
+          heavy: !0,
+          usage: "fixtures [league|team] [today|tomorrow|YYYY-MM-DD]",
+          desc: "Scheduled and ongoing games for a day (default today).",
+        },
+        async (t) => {
+          const s = parseQuery(t, { dateWords: !0 }),
+            r = s.date || dayStamp(t.tz()),
+            o = (await boards(searchKeys(t, s), r))
+              .filter((i) => i.state !== "post" && teamMatch(i, s.team))
+              .sort((i, c) => new Date(i.date) - new Date(c.date));
+          if (!o.length) throw new UserError("No fixtures found for that day. Try *" + n(t) + "fixtures tomorrow*.");
+          await t.reply(grouped(o, t.tz()), { title: `Fixtures • ${r.replace(/(\d{4})(\d{2})(\d{2})/, "$3/$2/$1")}` });
+        },
+      ),
+      e(
+        ["results", "scoreboard"],
+        {
+          cat: "sports",
+          heavy: !0,
+          usage: "results [league|team] [today|yesterday|YYYY-MM-DD]",
+          desc: "Finished games for a day (default: latest day with results).",
+        },
+        async (t) => {
+          const s = parseQuery(t, { dateWords: !0 }),
+            r = searchKeys(t, s),
+            o = s.date ? [s.date] : [dayStamp(t.tz()), dayStamp(t.tz(), -1)];
+          for (const i of o) {
+            const c = (await boards(r, i)).filter((l) => l.state === "post" && teamMatch(l, s.team));
+            if (c.length)
+              return t.reply(grouped(c, t.tz()), {
+                title: `Results • ${i.replace(/(\d{4})(\d{2})(\d{2})/, "$3/$2/$1")}`,
+              });
+          }
+          throw new UserError("No finished games found for that day.");
+        },
+      ),
+      e(
+        ["table", "standings"],
+        { cat: "sports", heavy: !0, usage: "table <league>", desc: "League standings. Example: table epl" },
+        async (t) => {
+          const s = leagueOf(t.argv[0]);
+          if (!s) throw new UserError(`Which league? Example: *${n(t)}table epl*. See *${n(t)}leagues*.`);
+          if (LEAGUES[s].sport !== "soccer")
+            throw new UserError("League tables are available for football leagues. Try *" + n(t) + "table epl*.");
+          const r = await standings(s);
+          if (!r.length) throw new UserError("No table is available for that competition right now.");
+          const o = LEAGUES[s],
+            c = `\`\`\`
+ #  Team             P  W  D  L   GD Pts
+${r
+  .slice(0, 20)
+  .map(
+    (l) =>
+      `${String(l.rank).padStart(2)} ${l.name.slice(0, 15).padEnd(15)} ${String(l.p).padStart(2)} ${String(l.w).padStart(2)} ${String(l.d).padStart(2)} ${String(l.l).padStart(2)} ${String(l.gd > 0 ? "+" + l.gd : l.gd).padStart(4)} ${String(l.pts).padStart(3)}`,
+  ).join(`
+`)}
+\`\`\``;
+          await t.reply(c, { title: `${o.icon} ${o.name}` });
+        },
+      ),
+      e(
+        ["match", "matchinfo"],
+        {
+          cat: "sports",
+          heavy: !0,
+          usage: "match <team>",
+          desc: "Match card with score, goals and red cards. Example: match arsenal",
+        },
+        async (t) => {
+          const s = parseQuery(t);
+          if (!s.team) throw new UserError(`Which team? Example: *${n(t)}match arsenal*`);
+          const r = (await boards(KEYS)).filter((i) => teamMatch(i, s.team));
+          let o =
+            r.find((i) => i.state === "in") ||
+            r.sort((i, c) => Math.abs(new Date(i.date) - Date.now()) - Math.abs(new Date(c.date) - Date.now()))[0];
+          if ((o || (o = (await boards(KEYS, dayStamp(t.tz(), -1))).filter((c) => teamMatch(c, s.team))[0]), !o))
+            throw new UserError("No recent or upcoming match found for that team today.");
+          await t.reply(matchCard(o, t.tz()), { title: "Match centre" });
+        },
+      ),
+      e("leagues", { cat: "sports", desc: "List supported leagues and their short codes." }, async (t) => {
+        const s = {
+            soccer: "⚽ Football",
+            basketball: "🏀 Basketball",
+            football: "🏈 American football",
+            hockey: "🏒 Hockey",
+            baseball: "⚾ Baseball",
+          },
+          r = Object.keys(s)
+            .map((o) => {
+              const i = KEYS.filter((c) => LEAGUES[c].sport === o);
+              return i.length
+                ? `${bold(s[o])}
+${i.map((c) => `${LEAGUES[c].icon} ${c} — ${LEAGUES[c].name}`).join(`
+`)}`
+                : "";
+            })
+            .filter(Boolean);
+        await t.reply(
+          r.join(`
+
+`) +
+            `
+
+Use a code in commands, e.g. *${n(t)}livescore epl*, *${n(t)}fixtures laliga tomorrow*, *${n(t)}table ucl*.
+Wrestling: *${n(t)}wwe*.`,
+          { title: "Leagues" },
+        );
+      }),
+      e(
+        ["livealerts", "follow"],
+        {
+          cat: "sports",
+          usage:
+            'livealerts on [league…|team] • livealerts off • livealerts list • add "channel" (owner) to post into your channel',
+          desc: "Push live alerts (kick-off, goals, red cards, HT, FT) into this chat. Example: livealerts on arsenal  |  livealerts on epl ucl",
+        },
+        async (t) => {
+          const s = t.argv.some((g) => /^channel$/i.test(g)),
+            r = t.argv.filter((g) => !/^channel$/i.test(g));
+          let o = t.chat;
+          if (s) {
+            if (!t.isOwner) throw new UserError("Only the bot owner can send alerts to the channel.");
+            if (((o = (await t.channelInfo())?.jid), !o))
+              throw new UserError("Channel not found. Set it with *" + t.var("PREFIX") + "setchannel*.");
+          } else if (t.isGroup && !t.isOwner && !(await t.admin()))
+            throw new UserError("Only group admins can change this here.");
+          const i = (r[0] || "list").toLowerCase(),
+            c = p(() => t.get("sportsSubs", []).find((g) => g.chat === o), "mine");
+          if (i === "off" || i === "stop") {
+            if (!c()) throw new UserError("Live alerts are not on in this chat.");
+            return (
+              t.update("sportsSubs", [], (g) => {
+                for (let w = g.length - 1; w >= 0; w--) g[w].chat === o && g.splice(w, 1);
+              }),
+              t.reply("🔕 Live alerts switched off for this chat.")
+            );
+          }
+          if (i === "list") {
+            const g = c();
+            return g
+              ? t.reply(
+                  `✅ On
+${g.leagues?.length ? "🏆 " + g.leagues.map((w) => LEAGUES[w].name).join(", ") : ""}${
+                    g.teams?.length
+                      ? `
+👕 ` + g.teams.join(", ")
+                      : ""
+                  }`.trim(),
+                  { title: "Live alerts" },
+                )
+              : t.reply(
+                  `Live alerts are off.
+Turn them on: *${n(t)}livealerts on* (top leagues), *${n(t)}livealerts on kpl*, or *${n(t)}livealerts on arsenal*.`,
+                  { title: "Live alerts" },
+                );
+          }
+          if (i !== "on" && t.cmd !== "follow")
+            throw new UserError(`Use *${n(t)}livealerts on [league or team]*, *off* or *list*.`);
+          const l = (i === "on" ? r.slice(1) : r).filter(Boolean),
+            f = [],
+            d = [];
+          let h = [];
+          for (const g of l) {
+            const w = leagueOf(g);
+            w ? (f.push(w), h.length && (d.push(h.join(" ")), (h = []))) : h.push(g);
+          }
+          h.length && d.push(h.join(" "));
+          const u = { chat: o, leagues: [...new Set(d.length || f.length ? f : defaultKeys(t))], teams: d.slice(0, 5) };
+          t.update("sportsSubs", [], (g) => {
+            const w = g.findIndex((y) => y.chat === o);
+            w >= 0 ? (g[w] = u) : g.push(u);
+          }),
+            (t.rt.sportsPoll = 0);
+          const m = u.teams.length
+            ? `👕 ${u.teams.join(", ")}${u.leagues.length ? " in " + u.leagues.map((g) => LEAGUES[g].name).join(", ") : ""}`
+            : `🏆 ${u.leagues.map((g) => LEAGUES[g].name).join(", ")}`;
+          await t.reply(
+            `🔔 Live alerts are ON for this chat.
+${m}
+
+You will get kick-off, goals, red cards, half-time and full-time automatically. Turn off with *${n(t)}livealerts off*.`,
+            { title: "Live alerts" },
+          );
+        },
+      ),
+      e(
+        ["matchday", "todaygames"],
+        {
+          cat: "sports",
+          usage: 'matchday on [HH:MM] [league…] • matchday off • add "channel" (owner) to post into your channel',
+          desc: "Get the day's fixtures posted in this chat every morning. Default 08:00. Example: matchday on 07:30 epl ucl",
+        },
+        async (t) => {
+          const s = t.argv.some((u) => /^channel$/i.test(u)),
+            r = t.argv.filter((u) => !/^channel$/i.test(u));
+          let o = t.chat;
+          if (s) {
+            if (!t.isOwner) throw new UserError("Only the bot owner can send alerts to the channel.");
+            if (((o = (await t.channelInfo())?.jid), !o))
+              throw new UserError("Channel not found. Set it with *" + t.var("PREFIX") + "setchannel*.");
+          } else if (t.isGroup && !t.isOwner && !(await t.admin()))
+            throw new UserError("Only group admins can change this here.");
+          const i = (r[0] || "").toLowerCase();
+          if (i === "off")
+            return (
+              t.update("matchdaySubs", [], (u) => {
+                for (let m = u.length - 1; m >= 0; m--) u[m].chat === o && u.splice(m, 1);
+              }),
+              t.reply("🔕 Daily fixtures switched off for this chat.")
+            );
+          if (i !== "on") {
+            const u = t.get("matchdaySubs", []).find((m) => m.chat === o);
+            return t.reply(
+              u
+                ? `✅ On at ${bold(u.time)}
+🏆 ${u.leagues.map((m) => LEAGUES[m].name).join(", ")}`
+                : `Off. Turn on: *${n(t)}matchday on 08:00 epl ucl*`,
+              { title: "Daily fixtures" },
+            );
+          }
+          let c = "08:00";
+          const l = [];
+          for (const u of r.slice(1))
+            /^\d{1,2}:\d{2}$/.test(u) ? (c = u.padStart(5, "0")) : leagueOf(u) && l.push(leagueOf(u));
+          const [f, d] = c.split(":").map(Number);
+          if (f > 23 || d > 59) throw new UserError("Use a 24-hour time like 07:30.");
+          const h = { chat: o, time: c, leagues: [...new Set(l.length ? l : defaultKeys(t))], last: "" };
+          t.update("matchdaySubs", [], (u) => {
+            const m = u.findIndex((g) => g.chat === o);
+            m >= 0 ? (u[m] = h) : u.push(h);
+          }),
+            await t.reply(
+              `📅 Today's fixtures will be posted here every day at ${bold(c)}.
+🏆 ${h.leagues.map((u) => LEAGUES[u].name).join(", ")}
+Turn off with *${n(t)}matchday off*.`,
+              { title: "Daily fixtures" },
+            );
+        },
+      ),
+      a.push({ name: "sports-alerts", run: p((t) => pollAndAlert(t), "run") }),
+      a.push({ name: "sports-matchday", run: p((t) => matchdayDigest(t), "run") });
+  }),
+  (module.exports.helpers = { API, LEAGUES, leagueOf, getFeed, standings, clean }),
+  (module.exports._test = {
+    matchdayDigest,
+    cache,
+    parseEvent,
+    diffMatch,
+    alertText,
+    pollAndAlert,
+    line,
+    matchCard,
+    leagueOf,
+    teamMatch,
+    grouped,
+    dayStamp,
+  });

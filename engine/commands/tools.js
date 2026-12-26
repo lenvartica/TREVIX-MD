@@ -1,0 +1,311 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var u = Object.defineProperty;
+var l = (i, c) => u(i, "name", { value: c, configurable: !0 });
+const crypto = require("crypto"),
+  U = require("../lib/util"),
+  { UserError, bold } = U,
+  COINS = {
+    btc: "bitcoin",
+    eth: "ethereum",
+    usdt: "tether",
+    bnb: "binancecoin",
+    sol: "solana",
+    xrp: "ripple",
+    usdc: "usd-coin",
+    ada: "cardano",
+    doge: "dogecoin",
+    trx: "tron",
+    ton: "the-open-network",
+    dot: "polkadot",
+    ltc: "litecoin",
+    matic: "matic-network",
+    shib: "shiba-inu",
+  },
+  money = l(
+    (i) => (i >= 1 ? i.toLocaleString("en-US", { maximumFractionDigits: 2 }) : String(Number(i.toPrecision(4)))),
+    "money",
+  );
+let rates = null;
+async function getRates() {
+  if (rates && Date.now() - rates.at < 36e5) return rates.data;
+  const i = await U.getJson("https://open.er-api.com/v6/latest/USD", { timeout: 1e4 });
+  if (i?.result !== "success" || !i.rates) throw new Error("rates unavailable");
+  return (rates = { at: Date.now(), data: i.rates }), i.rates;
+}
+l(getRates, "getRates");
+const { sendButtons } = require("../lib/interactive");
+module.exports = ({ def: i }) => {
+  i("joke", { cat: "tools", usage: "joke", desc: "A random joke." }, async (e) => {
+    const o = await U.getJson("https://official-joke-api.appspot.com/random_joke", { timeout: 9e3 });
+    if (!o?.setup) throw new UserError("No joke came back. Try again.");
+    await sendButtons(e, {
+      body: `${o.setup}
+
+😂 ${bold(o.punchline)}`,
+      title: "Joke",
+      buttons: [
+        { label: "🔁 Another joke", cmd: "joke" },
+        { label: "💡 Fun fact", cmd: "fact" },
+        { label: "📋 Menu", cmd: "menu" },
+      ],
+    });
+  }),
+    i(["quote", "inspire"], { cat: "tools", usage: "quote", desc: "A random inspirational quote." }, async (e) => {
+      const o = await U.getJson("https://zenquotes.io/api/random", { timeout: 9e3 }),
+        t = Array.isArray(o) ? o[0] : null;
+      if (!t?.q) throw new UserError("No quote came back. Try again.");
+      await sendButtons(e, {
+        body: `“${t.q}”
+
+— ${bold(t.a || "Unknown")}`,
+        title: "Quote",
+        buttons: [
+          { label: "🔁 Another quote", cmd: "quote" },
+          { label: "😂 Joke", cmd: "joke" },
+          { label: "📋 Menu", cmd: "menu" },
+        ],
+      });
+    }),
+    i(["fact", "funfact"], { cat: "tools", usage: "fact", desc: "A random fun fact." }, async (e) => {
+      const o = await U.getJson("https://uselessfacts.jsph.pl/api/v2/facts/random?language=en", { timeout: 9e3 });
+      if (!o?.text) throw new UserError("No fact came back. Try again.");
+      await sendButtons(e, {
+        body: `🧠 ${o.text}`,
+        title: "Did you know?",
+        buttons: [
+          { label: "🔁 Another fact", cmd: "fact" },
+          { label: "😂 Joke", cmd: "joke" },
+          { label: "📋 Menu", cmd: "menu" },
+        ],
+      });
+    }),
+    i(
+      ["define", "dict"],
+      { cat: "tools", usage: "define <word>", desc: "English dictionary: meaning, part of speech and an example." },
+      async (e) => {
+        const o = e.input().trim().split(/\s+/)[0];
+        if (!o) throw new UserError(`Usage: *${e.var("PREFIX")}define serendipity*`);
+        let t;
+        try {
+          t = await U.getJson(
+            "https://api.dictionaryapi.dev/api/v2/entries/en/" + encodeURIComponent(o.toLowerCase()),
+            { timeout: 9e3 },
+          );
+        } catch (s) {
+          throw /HTTP 404/.test(s.message) ? new UserError(`No definition found for *${o}*.`) : s;
+        }
+        const n = t?.[0];
+        if (!n) throw new UserError(`No definition found for *${o}*.`);
+        const a = (n.meanings || []).slice(0, 3).map((s) => {
+          const r = s.definitions?.[0];
+          return `${bold(s.partOfSpeech || "")}
+${r?.definition || ""}${
+            r?.example
+              ? `
+_e.g. ${r.example}_`
+              : ""
+          }`;
+        });
+        await e.reply(
+          `${bold(n.word)}${n.phonetic ? `  ${n.phonetic}` : ""}
+
+${a.join(`
+
+`)}`,
+          { title: "Dictionary" },
+        );
+      },
+    ),
+    i(
+      ["wiki", "wikipedia"],
+      { cat: "tools", heavy: !0, usage: "wiki <topic>", desc: "Short Wikipedia summary of a topic." },
+      async (e) => {
+        const o = e.input().trim();
+        if (!o) throw new UserError(`Usage: *${e.var("PREFIX")}wiki Nairobi*`);
+        const n = (
+          await U.getJson(`https://en.wikipedia.org/w/rest.php/v1/search/title?q=${encodeURIComponent(o)}&limit=1`, {
+            timeout: 9e3,
+          })
+        )?.pages?.[0];
+        if (!n) throw new UserError(`Nothing found on Wikipedia for *${o}*.`);
+        const a = await U.getJson(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(n.key)}`, {
+            timeout: 9e3,
+          }),
+          s = String(a.extract || "").slice(0, 900);
+        if (!s) throw new UserError(`Nothing found on Wikipedia for *${o}*.`);
+        await e.reply(
+          `${bold(a.title || n.title)}
+
+${s}${a.extract.length > 900 ? "…" : ""}
+
+🔗 ${a.content_urls?.mobile?.page || a.content_urls?.desktop?.page || ""}`,
+          { title: "Wikipedia" },
+        );
+      },
+    ),
+    i(
+      ["crypto", "coin", "price"],
+      {
+        cat: "tools",
+        usage: "crypto <coin>  e.g. crypto btc eth",
+        desc: "Live crypto price in USD and KES with the 24h change (up to 5 coins).",
+      },
+      async (e) => {
+        const o = (e.argv.length ? e.argv : ["btc", "eth"])
+            .slice(0, 5)
+            .map((a) => COINS[a.toLowerCase()] || a.toLowerCase().replace(/[^a-z0-9-]/g, "")),
+          t = await U.getJson(
+            `https://api.coingecko.com/api/v3/simple/price?ids=${o.join(",")}&vs_currencies=usd,kes&include_24hr_change=true`,
+            { timeout: 1e4 },
+          ),
+          n = o
+            .filter((a) => t?.[a]?.usd !== void 0)
+            .map((a) => {
+              const s = t[a],
+                r = s.usd_24h_change;
+              return `${r >= 0 ? "🟢" : "🔴"} ${bold(a.toUpperCase())}
+$${money(s.usd)}  •  KES ${money(s.kes)}${typeof r == "number" ? `  •  ${r >= 0 ? "+" : ""}${r.toFixed(2)}% (24h)` : ""}`;
+            });
+        if (!n.length) throw new UserError("Coin not found. Try codes like btc, eth, sol, bnb, xrp, doge.");
+        await e.reply(
+          n.join(`
+
+`),
+          { title: "Crypto prices" },
+        );
+      },
+    ),
+    i(
+      ["convert", "currency", "fx"],
+      { cat: "tools", usage: "convert 100 usd kes", desc: "Convert between currencies using current exchange rates." },
+      async (e) => {
+        const o = e.args.match(/^([\d.,]+)\s*([a-zA-Z]{3})\s*(?:to|in|->)?\s*([a-zA-Z]{3})$/i);
+        if (!o) throw new UserError(`Usage: *${e.var("PREFIX")}convert 100 usd kes*`);
+        const t = Number(o[1].replace(/,/g, "")),
+          n = o[2].toUpperCase(),
+          a = o[3].toUpperCase();
+        if (!Number.isFinite(t)) throw new UserError("That amount is not a valid number.");
+        const s = await getRates();
+        if (!s[n] || !s[a]) throw new UserError("Unknown currency. Use 3-letter codes such as USD, KES, EUR, GBP.");
+        const r = (t / s[n]) * s[a];
+        await e.reply(
+          `💱 ${bold(t.toLocaleString("en-US"))} ${n} = ${bold(r.toLocaleString("en-US", { maximumFractionDigits: 2 }))} ${a}
+1 ${n} = ${(s[a] / s[n]).toLocaleString("en-US", { maximumFractionDigits: 4 })} ${a}`,
+          { title: "Currency" },
+        );
+      },
+    ),
+    i(
+      ["password", "genpass"],
+      { cat: "tools", usage: "password [length 8-64]", desc: "Generate a strong random password." },
+      async (e) => {
+        const o = Math.min(64, Math.max(8, parseInt(e.argv[0], 10) || 16)),
+          t = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*?";
+        let n = "";
+        for (let a = 0; a < o; a++) n += t[crypto.randomInt(t.length)];
+        await e.reply(
+          `🔐 \`\`\`${n}\`\`\`
+Generated locally. Delete this message after copying it.`,
+          { title: "Password" },
+        );
+      },
+    ),
+    i(["short", "shorten"], { cat: "tools", usage: "short <link>", desc: "Shorten a long link." }, async (e) => {
+      const o = e.input().trim().split(/\s+/)[0];
+      if (!/^https?:\/\/\S+$/i.test(o))
+        throw new UserError(`Usage: *${e.var("PREFIX")}short https://example.com/very/long/link*`);
+      const t = String(
+        await U.getText("https://tinyurl.com/api-create.php?url=" + encodeURIComponent(o), { timeout: 1e4 }),
+      ).trim();
+      if (!/^https?:\/\//.test(t)) throw new UserError("The link could not be shortened.");
+      await e.reply(`🔗 ${t}`, { title: "Short link" });
+    }),
+    i(
+      ["verse", "bible"],
+      {
+        cat: "tools",
+        usage: "verse [reference]  e.g. verse john 3:16",
+        desc: "Bible verse by reference, or a random verse.",
+      },
+      async (e) => {
+        const o = e.input().trim() || "random",
+          t = await U.getJson(
+            `https://bible-api.com/${encodeURIComponent(o)}${o === "random" ? "" : "?translation=kjv"}`,
+            { timeout: 1e4 },
+          ).catch((n) => {
+            throw /HTTP 404/.test(n.message)
+              ? new UserError(`Verse not found. Try *${e.var("PREFIX")}verse john 3:16*`)
+              : n;
+          });
+        if (!t?.text) throw new UserError("No verse came back. Try again.");
+        await e.reply(
+          `📖 ${bold(t.reference || o)}
+
+${String(t.text).trim()}
+
+_${t.translation_name || "KJV"}_`,
+          { title: "Bible" },
+        );
+      },
+    ),
+    i(["github", "gh"], { cat: "tools", usage: "github <username>", desc: "GitHub profile summary." }, async (e) => {
+      const o = e.argv[0];
+      if (!o || !/^[\w-]{1,39}$/.test(o)) throw new UserError(`Usage: *${e.var("PREFIX")}github octocat*`);
+      const t = await U.getJson("https://api.github.com/users/" + o, { timeout: 1e4 }).catch((a) => {
+          throw /HTTP 404/.test(a.message) ? new UserError("GitHub user not found.") : a;
+        }),
+        n = `👤 ${bold(t.name || t.login)} (@${t.login})
+${
+  t.bio
+    ? t.bio +
+      `
+`
+    : ""
+}
+📦 Repos: ${t.public_repos}   👥 Followers: ${t.followers}   ➡️ Following: ${t.following}${
+          t.location
+            ? `
+📍 ${t.location}`
+            : ""
+        }${
+          t.blog
+            ? `
+🌐 ${t.blog}`
+            : ""
+        }
+🔗 ${t.html_url}`;
+      await e.reply(n, { title: "GitHub" });
+    }),
+    i(
+      ["ipinfo", "ip"],
+      { cat: "tools", usage: "ipinfo <ip or domain>", desc: "Where an IP address or domain is located." },
+      async (e) => {
+        const o = e.argv[0];
+        if (!o || !/^[\w.:-]{3,100}$/.test(o)) throw new UserError(`Usage: *${e.var("PREFIX")}ipinfo 8.8.8.8*`);
+        const t = await U.getJson("https://ipwho.is/" + encodeURIComponent(o), { timeout: 1e4 });
+        if (!t?.success) throw new UserError("Could not look that up. Check the address.");
+        await e.reply(
+          `🌐 ${bold(t.ip)}
+📍 ${[t.city, t.region, t.country].filter(Boolean).join(", ")} ${t.flag?.emoji || ""}
+🏢 ${t.connection?.org || t.connection?.isp || "n/a"}
+🕒 ${t.timezone?.id || "n/a"}`,
+          { title: "IP lookup" },
+        );
+      },
+    );
+  const c = l(
+    (e, o, t, n) =>
+      i(e, { cat: "tools", desc: `A random ${n} picture.` }, async (a) => {
+        const s = await U.getJson(o, { timeout: 1e4 }),
+          r = t(s);
+        if (!r) throw new UserError("No picture came back. Try again.");
+        const p = await U.http(r, { timeout: 2e4, maxBytes: 8 * 1024 * 1024 });
+        await a.image(p, `🖼️ ${n}`);
+      }),
+    "pic",
+  );
+  c(["catpic", "kitty"], "https://api.thecatapi.com/v1/images/search", (e) => e?.[0]?.url, "cat"),
+    c(["dogpic", "puppy"], "https://dog.ceo/api/breeds/image/random", (e) => e?.message, "dog"),
+    c(["meme"], "https://meme-api.com/gimme", (e) => (e?.nsfw ? null : e?.url), "meme");
+};

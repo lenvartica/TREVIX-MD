@@ -1,0 +1,1143 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var O = Object.defineProperty;
+var g = (u, y) => O(u, "name", { value: y, configurable: !0 });
+const crypto = require("crypto"),
+  U = require("../lib/util"),
+  { UserError, bold } = U,
+  jidUser = g(
+    (u) =>
+      String(u || "")
+        .split("@")[0]
+        .split(":")[0],
+    "jidUser",
+  ),
+  pids = g((u) => [u?.id, u?.lid, u?.phoneNumber, u?.jid].map(jidUser).filter(Boolean), "pids"),
+  isAdminP = g((u) => !!(u && (u.admin === "admin" || u.admin === "superadmin" || u.admin === !0)), "isAdminP"),
+  phoneOf = g((u) => {
+    const y = [u?.phoneNumber, u?.jid, u?.id].find((b) => String(b || "").endsWith("@s.whatsapp.net"));
+    return y ? jidUser(y) : null;
+  }, "phoneOf"),
+  label = g((u) => "+" + (phoneOf(u) || jidUser(u.id)), "label"),
+  LINK_RE = /(https?:\/\/|www\.)\S+|chat\.whatsapp\.com\/\S+|wa\.me\/\S+/i;
+module.exports = ({ def: u, hooks: y, events: b, tickers: j }) => {
+  async function k(e, { allowBot: n = !1, allowAdmins: o = !0 } = {}) {
+    const s = await e.group(),
+      t = e.targets(),
+      r = e.botIds(),
+      a = [],
+      i = [];
+    for (const m of t) {
+      const p = e.participantByJid(s, m);
+      if (!p) {
+        i.push(m);
+        continue;
+      }
+      (!n && pids(p).some((l) => r.includes(l))) || (!o && isAdminP(p)) || a.push(p);
+    }
+    return { meta: s, found: a, missing: i, raw: t };
+  }
+  g(k, "resolve");
+  async function S(e, n, o) {
+    const s = Number(e.var("WARN_LIMIT")) || 3,
+      t = jidUser(o),
+      r = e.update("warns:" + n, {}, (a) => (a[t] = (a[t] || 0) + 1));
+    return r >= s
+      ? (await e.sock.groupParticipantsUpdate(n, [o], "remove"),
+        e.update("warns:" + n, {}, (a) => {
+          delete a[t];
+        }),
+        { kicked: !0, n: r, limit: s })
+      : { kicked: !1, n: r, limit: s };
+  }
+  g(S, "addWarn");
+  const P = g((e, n) => ({ text: n, mentions: [e] }), "mentionText");
+  u(
+    "add",
+    {
+      cat: "group",
+      group: !0,
+      admin: !0,
+      botAdmin: !0,
+      usage: "add <number> [more numbers]",
+      desc: "Add people to the group by phone number (with country code).",
+    },
+    async (e) => {
+      const n = e.args
+        .split(/[\s,]+/)
+        .map((t) => t.replace(/\D/g, ""))
+        .filter((t) => t.length >= 7 && t.length <= 15)
+        .slice(0, 10);
+      if (!n.length) throw new UserError("Give numbers with country code, e.g. *add 254712345678*");
+      const o = await e.sock.groupParticipantsUpdate(
+          e.chat,
+          n.map((t) => t + "@s.whatsapp.net"),
+          "add",
+        ),
+        s = [];
+      for (const t of o) {
+        const r = jidUser(t.jid || t.content?.attrs?.jid || ""),
+          a = String(t.status);
+        if (a === "200") s.push(`✅ +${r} added`);
+        else if (a === "409") s.push(`ℹ️ +${r} is already in the group`);
+        else if (a === "403" || a === "408") {
+          s.push(`📩 +${r} can't be added directly; sent an invite link`);
+          try {
+            const i = await e.sock.groupInviteCode(e.chat);
+            await e.sendTo(t.jid, { text: `You're invited to join: https://chat.whatsapp.com/${i}` });
+          } catch {}
+        } else a === "401" ? s.push(`🚫 +${r} has blocked the bot`) : s.push(`❌ +${r} failed (status ${a})`);
+      }
+      await e.reply(
+        s.join(`
+`),
+        { title: "Add members" },
+      );
+    },
+  ),
+    u(
+      "kick",
+      {
+        cat: "group",
+        group: !0,
+        admin: !0,
+        botAdmin: !0,
+        usage: "kick @user | reply",
+        desc: "Remove people from the group (admins cannot be kicked).",
+      },
+      async (e) => {
+        const { found: n } = await k(e, { allowAdmins: !1 });
+        if (!n.length) throw new UserError("Mention or reply to a non-admin member to kick.");
+        await e.sock.groupParticipantsUpdate(
+          e.chat,
+          n.slice(0, 10).map((o) => o.id),
+          "remove",
+        ),
+          await e.send(
+            { text: e.frame(`👢 Removed ${n.slice(0, 10).map(label).join(", ")}`), mentions: [] },
+            { quoted: e.msg },
+          );
+      },
+    );
+  for (const [e, n, o, s] of [
+    ["promote", "promote", "promoted to admin", !0],
+    ["demote", "demote", "demoted to member", !1],
+  ])
+    u(
+      e,
+      {
+        cat: "group",
+        group: !0,
+        admin: !0,
+        botAdmin: !0,
+        usage: `${e} @user | reply`,
+        desc: `${e === "promote" ? "Make" : "Remove admin from"} a member.`,
+      },
+      async (t) => {
+        const { found: r } = await k(t),
+          a = r.filter((i) => isAdminP(i) !== s && i.admin !== "superadmin");
+        if (!a.length)
+          throw new UserError(
+            r.length ? `They are already ${s ? "admins" : "regular members"}.` : "Mention or reply to a member.",
+          );
+        await t.sock.groupParticipantsUpdate(
+          t.chat,
+          a.map((i) => i.id),
+          n,
+        ),
+          await t.send(
+            {
+              text: t.frame(`${s ? "⬆️" : "⬇️"} ${a.map((i) => "@" + jidUser(i.id)).join(", ")} ${o}`),
+              mentions: a.map((i) => i.id),
+            },
+            { quoted: t.msg },
+          );
+      },
+    );
+  u(
+    "ginfo",
+    {
+      cat: "group",
+      heavy: !0,
+      usage: "ginfo [invite link]",
+      desc: "Show details about this group or about a group invite link.",
+    },
+    async (e) => {
+      const n = (e.args.match(/chat\.whatsapp\.com\/([A-Za-z0-9]+)/) || [])[1];
+      let o;
+      if (n) o = await e.sock.groupGetInviteInfo(n);
+      else if (e.isGroup) o = await e.group(!0);
+      else throw new UserError("Use this in a group, or give an invite link.");
+      const s = (o.participants || []).filter(isAdminP).length,
+        t = [
+          `📛 ${bold("Name")}: ${o.subject}`,
+          `🆔 ${bold("ID")}: ${o.id}`,
+          `👥 ${bold("Members")}: ${o.size ?? o.participants?.length ?? "-"}`,
+          o.participants ? `🛡️ ${bold("Admins")}: ${s}` : null,
+          o.owner ? `👑 ${bold("Owner")}: +${jidUser(o.ownerPn || o.owner)}` : null,
+          o.creation ? `📅 ${bold("Created")}: ${new Date(o.creation * 1e3).toDateString()}` : null,
+          `🔒 ${bold("Only admins can send")}: ${o.announce ? "yes" : "no"}`,
+          o.desc
+            ? `
+📝 ${o.desc}`
+            : null,
+        ].filter(Boolean);
+      await e.reply(
+        t.join(`
+`),
+        { title: "Group info" },
+      );
+    },
+  ),
+    u(
+      "invite",
+      { cat: "group", group: !0, admin: !0, botAdmin: !0, desc: "Get this group's invite link." },
+      async (e) => {
+        await e.reply("https://chat.whatsapp.com/" + (await e.sock.groupInviteCode(e.chat)), { title: "Invite link" });
+      },
+    ),
+    u(
+      "revoke",
+      { cat: "group", group: !0, admin: !0, botAdmin: !0, desc: "Reset the invite link (the old one stops working)." },
+      async (e) => {
+        const n = await e.sock.groupRevokeInvite(e.chat);
+        await e.reply(
+          `♻️ Link reset.
+https://chat.whatsapp.com/` + n,
+          { title: "New invite link" },
+        );
+      },
+    ),
+    u(
+      "join",
+      { cat: "group", owner: !0, usage: "join <invite link>", desc: "Make the bot join a group." },
+      async (e) => {
+        const n = (e.input().match(/chat\.whatsapp\.com\/([A-Za-z0-9]+)/) || [])[1];
+        if (!n) throw new UserError("Send a group invite link.");
+        await e.sock.groupAcceptInvite(n), await e.reply("✅ Joined the group.");
+      },
+    ),
+    u(
+      "gpp",
+      {
+        cat: "group",
+        group: !0,
+        admin: !0,
+        botAdmin: !0,
+        heavy: !0,
+        usage: "gpp [full] (reply to an image)",
+        desc: 'Set the group picture. Add "full" to avoid cropping.',
+      },
+      async (e) => {
+        let o = (await e.needMedia("image")).buffer;
+        /full/i.test(e.args) &&
+          (o = await U.sharp()(o)
+            .rotate()
+            .resize(720, 720, { fit: "contain", background: "#000000" })
+            .jpeg({ quality: 92 })
+            .toBuffer()),
+          await e.sock.updateProfilePicture(e.chat, o),
+          await e.reply("✅ Group picture updated.");
+      },
+    ),
+    u(
+      "gstatus",
+      {
+        cat: "group",
+        group: !0,
+        heavy: !0,
+        usage: "gstatus <text> (or reply to a photo/video)",
+        desc: "Post a text, photo or video status to this group. Anyone can run it — you do not need to be a group admin.",
+      },
+      async (e) => {
+        const n = e.input().trim();
+        let o;
+        try {
+          o = await e.media();
+        } catch (t) {
+          throw new UserError(
+            `Could not download the replied media: ${String(t?.message || t)
+              .replace(/\s+/g, " ")
+              .slice(0, 160)}`,
+          );
+        }
+        if (!n && !o) throw new UserError("Write status text, or send/reply to a photo or video.");
+        if (o && !["image", "video"].includes(o.kind))
+          throw new UserError("Group statuses support text, photos, or videos. Reply to a photo/video, or send text.");
+        if (typeof e.group == "function" && typeof e.botAdmin == "function")
+          try {
+            if ((await e.group())?.announce && !(await e.botAdmin()))
+              throw new UserError(
+                "This group only lets admins send messages, and the linked account is not an admin, so WhatsApp will not accept a status from it. Ask an admin to open the group to everyone (or make the account an admin) and try again.",
+              );
+          } catch (t) {
+            if (t instanceof UserError) throw t;
+          }
+        const s = e.baileys;
+        try {
+          const t = o
+              ? await s.generateWAMessageContent(
+                  { [o.kind]: o.buffer, caption: n || o.caption || "" },
+                  { upload: e.sock.waUploadToServer, mediaUploadTimeoutMs: 12e4, logger: e.logger, jid: e.chat },
+                )
+              : { extendedTextMessage: { text: n } },
+            r = crypto.randomBytes(32);
+          t.messageContextInfo = { ...(t.messageContextInfo || {}), messageSecret: r };
+          const a = s.proto.Message.fromObject({
+            messageContextInfo: { messageSecret: r },
+            groupStatusMessageV2: { message: t },
+          });
+          if (!a?.groupStatusMessageV2)
+            throw new Error(
+              'This Baileys build has no groupStatusMessageV2 support — run "npm update @whiskeysockets/baileys" and restart.',
+            );
+          const i = s.generateWAMessageFromContent(e.chat, a, { userJid: e.sock.user?.id });
+          await e.sock.relayMessage(e.chat, i.message, { messageId: i.key.id }), await e.react("✅");
+        } catch (t) {
+          const r = String(t?.message || t)
+            .replace(/\s+/g, " ")
+            .slice(0, 180);
+          throw (
+            (e.logger?.warn?.(
+              { command: "gstatus", error: r, status: t?.output?.statusCode || t?.statusCode },
+              "Group status post failed",
+            ),
+            t?.output?.statusCode === 403 ||
+            t?.statusCode === 403 ||
+            /forbidden|not.?authorized|admin.*required|not.?admin|permission denied/i.test(r)
+              ? new UserError(
+                  "❌ WhatsApp refused this group status. You do not need to be a group admin to run the command, but the group must allow the linked account to post (check that members are allowed to send messages). Group restrictions cannot be bypassed.",
+                )
+              : new UserError("❌ Could not post the group status: " + r))
+          );
+        }
+      },
+    ),
+    u(
+      "tag",
+      {
+        cat: "group",
+        group: !0,
+        admin: !0,
+        usage: "tag all | tag admins | tag <text> | reply + tag",
+        desc: "Mention everyone (all), admins only, or send a hidden-tag message.",
+      },
+      async (e) => {
+        const n = await e.group(),
+          o = n.participants.map((a) => a.id),
+          s = e.argv[0]?.toLowerCase();
+        if (s === "all" || s === "everyone") {
+          const a = e.args.slice(s.length).trim() || "📢 Attention everyone!";
+          return e.send(
+            {
+              text: `${a}
+
+${o.map((i) => "@" + jidUser(i)).join(`
+`)}`,
+              mentions: o,
+            },
+            { quoted: e.msg },
+          );
+        }
+        if (s === "admins" || s === "admin") {
+          const a = n.participants.filter(isAdminP).map((i) => i.id);
+          return e.send(
+            {
+              text: `🛡️ ${bold("Admins")}
+
+${a.map((i) => "@" + jidUser(i)).join(`
+`)}`,
+              mentions: a,
+            },
+            { quoted: e.msg },
+          );
+        }
+        const t = e.quoted ? await e.media().catch(() => null) : null;
+        if (t && ["image", "video", "audio", "sticker"].includes(t.kind)) {
+          const a = { mentions: o },
+            i =
+              t.kind === "image"
+                ? { image: t.buffer, caption: e.args || t.caption || "" }
+                : t.kind === "video"
+                  ? { video: t.buffer, caption: e.args || t.caption || "" }
+                  : t.kind === "audio"
+                    ? { audio: t.buffer, mimetype: t.mime || "audio/mpeg", ptt: t.ptt }
+                    : { sticker: t.buffer };
+          return e.send({ ...i, ...a });
+        }
+        const r = e.args || e.textOf(e.quoted?.message) || "📢";
+        await e.send({ text: r, mentions: o });
+      },
+    ),
+    u(
+      "mute",
+      {
+        cat: "group",
+        group: !0,
+        admin: !0,
+        botAdmin: !0,
+        usage: "mute [minutes]",
+        desc: "Only admins can send messages. Add minutes to unmute automatically.",
+      },
+      async (e) => {
+        await e.sock.groupSettingUpdate(e.chat, "announcement");
+        const n = Number(e.argv[0]);
+        if (n > 0)
+          return (
+            e.update("unmuteAt", {}, (o) => {
+              o[e.chat] = Date.now() + n * 6e4;
+            }),
+            e.reply(`🔇 Group muted for ${n} minute(s). Only admins can send messages.`)
+          );
+        await e.reply("🔇 Group muted. Only admins can send messages.");
+      },
+    );
+  for (const [e, n, o, s] of [
+    ["open", "not_announcement", "🔓", "Group opened — everyone can send messages."],
+    ["close", "announcement", "🔒", "Group closed — only admins can send messages."],
+  ])
+    u(
+      e,
+      {
+        cat: "group",
+        group: !0,
+        admin: !0,
+        botAdmin: !0,
+        usage: e === "close" ? "close [minutes]" : "open",
+        desc:
+          e === "open"
+            ? "Open the group so everyone can send messages."
+            : "Close the group so only admins can send messages (add minutes to reopen automatically).",
+      },
+      async (t) => {
+        await t.sock.groupSettingUpdate(t.chat, n);
+        const r = e === "close" ? Number(t.argv[0]) : 0;
+        r > 0
+          ? t.update("unmuteAt", {}, (a) => {
+              a[t.chat] = Date.now() + r * 6e4;
+            })
+          : t.update("unmuteAt", {}, (a) => {
+              delete a[t.chat];
+            }),
+          await t.reply(
+            `${o} ${s}${
+              r > 0
+                ? `
+⏱ It reopens automatically in ${r} minute(s).`
+                : ""
+            }`,
+          );
+      },
+    );
+  u(
+    "unmute",
+    { cat: "group", group: !0, admin: !0, botAdmin: !0, desc: "Allow everyone to send messages." },
+    async (e) => {
+      await e.sock.groupSettingUpdate(e.chat, "not_announcement"),
+        e.update("unmuteAt", {}, (n) => {
+          delete n[e.chat];
+        }),
+        await e.reply("🔊 Group unmuted. Everyone can send messages.");
+    },
+  );
+  for (const [e, n, o] of [
+    ["amute", "amute", "mute"],
+    ["aunmute", "aunmute", "unmute"],
+  ])
+    u(
+      e,
+      {
+        cat: "group",
+        group: !0,
+        admin: !0,
+        usage: `${e} HH:MM | ${e} off`,
+        desc: `Automatically ${o} the group every day at a set time (bot timezone).`,
+      },
+      async (s) => {
+        const t = `${n}:${s.chat}`,
+          r = s.argv[0];
+        if (!r) {
+          const i = s.get(t, null);
+          return s.reply(
+            i ? `⏰ Auto-${o} is set for *${i}* daily (${s.tz()}).` : `Not set. Use *${s.var("PREFIX")}${e} 22:00*`,
+          );
+        }
+        if (/^off$/i.test(r)) return s.del(t), s.reply(`⏰ Auto-${o} removed.`);
+        const a = r.match(/^(\d{1,2}):(\d{2})$/);
+        if (!a || +a[1] > 23 || +a[2] > 59) throw new UserError("Use 24-hour time like *22:30*");
+        s.set(t, `${a[1].padStart(2, "0")}:${a[2]}`),
+          await s.reply(
+            `⏰ The group will be ${o}d every day at *${a[1].padStart(2, "0")}:${a[2]}* (${s.tz()}).${
+              (await s.botAdmin())
+                ? ""
+                : `
+⚠️ I must be an admin for this to work.`
+            }`,
+          );
+      },
+    );
+  u(
+    "warn",
+    {
+      cat: "group",
+      group: !0,
+      admin: !0,
+      usage: "warn @user [reason] | warn list",
+      desc: "Warn a member; they are removed after WARN_LIMIT warnings (default 3).",
+    },
+    async (e) => {
+      const n = Number(e.var("WARN_LIMIT")) || 3;
+      if (/^list$/i.test(e.argv[0] || "")) {
+        const a = Object.entries(e.get("warns:" + e.chat, {}));
+        return e.reply(
+          a.length
+            ? a.map(([i, m]) => `+${i}: ${m}/${n}`).join(`
+`)
+            : "No warnings yet.",
+          { title: "Warnings" },
+        );
+      }
+      const { found: o } = await k(e, { allowAdmins: !1 });
+      if (!o.length) throw new UserError("Mention or reply to a non-admin member to warn.");
+      if (!(await e.botAdmin())) throw new UserError("Make me admin so I can remove members who reach the limit.");
+      const s = o[0],
+        t = await S(e, e.chat, s.id),
+        r = e.args
+          .replace(/@\d+/g, "")
+          .replace(/\+?\d{7,}/g, "")
+          .trim();
+      await e.send(
+        {
+          text: e.frame(
+            t.kicked
+              ? `🚫 @${jidUser(s.id)} reached ${t.limit}/${t.limit} warnings and was removed.`
+              : `⚠️ @${jidUser(s.id)} warned (${t.n}/${t.limit})${
+                  r
+                    ? `
+📝 ${r}`
+                    : ""
+                }`,
+          ),
+          mentions: [s.id],
+        },
+        { quoted: e.msg },
+      );
+    },
+  ),
+    u(
+      "reset",
+      {
+        cat: "group",
+        group: !0,
+        admin: !0,
+        usage: "reset @user | reset all",
+        desc: "Reset warnings for a member or for everyone.",
+      },
+      async (e) => {
+        if (/^all$/i.test(e.argv[0] || "")) return e.del("warns:" + e.chat), e.reply("♻️ All warnings cleared.");
+        const { found: n } = await k(e, { allowAdmins: !0 });
+        if (!n.length) throw new UserError("Mention or reply to a member, or use *reset all*.");
+        e.update("warns:" + e.chat, {}, (o) => {
+          for (const s of n) for (const t of pids(s)) delete o[t];
+        }),
+          await e.reply(`♻️ Warnings cleared for ${n.map(label).join(", ")}.`);
+      },
+    );
+  const I = { on: "delete", delete: "delete", warn: "warn", kick: "kick", off: "off" };
+  function h(e, n, o, s) {
+    u(e, { cat: "group", group: !0, admin: !0, usage: `${e} on|off|warn|kick`, desc: n }, async (t) => {
+      const r = `${e}:${t.chat}`,
+        a = { mode: "off", ...o, ...t.get(r, {}) },
+        i = t.argv[0]?.toLowerCase();
+      if (!i)
+        return t.reply(`🛡️ ${bold(e)} is *${a.mode.toUpperCase()}*${
+          s?.show
+            ? `
+` + s.show(a)
+            : ""
+        }
+
+Use: ${e} on | warn | kick | off${
+          s?.help
+            ? `
+` + s.help
+            : ""
+        }`);
+      let m = !1;
+      if (I[i]) (a.mode = I[i]), (m = !0);
+      else if (s?.handle) {
+        if (s.handle(t, a, i) === void 0)
+          throw new UserError(`Unknown option. Try: ${e} on | warn | kick | off${s.help ? " | " + s.help : ""}`);
+        m = !0;
+      } else throw new UserError(`Use: ${e} on | warn | kick | off`);
+      m && t.set(r, a),
+        await t.reply(
+          `🛡️ ${bold(e)} is now *${a.mode.toUpperCase()}*${
+            a.mode !== "off" && !(await t.botAdmin())
+              ? `
+⚠️ I must be a group admin to enforce this.`
+              : ""
+          }${
+            s?.show
+              ? `
+` + s.show(a)
+              : ""
+          }${
+            a.mode !== "off"
+              ? `
+ℹ️ Group admins and the bot owner are never touched, so test it with a normal member's account. Check everything with *${t.var("PREFIX")}groupcheck*.`
+              : ""
+          }`,
+        );
+    });
+  }
+  g(h, "guard"),
+    h(
+      "antilink",
+      "Delete (or warn/kick for) links posted by non-admins.",
+      { allow: [] },
+      {
+        help: "allow <domain> | disallow <domain>",
+        show: g((e) => (e.allow?.length ? `✅ Allowed: ${e.allow.join(", ")}` : ""), "show"),
+        handle: g((e, n, o) => {
+          const s = e.argv[1]
+            ?.toLowerCase()
+            .replace(/^https?:\/\//, "")
+            .replace(/\/.*$/, "");
+          if (o === "allow" && s) return (n.allow = [...new Set([...(n.allow || []), s])]), !0;
+          if (o === "disallow" && s) return (n.allow = (n.allow || []).filter((t) => t !== s)), !0;
+        }, "handle"),
+      },
+    ),
+    h(
+      "antiword",
+      "Delete (or warn/kick for) banned words used by non-admins.",
+      { words: [] },
+      {
+        help: "add w1,w2 | remove w | list",
+        show: g((e) => (e.words?.length ? `🚫 Words: ${e.words.join(", ")}` : "No banned words yet."), "show"),
+        handle: g((e, n, o) => {
+          const s = e.args
+            .slice(o.length)
+            .split(/[,\n]/)
+            .map((t) => t.trim().toLowerCase())
+            .filter(Boolean);
+          if (o === "add" && s.length) return (n.words = [...new Set([...(n.words || []), ...s])]), !0;
+          if (o === "remove" && s.length) return (n.words = (n.words || []).filter((t) => !s.includes(t))), !0;
+          if (o === "list") return !0;
+        }, "handle"),
+      },
+    ),
+    h(
+      "antispam",
+      "Act on members who send too many messages too fast.",
+      { limit: 6, window: 10 },
+      {
+        help: "limit <messages> <seconds>",
+        show: g((e) => `⏱ Limit: ${e.limit} messages / ${e.window}s`, "show"),
+        handle: g((e, n, o) => {
+          if (o !== "limit") return;
+          const s = Number(e.argv[1]),
+            t = Number(e.argv[2]);
+          if (!(s >= 2 && s <= 50 && t >= 2 && t <= 120))
+            throw new UserError("Example: *antispam limit 6 10* (6 messages in 10 seconds)");
+          return (n.limit = s), (n.window = t), !0;
+        }, "handle"),
+      },
+    ),
+    h("antigm", "Act on mass-mentions and group-mention status spam from non-admins.", {}),
+    h("antigstatus", "Delete group status posts from non-admins.", {}),
+    h("antimedia", "Delete photos, videos, audio and documents sent by non-admins.", {}),
+    h("antisticker", "Delete stickers sent by non-admins.", {}),
+    h("antibot", "Act on messages that come from other bots (detected by their message id pattern; best effort).", {}),
+    h(
+      "antifake",
+      "Remove new members whose number is not from allowed country codes.",
+      { codes: [] },
+      {
+        help: "codes 254,255",
+        show: g(
+          (e) =>
+            e.codes?.length
+              ? `🌍 Allowed codes: ${e.codes.join(", ")}`
+              : "⚠️ No country codes set yet — use: antifake codes 254",
+          "show",
+        ),
+        handle: g((e, n, o) => {
+          if (o !== "codes") return;
+          const s = (e.argv[1] || "")
+            .split(",")
+            .map((t) => t.replace(/\D/g, ""))
+            .filter(Boolean);
+          if (!s.length) throw new UserError("Example: *antifake codes 254,255*");
+          return (n.codes = s), !0;
+        }, "handle"),
+      },
+    ),
+    y.push({
+      name: "protect",
+      priority: -10,
+      run: g(async (e) => {
+        if (!e.isGroup || e.fromMe || !e.fresh || e.chat === "status@broadcast") return !1;
+        const n = e.chat,
+          o = e.get("antilink:" + n, null),
+          s = e.get("antiword:" + n, null),
+          t = e.get("antispam:" + n, null),
+          r = e.get("antigm:" + n, null),
+          a = e.get("antigstatus:" + n, null),
+          i = e.get("antimedia:" + n, null),
+          m = e.get("antisticker:" + n, null),
+          p = e.get("antibot:" + n, null),
+          l = g((c) => c && c.mode && c.mode !== "off", "on");
+        if (!(l(o) || l(s) || l(t) || l(r) || l(a) || l(i) || l(m) || l(p))) return !1;
+        let d = null,
+          w = null;
+        const A = e.text || "";
+        if (l(t)) {
+          const c = n + e.senderNum,
+            $ = (e.rt.spam.get(c) || []).filter((M) => Date.now() - M < t.window * 1e3);
+          $.push(Date.now()),
+            e.rt.spam.set(c, $),
+            $.length > t.limit && ((d = "spam"), (w = t.mode), e.rt.spam.delete(c));
+        }
+        if (!d && l(o) && LINK_RE.test(A)) {
+          const c = A.match(/(?:https?:\/\/|www\.)[^\s/]+|chat\.whatsapp\.com|wa\.me/gi) || [];
+          ((o.allow || []).length && c.every((M) => o.allow.some((C) => M.toLowerCase().includes(C)))) ||
+            ((d = "link"), (w = o.mode));
+        }
+        if (!d && l(s) && s.words?.length) {
+          const c = A.toLowerCase();
+          s.words.some(($) => new RegExp(`(^|[^\\p{L}\\p{N}])${U.escRe($)}($|[^\\p{L}\\p{N}])`, "iu").test(c)) &&
+            ((d = "banned word"), (w = s.mode));
+        }
+        if (!d && l(r)) {
+          const c = await e.group().catch(() => null);
+          (e.mentioned.length >= 10 ||
+            (c && e.mentioned.length >= Math.max(5, c.participants.length * 0.5)) ||
+            e.content?.groupStatusMentionMessage ||
+            e.content?.groupMentionedMessage) &&
+            ((d = "mass mention"), (w = r.mode));
+        }
+        if (
+          (!d &&
+            l(a) &&
+            (e.content?.groupStatusMessageV2 ||
+              e.content?.groupStatusMessage ||
+              e.content?.groupStatusMentionMessage) &&
+            ((d = "group status"), (w = a.mode)),
+          !d &&
+            l(i) &&
+            (e.content?.imageMessage ||
+              e.content?.videoMessage ||
+              e.content?.audioMessage ||
+              e.content?.documentMessage) &&
+            ((d = "media"), (w = i.mode)),
+          !d && l(m) && e.content?.stickerMessage && ((d = "sticker"), (w = m.mode)),
+          !d && l(p) && /^(BAE5|BAEB|LAXO|SUKI)/.test(String(e.key?.id || "")) && ((d = "bot message"), (w = p.mode)),
+          !d || e.isOwner || (await e.admin()))
+        )
+          return !1;
+        if (!(await e.botAdmin()))
+          return (
+            e.cooldown(600, "guard-noadmin:" + n) &&
+              (await e
+                .send({
+                  text: e.frame(
+                    `⚠️ I spotted a ${d} from @${jidUser(e.key.participant)}, but I am not a group admin so I cannot remove it. Please make me an admin for the protections to work.`,
+                  ),
+                  mentions: [e.key.participant],
+                })
+                .catch(() => {})),
+            !1
+          );
+        await e.sock.sendMessage(n, { delete: e.key }).catch(() => {});
+        const f = e.key.participant;
+        if (w === "kick")
+          await e.sock.groupParticipantsUpdate(n, [f], "remove").catch(() => {}),
+            await e.send({ text: e.frame(`🚫 @${jidUser(f)} was removed for ${d}.`), mentions: [f] });
+        else if (w === "warn") {
+          const c = await S(e, n, f).catch(() => null);
+          c &&
+            (await e.send({
+              text: e.frame(
+                c.kicked
+                  ? `🚫 @${jidUser(f)} reached the warning limit (${d}) and was removed.`
+                  : `⚠️ @${jidUser(f)} — ${d} is not allowed here. Warning ${c.n}/${c.limit}.`,
+              ),
+              mentions: [f],
+            }));
+        } else
+          (d !== "spam" || e.cooldown(20, "spamnote")) &&
+            (await e.send({ text: e.frame(`🛡️ @${jidUser(f)}'s message was removed (${d}).`), mentions: [f] }));
+        return !0;
+      }, "run"),
+    });
+  const N = `👋 Welcome {user} to *{group}*!
+You are member #{count}.
+
+{desc}`,
+    D = "👋 Goodbye {user}. We will miss you!";
+  for (const [e, n, o] of [
+    ["welcome", "welcome", N],
+    ["goodbye", "goodbye", D],
+  ])
+    u(
+      e,
+      {
+        cat: "group",
+        group: !0,
+        admin: !0,
+        usage: `${e} on | off | <your text>`,
+        desc: `Set the ${e} message. Placeholders: {user} {group} {count} {desc}.`,
+      },
+      async (s) => {
+        const t = `${n}:${s.chat}`,
+          r = s.get(t, { on: !1, text: o }),
+          a = s.args.trim();
+        if (!a)
+          return s.reply(`${e} is *${r.on ? "ON" : "OFF"}*
+
+${bold("Message")}:
+${r.text}
+
+Use: ${e} on | off | <text>`);
+        /^on$/i.test(a)
+          ? (r.on = !0)
+          : /^off$/i.test(a)
+            ? (r.on = !1)
+            : /^reset$/i.test(a)
+              ? ((r.text = o), (r.on = !0))
+              : ((r.text = a), (r.on = !0)),
+          s.set(t, r),
+          await s.reply(`${e} is now *${r.on ? "ON" : "OFF"}*.`);
+      },
+    );
+  u(
+    "pdm",
+    {
+      cat: "group",
+      group: !0,
+      admin: !0,
+      usage: "pdm on|off",
+      desc: "Announce promotions and demotions in the group.",
+    },
+    async (e) => {
+      const n = e.argv[0]?.toLowerCase();
+      if (!["on", "off"].includes(n))
+        return e.reply(`PDM is *${e.get("pdm:" + e.chat, !1) ? "ON" : "OFF"}*. Use *${e.var("PREFIX")}pdm on|off*.`);
+      e.set("pdm:" + e.chat, n === "on"), await e.reply(`📣 Promote/demote announcements are *${n.toUpperCase()}*.`);
+    },
+  ),
+    b.push({
+      name: "group-participants.update",
+      run: g(async (e, n) => {
+        const o = n.id,
+          s = (n.participants || []).map((a) => (typeof a == "string" ? { id: a } : a));
+        if (!s.length) return;
+        const t = await e.groupMeta(o, !0).catch(() => null),
+          r = g(
+            (a, i) =>
+              a
+                .replace(/\{user\}/g, "@" + jidUser(i))
+                .replace(/\{group\}/g, t?.subject || "the group")
+                .replace(/\{count\}/g, String(t?.participants?.length ?? ""))
+                .replace(/\{desc\}/g, t?.desc || ""),
+            "fill",
+          );
+        if (n.action === "add") {
+          const a = e.get("antifake:" + o, null);
+          if (a?.mode && a.mode !== "off" && a.codes?.length) {
+            const m = s.filter((p) => {
+              const l = phoneOf(p) || phoneOf(t?.participants.find((d) => pids(d).includes(jidUser(p.id))));
+              return l && !a.codes.some((d) => l.startsWith(d));
+            });
+            if (m.length) {
+              try {
+                await e.sock.groupParticipantsUpdate(
+                  o,
+                  m.map((p) => p.id),
+                  "remove",
+                ),
+                  await e.sendTo(o, {
+                    text: e.frame(`🚫 Removed ${m.length} member(s) with non-allowed country codes.`),
+                  });
+              } catch {}
+              return;
+            }
+          }
+          const i = e.get("welcome:" + o, null);
+          if (i?.on)
+            for (const m of s) {
+              const p = r(i.text, m.id);
+              let l = null;
+              try {
+                l = await e.sock.profilePictureUrl(m.id, "image");
+              } catch {}
+              await e
+                .sendTo(o, l ? { image: { url: l }, caption: p, mentions: [m.id] } : { text: p, mentions: [m.id] })
+                .catch(() => {});
+            }
+        } else if (n.action === "remove") {
+          const a = e.get("goodbye:" + o, null);
+          if (a?.on) for (const i of s) await e.sendTo(o, { text: r(a.text, i.id), mentions: [i.id] }).catch(() => {});
+        } else if ((n.action === "promote" || n.action === "demote") && e.get("pdm:" + o, !1)) {
+          const a = n.author ? ` by @${jidUser(n.author)}` : "";
+          for (const i of s)
+            await e
+              .sendTo(o, {
+                text: e.frame(`${n.action === "promote" ? "⬆️" : "⬇️"} @${jidUser(i.id)} was ${n.action}d${a}`),
+                mentions: [i.id, n.author].filter(Boolean),
+              })
+              .catch(() => {});
+        }
+      }, "run"),
+    }),
+    y.push({
+      name: "counter",
+      priority: -5,
+      run: g(async (e) => {
+        if (
+          !e.isGroup ||
+          e.fromMe ||
+          e.chat === "status@broadcast" ||
+          e.type === "protocolMessage" ||
+          e.type === "reactionMessage"
+        )
+          return !1;
+        const n = "msgcount:" + e.chat,
+          o = e.store.ref(e.sid, n, {}),
+          s = e.senderIds[0];
+        if (!s) return !1;
+        const t = o[s] || (o[s] = { n: 0 });
+        return (
+          t.n++,
+          (t.last = Date.now()),
+          e.name && (t.name = e.name),
+          o._since || (o._since = Date.now()),
+          e.rt.dirtyCounts.add(n),
+          !1
+        );
+      }, "run"),
+    });
+  const v = g((e, n) => {
+    const o = e.store.ref(e.sid, "msgcount:" + e.chat, {}),
+      s = pids(n).find((t) => o[t]);
+    return s ? o[s] : null;
+  }, "counts");
+  u(
+    "msgs",
+    {
+      cat: "group",
+      group: !0,
+      usage: "msgs [@user]",
+      desc: "Show how many messages members sent (counted since the bot started tracking).",
+    },
+    async (e) => {
+      const n = await e.group(),
+        o = e.store.ref(e.sid, "msgcount:" + e.chat, {}),
+        s = o._since ? new Date(o._since).toDateString() : "now",
+        t = e.targets()[0];
+      if (t) {
+        const a = e.participantByJid(n, t),
+          i = a && v(e, a);
+        return e.reply(
+          `${label(a || { id: t })}: ${i ? i.n : 0} message(s)
+_(since ${s})_`,
+          { title: "Messages" },
+        );
+      }
+      const r = n.participants
+        .map((a) => ({ p: a, e: v(e, a) }))
+        .filter((a) => a.e)
+        .sort((a, i) => i.e.n - a.e.n)
+        .slice(0, 15);
+      if (!r.length) return e.reply("No messages counted yet.");
+      await e.reply(
+        r.map((a, i) => `${i + 1}. ${a.e.name || label(a.p)} — ${bold(String(a.e.n))}`).join(`
+`) +
+          `
+
+_Counting since ${s}_`,
+        { title: "Top chatters" },
+      );
+    },
+  ),
+    u(
+      "inactive",
+      {
+        cat: "group",
+        group: !0,
+        admin: !0,
+        usage: "inactive [days] | inactive kick [days]",
+        desc: "List (or kick) members with no messages for N days (default 7), counted since tracking started.",
+      },
+      async (e) => {
+        const n = /^kick$/i.test(e.argv[0] || ""),
+          o = Number(n ? e.argv[1] : e.argv[0]) || 7,
+          s = await e.group(!0),
+          r = e.store.ref(e.sid, "msgcount:" + e.chat, {})._since || Date.now(),
+          a = Date.now() - o * 864e5,
+          i = e.botIds(),
+          m = s.participants
+            .filter((d) => !isAdminP(d) && !pids(d).some((w) => i.includes(w)))
+            .filter((d) => {
+              const w = v(e, d);
+              return !w || w.last < a;
+            });
+        if (!m.length) return e.reply(`🎉 Nobody has been inactive for ${o}+ days.`);
+        const p =
+          Date.now() - r < o * 864e5
+            ? `
+⚠️ I only started counting ${U.fmtDur((Date.now() - r) / 1e3)} ago, so this may include people who were simply not tracked yet.`
+            : "";
+        if (!n)
+          return e.send(
+            {
+              text: e.frame(`😴 ${m.length} inactive member(s) (${o}+ days):
+
+${m.slice(0, 60).map((d) => "• " + label(d)).join(`
+`)}${p}
+
+Use *${e.var("PREFIX")}inactive kick ${o}* to remove them.`),
+            },
+            { quoted: e.msg },
+          );
+        if (!(await e.botAdmin())) throw new UserError("Make me a group admin first.");
+        const l = m.slice(0, 20);
+        await e.sock.groupParticipantsUpdate(
+          e.chat,
+          l.map((d) => d.id),
+          "remove",
+        ),
+          await e.reply(
+            `👢 Removed ${l.length} inactive member(s).${m.length > l.length ? ` ${m.length - l.length} more remain; run it again.` : ""}${p}`,
+          );
+      },
+    ),
+    u(
+      "common",
+      {
+        cat: "group",
+        group: !0,
+        admin: !0,
+        heavy: !0,
+        usage: "common <other group JID>",
+        desc: "List members this group has in common with another group (get JIDs with gjid).",
+      },
+      async (e) => {
+        const n = e.argv[0];
+        if (!n || !n.endsWith("@g.us")) throw new UserError("Give the other group's JID (use *gjid* to list them).");
+        const [o, s] = await Promise.all([e.group(), e.sock.groupMetadata(n).catch(() => null)]);
+        if (!s) throw new UserError("I am not in that group.");
+        const t = new Set(s.participants.flatMap(pids)),
+          r = o.participants.filter((a) => pids(a).some((i) => t.has(i)));
+        await e.send(
+          {
+            text: e.frame(`👥 ${r.length} member(s) in common with *${s.subject}*:
+
+${r.slice(0, 80).map((a) => "• " + label(a)).join(`
+`)}`),
+          },
+          { quoted: e.msg },
+        );
+      },
+    ),
+    u(
+      "vote",
+      {
+        cat: "group",
+        group: !0,
+        usage: "vote <question> • vote yes|no • vote result • vote end",
+        desc: "Start a yes/no vote in the group.",
+      },
+      async (e) => {
+        const n = e.rt.votes.get(e.chat),
+          o = (e.argv[0] || "").toLowerCase(),
+          s = g(
+            (t) => `✅ Yes: ${t.yes.size}
+❌ No: ${t.no.size}`,
+            "tally",
+          );
+        if (["yes", "no"].includes(o)) {
+          if (!n) throw new UserError("There is no vote running. Start one with *vote <question>*.");
+          return (
+            n.yes.delete(e.senderNum),
+            n.no.delete(e.senderNum),
+            n[o].add(e.senderNum),
+            e.react(o === "yes" ? "✅" : "❌")
+          );
+        }
+        if (o === "result" || o === "end") {
+          if (!n) throw new UserError("There is no vote running.");
+          if (o === "end") {
+            if (!e.isOwner && e.senderNum !== n.by && !(await e.admin()))
+              throw new UserError("Only the starter or an admin can end the vote.");
+            e.rt.votes.delete(e.chat);
+          }
+          return e.reply(
+            `🗳️ ${bold(n.q)}
+
+${s(n)}${
+              o === "end"
+                ? `
+
+🏁 Voting closed.`
+                : ""
+            }`,
+            { title: "Vote" },
+          );
+        }
+        if (!e.args) throw new UserError(`Start with *${e.var("PREFIX")}vote Should we change the rules?*`);
+        if (n) throw new UserError("A vote is already running. Use *vote end* first.");
+        if (!e.isOwner && !(await e.admin())) throw new UserError("Only admins can start a vote.");
+        e.rt.votes.set(e.chat, { q: e.args, yes: new Set(), no: new Set(), by: e.senderNum }),
+          await e.reply(
+            `🗳️ ${bold(e.args)}
+
+Reply with:
+*${e.var("PREFIX")}vote yes* or *${e.var("PREFIX")}vote no*
+
+Admins: *${e.var("PREFIX")}vote end* to close.`,
+            { title: "New vote" },
+          );
+      },
+    ),
+    j.push({
+      name: "groupTimers",
+      run: g(async (e) => {
+        const n = e.U.tzParts(e.tz()),
+          o = `${n.iso} ${n.time}`;
+        if (e.rt.lastMinute !== o) {
+          e.rt.lastMinute = o;
+          for (const [r, a, i] of [
+            ["amute:", "announcement", "🔇 Scheduled mute: only admins can send messages now."],
+            ["aunmute:", "not_announcement", "🔊 Scheduled unmute: everyone can send messages now."],
+          ])
+            for (const m of e.keys(r)) {
+              if (e.get(m) !== n.time) continue;
+              const p = m.slice(r.length);
+              try {
+                await e.sock.groupSettingUpdate(p, a), await e.sendTo(p, { text: e.frame(i) });
+              } catch {}
+            }
+        }
+        const s = e.get("unmuteAt", {}),
+          t = Object.entries(s).filter(([, r]) => Date.now() >= r);
+        if (t.length) {
+          for (const [r] of t)
+            try {
+              await e.sock.groupSettingUpdate(r, "not_announcement"),
+                await e.sendTo(r, { text: e.frame("🔊 Mute time is over. Everyone can send messages again.") });
+            } catch {}
+          e.update("unmuteAt", {}, (r) => {
+            for (const [a] of t) delete r[a];
+          });
+        }
+        if (Date.now() - (e.rt.countFlush || 0) > 6e4) {
+          e.rt.countFlush = Date.now();
+          for (const r of e.rt.dirtyCounts) e.store.touch(e.sid, r);
+          e.rt.dirtyCounts.clear();
+        }
+      }, "run"),
+    });
+};

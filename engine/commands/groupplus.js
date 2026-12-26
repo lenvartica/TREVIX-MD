@@ -1,0 +1,123 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var p = Object.defineProperty;
+var d = (i, r) => p(i, "name", { value: r, configurable: !0 });
+const U = require("../lib/util"),
+  { UserError, bold, sleep } = U,
+  chunk = d((i, r) => {
+    const e = [];
+    for (let o = 0; o < i.length; o += r) e.push(i.slice(o, o + r));
+    return e;
+  }, "chunk");
+module.exports = ({ def: i }) => {
+  const r = d((e, o) => e.jidUser(o), "num");
+  i(
+    ["tagall", "everyone"],
+    {
+      cat: "group",
+      group: !0,
+      admin: !0,
+      usage: "tagall [message]",
+      desc: "Mention every member of the group with an optional message.",
+    },
+    async (e) => {
+      const m = (await e.group()).participants.map((t) => t.id),
+        n = e.args || "📢 Attention everyone!",
+        a = chunk(m, 250);
+      for (let t = 0; t < a.length; t++) {
+        const s = a[t].map((l, g) => `${t * 250 + g + 1}. @${r(e, l)}`).join(`
+`);
+        await e.send(
+          {
+            text: `${
+              t === 0
+                ? `${n}
+
+`
+                : ""
+            }${s}`,
+            mentions: a[t],
+          },
+          t === 0 ? { quoted: e.msg } : {},
+        ),
+          t < a.length - 1 && (await sleep(800));
+      }
+    },
+  ),
+    i(
+      ["tagadmins", "admin", "calladmins"],
+      {
+        cat: "group",
+        group: !0,
+        usage: "tagadmins [message]",
+        desc: "Mention all group admins (use it to report a problem).",
+      },
+      async (e) => {
+        const o = (e.rt.tagAdminsAt ||= new Map());
+        if (Date.now() - (o.get(e.chat) || 0) < 3e4 && !e.isOwner)
+          throw new UserError("Admins were just tagged. Please wait a moment.");
+        const n = (await e.group()).participants.filter((a) => e.isAdminP(a)).map((a) => a.id);
+        if (!n.length) throw new UserError("No admins found in this group.");
+        o.set(e.chat, Date.now()),
+          await e.send(
+            {
+              text: `🛡️ ${bold("Calling the admins")}${
+                e.args
+                  ? `
+${e.args}`
+                  : ""
+              }
+
+${n.map((a) => `@${r(e, a)}`).join(`
+`)}`,
+              mentions: n,
+            },
+            { quoted: e.msg },
+          );
+      },
+    ),
+    i(
+      ["kickall", "removeall"],
+      {
+        cat: "group",
+        group: !0,
+        admin: !0,
+        botAdmin: !0,
+        usage: "kickall yes",
+        desc: 'Remove every non-admin member from the group. Admins and the bot owner stay. Needs "yes" to confirm.',
+      },
+      async (e) => {
+        const o = await e.group(),
+          m = r(e, e.ownerJid),
+          n = o.participants
+            .filter((s) => !e.isAdminP(s) && r(e, s.id) !== m && r(e, s.id) !== e.senderNum)
+            .map((s) => s.id);
+        if (!n.length) throw new UserError("There are no regular members to remove.");
+        if ((e.argv[0] || "").toLowerCase() !== "yes")
+          throw new UserError(`⚠️ This removes ${bold(String(n.length))} non-admin member${n.length > 1 ? "s" : ""} from the group. Admins stay.
+Confirm with *${e.var("PREFIX")}kickall yes*.`);
+        await e.reply(`🧹 Removing ${n.length} member${n.length > 1 ? "s" : ""}…`, { title: "Kick all" });
+        let a = 0,
+          t = 0;
+        for (const s of chunk(n, 10)) {
+          try {
+            const l = await e.sock.groupParticipantsUpdate(e.chat, s, "remove"),
+              g = Array.isArray(l) ? l.filter((u) => String(u?.status) !== "200").length : 0;
+            (a += s.length - g), (t += g);
+          } catch {
+            t += s.length;
+          }
+          await sleep(s === n.slice(-s.length) ? 0 : 1500);
+        }
+        await e.reply(
+          `✅ Removed: ${bold(String(a))}${
+            t
+              ? `
+⚠️ Could not remove: ${t}`
+              : ""
+          }`,
+          { title: "Kick all" },
+        );
+      },
+    );
+};

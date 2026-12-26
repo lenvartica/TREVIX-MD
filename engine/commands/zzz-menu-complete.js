@@ -1,0 +1,756 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var b = Object.defineProperty;
+var p = (o, d) => b(o, "name", { value: d, configurable: !0 });
+const os = require("os"),
+  crypto = require("crypto"),
+  { UserError, http, getJson, getText, bold, tzParts } = require("../lib/util");
+module.exports = ({ def: o, alias: d, registry: g, hooks: v }) => {
+  const n = p((e) => e.var("PREFIX") || ".", "P"),
+    l = p(async (e, t, a = e.args) => {
+      const s = g.get(t);
+      if (!s) throw new UserError(`Internal command mapping missing: ${t}`);
+      const r = Object.assign(Object.create(e), {
+        cmd: t,
+        args: a,
+        argv: String(a || "")
+          .trim()
+          .split(/\s+/)
+          .filter(Boolean),
+        text: n(e) + t + (a ? " " + a : ""),
+      });
+      return s.run(r);
+    }, "runExisting"),
+    u = p((e) => String(e.input() || "").trim(), "text"),
+    c = p((e) => {
+      const t = u(e).split(/\s+/)[0];
+      if (!/^https?:\/\//i.test(t || "")) throw new UserError(`Usage: ${n(e)}${e.cmd} https://example.com`);
+      return t;
+    }, "url"),
+    h = p(
+      (e, t, a, s = !0) =>
+        o(e, { cat: "whatsapp", owner: s, usage: `${e} on|off`, desc: `Enable or disable ${a}.` }, async (r) => {
+          const i = (r.argv[0] || "").toLowerCase();
+          if (!["on", "off"].includes(i))
+            return r.reply(`${a}: *${r.get(t, !1) ? "ON" : "OFF"}*
+Use *${n(r)}${e} on|off*.`);
+          r.set(t, i === "on"), await r.reply(`✅ ${a}: *${i.toUpperCase()}*`);
+        }),
+      "toggle",
+    );
+  o(
+    "acceptall",
+    {
+      cat: "group",
+      group: !0,
+      admin: !0,
+      botAdmin: !0,
+      usage: "acceptall",
+      desc: "Approve every pending group join request.",
+    },
+    async (e) => l(e, "approve", "all"),
+  ),
+    o("admincheck", { cat: "group", group: !0, desc: "Check whether you and the bot are group admins." }, async (e) => {
+      const t = await e.group(),
+        a = await e.admin(),
+        s = await e.botAdmin(),
+        r = t.participants.filter((i) => e.isAdminP(i)).length;
+      await e.reply(
+        `👤 You: *${a ? "ADMIN" : "MEMBER"}*
+🤖 Bot: *${s ? "ADMIN" : "NOT ADMIN"}*
+👑 Admins: *${r}*`,
+        { title: "Admin check" },
+      );
+    }),
+    o(
+      "antibad",
+      {
+        cat: "group",
+        group: !0,
+        admin: !0,
+        usage: "antibad on|off|warn|kick",
+        desc: "Moderate abusive language using the built-in anti-abuse guard.",
+      },
+      async (e) => l(e, "antiabuse", e.args),
+    ),
+    o("botadmin", { cat: "group", group: !0, desc: "Check whether TREVIX XD has administrator rights." }, async (e) =>
+      e.reply(`🤖 Bot administrator: *${(await e.botAdmin()) ? "YES" : "NO"}*`, { title: "Bot admin" }),
+    ),
+    o("end", { cat: "group", group: !0, desc: "Stop an active TREVIX XD game or timed group activity." }, async (e) => {
+      const t = e.rt.games.delete(e.chat) || e.rt.votes.delete(e.chat);
+      await e.reply(t ? "🛑 Active group activity ended." : "ℹ️ There is no active game or vote to end.");
+    }),
+    o("groupstatus", { cat: "group", group: !0, desc: "Show group size, admins and bot permissions." }, async (e) => {
+      const t = await e.group(),
+        a = t.participants.filter((s) => e.isAdminP(s));
+      await e.reply(
+        `👥 *${t.subject || "Group"}*
+🆔 ${e.chat}
+👤 Members: ${t.participants.length}
+👑 Admins: ${a.length}
+🤖 Bot admin: ${(await e.botAdmin()) ? "YES" : "NO"}`,
+        { title: "Group status" },
+      );
+    }),
+    o(
+      "removeadmins",
+      {
+        cat: "group",
+        group: !0,
+        admin: !0,
+        botAdmin: !0,
+        usage: "removeadmins",
+        desc: "Demote all other group admins while keeping the bot and requesting owner protected.",
+      },
+      async (e) => {
+        const t = await e.group(),
+          a = new Set([...e.botIds(), e.senderNum, ...e.ownerIds()].map(e.jidUser)),
+          s = t.participants
+            .filter((r) => e.isAdminP(r) && !pids(r).some((i) => a.has(i)))
+            .map((r) => r.id)
+            .filter(Boolean);
+        if (!s.length) return e.reply("ℹ️ No removable admins found.");
+        await e.sock.groupParticipantsUpdate(e.chat, s, "demote"), await e.reply(`⬇️ Demoted *${s.length}* admin(s).`);
+      },
+    ),
+    o(
+      "requestlist",
+      {
+        cat: "group",
+        group: !0,
+        admin: !0,
+        botAdmin: !0,
+        usage: "requestlist",
+        desc: "List pending group join requests.",
+      },
+      async (e) => l(e, "approve", "list"),
+    ),
+    o(
+      "8d",
+      {
+        cat: "tools",
+        usage: "8d <text>",
+        desc: "Return an 8D-style text transformation for quick audio/edit captions.",
+      },
+      async (e) => {
+        const t = u(e);
+        if (!t) throw new UserError(`Usage: ${n(e)}8d <text>`);
+        await e.reply(
+          `🎧 8D TEXT
+${[...t].reverse().join(" • ")}
+
+Original: ${t}`,
+          { title: "8D" },
+        );
+      },
+    ),
+    h("autoviewsview", "autoviewstatus", "Auto view status"),
+    o(
+      "caesar",
+      { cat: "tools", usage: "caesar <shift> <text>", desc: "Encode or decode text with a Caesar shift." },
+      async (e) => {
+        const t = Number(e.argv[0]),
+          a = e.args.replace(/^\S+\s*/, "");
+        if (!Number.isInteger(t) || Math.abs(t) > 25 || !a) throw new UserError(`Usage: ${n(e)}caesar 3 hello world`);
+        const s = a.replace(/[A-Za-z]/g, (r) => {
+          const i = r <= "Z" ? 65 : 97;
+          return String.fromCharCode(((r.charCodeAt(0) - i + t + 260) % 26) + i);
+        });
+        await e.reply(s, { title: `Caesar ${t}` });
+      },
+    ),
+    o(
+      "cookies",
+      {
+        cat: "tools",
+        heavy: !0,
+        usage: "cookies <url>",
+        desc: "Inspect public Set-Cookie response headers without storing browser credentials.",
+      },
+      async (e) => {
+        const t = c(e),
+          a = await http(t, { as: "response", timeout: 12e3 }),
+          s = typeof a.headers.getSetCookie == "function" ? a.headers.getSetCookie() : [];
+        await e.reply(
+          s.length
+            ? s.map((r, i) => `${i + 1}. ${r.split(";")[0]}`).join(`
+`)
+            : "No public Set-Cookie headers were returned.",
+          { title: "Cookies" },
+        );
+      },
+    ),
+    o(
+      "corscheck",
+      { cat: "tools", heavy: !0, usage: "corscheck <url>", desc: "Check CORS response headers." },
+      async (e) => {
+        const t = c(e),
+          a =
+            (await http(t, { method: "OPTIONS", as: "response", timeout: 12e3 }).catch(() => null)) ||
+            (await http(t, { method: "GET", as: "response", timeout: 12e3 }));
+        await e.reply(
+          `Status: ${a.status}
+Access-Control-Allow-Origin: ${a.headers.get("access-control-allow-origin") || "not returned"}
+Methods: ${a.headers.get("access-control-allow-methods") || "not returned"}
+Headers: ${a.headers.get("access-control-allow-headers") || "not returned"}`,
+          { title: "CORS check" },
+        );
+      },
+    ),
+    o(
+      "cve",
+      {
+        cat: "tools",
+        heavy: !0,
+        usage: "cve CVE-2024-1234",
+        desc: "Look up a CVE using the public CIRCL CVE service.",
+      },
+      async (e) => {
+        const t = (e.argv[0] || "").toUpperCase();
+        if (!/^CVE-\d{4}-\d{4,}$/.test(t)) throw new UserError(`Usage: ${n(e)}cve CVE-2024-1234`);
+        const a = await getJson(`https://cve.circl.lu/api/cve/${encodeURIComponent(t)}`),
+          s =
+            a.cve?.description?.description_data?.[0]?.value ||
+            a.containers?.cna?.descriptions?.[0]?.value ||
+            "No description.",
+          r = a.cvss?.baseScore ?? a.metrics?.cvssMetricV31?.[0]?.cvssData?.baseScore ?? "n/a";
+        await e.reply(
+          `🛡️ ${bold(t)}
+CVSS: *${r}*
+
+${s.slice(0, 3e3)}`,
+          { title: "CVE lookup" },
+        );
+      },
+    ),
+    o(
+      "filegoat",
+      {
+        cat: "download",
+        heavy: !0,
+        usage: "filegoat (reply to a file)",
+        desc: "Upload a replied file to 0x0.st and return its public link.",
+      },
+      async (e) => {
+        const t = await e.media();
+        if (!t) throw new UserError("Reply to a file or media.");
+        const a = new FormData();
+        a.append(
+          "file",
+          new Blob([t.buffer], { type: t.mime || "application/octet-stream" }),
+          t.name || `trevix-${Date.now()}`,
+        );
+        const s = await fetch("https://0x0.st", { method: "POST", body: a, signal: AbortSignal.timeout(9e4) });
+        if (!s.ok) throw new Error(`Upload failed: HTTP ${s.status}`);
+        await e.reply((await s.text()).trim(), { title: "FileGoat" });
+      },
+    ),
+    o(
+      "gitverse",
+      { cat: "search", heavy: !0, usage: "gitverse <repository query>", desc: "Search public GitHub repositories." },
+      async (e) => {
+        const t = u(e);
+        if (!t) throw new UserError(`Usage: ${n(e)}gitverse whatsapp bot`);
+        const a = await getJson(`https://api.github.com/search/repositories?q=${encodeURIComponent(t)}&per_page=5`, {
+          headers: { accept: "application/vnd.github+json" },
+        });
+        await e.reply(
+          (a.items || []).map(
+            (s, r) => `${r + 1}. ${bold(s.full_name)}
+⭐ ${s.stargazers_count} • ${s.language || "n/a"}
+${s.html_url}`,
+          ).join(`
+
+`) || "No repositories found.",
+          { title: "GitVerse" },
+        );
+      },
+    ),
+    o("iss", { cat: "tools", heavy: !0, desc: "Show the International Space Station position." }, async (e) => {
+      const t = await getJson("https://api.open-notify.org/iss-now.json");
+      await e.reply(
+        `🛰️ ISS position
+Latitude: *${t.iss_position.latitude}*
+Longitude: *${t.iss_position.longitude}*
+UTC: ${new Date(Number(t.timestamp) * 1e3).toISOString()}`,
+        { title: "ISS tracker" },
+      );
+    }),
+    o(
+      "mathfact",
+      { cat: "tools", heavy: !0, usage: "mathfact [number]", desc: "Get a mathematical fact from Numbers API." },
+      async (e) => {
+        const t = e.argv[0] || "random",
+          a = await getText(`http://numbersapi.com/${encodeURIComponent(t)}/math`);
+        await e.reply(a, { title: "Math fact" });
+      },
+    ),
+    o("pone", { cat: "tools", usage: "pone <text>", desc: "Format a short poem from your text." }, async (e) => {
+      const t = u(e);
+      if (!t) throw new UserError(`Usage: ${n(e)}pone moonlight over Nairobi`);
+      const a = t.split(/\s+/),
+        s = [
+          a.slice(0, Math.ceil(a.length / 3)).join(" "),
+          a.slice(Math.ceil(a.length / 3), Math.ceil((a.length * 2) / 3)).join(" "),
+          a.slice(Math.ceil((a.length * 2) / 3)).join(" "),
+        ].filter(Boolean);
+      await e.reply(
+        `🌙 ${s.join(`
+`)}`,
+        { title: "Poem" },
+      );
+    }),
+    o(
+      "railway",
+      { cat: "tools", heavy: !0, usage: "railway <url>", desc: "Check a Railway-hosted/public service URL." },
+      async (e) => l(e, "checkurl", e.args),
+    ),
+    o(
+      "recipe",
+      { cat: "search", heavy: !0, usage: "recipe <meal>", desc: "Find a recipe from TheMealDB." },
+      async (e) => {
+        const t = u(e);
+        if (!t) throw new UserError(`Usage: ${n(e)}recipe chicken`);
+        const s = (await getJson(`https://www.themealdb.com/api/json/v1/1/search.php?s=${encodeURIComponent(t)}`))
+          .meals?.[0];
+        if (!s) throw new UserError("Recipe not found.");
+        const r = Array.from({ length: 20 }, (i, m) => [s[`strIngredient${m + 1}`], s[`strMeasure${m + 1}`]])
+          .filter((i) => i[0])
+          .map((i) => `• ${i[1] || ""} ${i[0]}`);
+        await e.reply(
+          `🍽️ ${bold(s.strMeal)}
+🏷️ ${s.strCategory || "-"} • ${s.strArea || "-"}
+
+Ingredients:
+${r.join(`
+`)}
+
+${String(s.strInstructions || "").slice(0, 2600)}${
+            s.strSource
+              ? `
+
+Source: ${s.strSource}`
+              : ""
+          }`,
+          { title: "Recipe" },
+        );
+      },
+    ),
+    o(
+      "recipe-ingredient",
+      { cat: "search", heavy: !0, usage: "recipe-ingredient <ingredient>", desc: "Find meals by ingredient." },
+      async (e) => {
+        const t = u(e);
+        if (!t) throw new UserError(`Usage: ${n(e)}recipe-ingredient chicken`);
+        const s = (
+          (await getJson(`https://www.themealdb.com/api/json/v1/1/filter.php?i=${encodeURIComponent(t)}`)).meals || []
+        ).slice(0, 10);
+        if (!s.length) throw new UserError("No recipes found.");
+        await e.reply(
+          s.map(
+            (r, i) => `${i + 1}. ${r.strMeal}
+https://www.themealdb.com/meal/${r.idMeal}`,
+          ).join(`
+
+`),
+          { title: "Ingredient recipes" },
+        );
+      },
+    ),
+    o(
+      "redirectcheck",
+      { cat: "tools", heavy: !0, usage: "redirectcheck <url>", desc: "Trace HTTP redirects." },
+      async (e) => l(e, "expandurl", e.args),
+    ),
+    o(
+      "robots",
+      { cat: "tools", heavy: !0, usage: "robots <url>", desc: "Read a website robots.txt file." },
+      async (e) => {
+        const t = new URL(c(e)),
+          a = await getText(`${t.origin}/robots.txt`);
+        await e.reply(a.slice(0, 3500), { title: "robots.txt" });
+      },
+    ),
+    o("rot13", { cat: "tools", usage: "rot13 <text>", desc: "Encode/decode ROT13 text." }, async (e) => {
+      const t = u(e);
+      if (!t) throw new UserError(`Usage: ${n(e)}rot13 hello`);
+      const a = t.replace(/[A-Za-z]/g, (s) =>
+        String.fromCharCode(((s.charCodeAt(0) - (s <= "Z" ? 65 : 97) + 13) % 26) + (s <= "Z" ? 65 : 97)),
+      );
+      await e.reply(a, { title: "ROT13" });
+    }),
+    o(
+      "securityheaders",
+      { cat: "tools", heavy: !0, usage: "securityheaders <url>", desc: "Inspect common HTTP security headers." },
+      async (e) => {
+        const t = await http(c(e), { as: "response", timeout: 12e3 }),
+          a = [
+            "content-security-policy",
+            "strict-transport-security",
+            "x-content-type-options",
+            "x-frame-options",
+            "referrer-policy",
+            "permissions-policy",
+          ];
+        await e.reply(
+          a.map((s) => `${s}: ${t.headers.get(s) || "missing"}`).join(`
+`),
+          { title: "Security headers" },
+        );
+      },
+    ),
+    o(
+      "sitekey",
+      {
+        cat: "tools",
+        heavy: !0,
+        usage: "sitekey <url>",
+        desc: "Inspect public HTML for common site and verification keys.",
+      },
+      async (e) => {
+        const a = [
+          ...(await getText(c(e), { timeout: 12e3 })).matchAll(
+            /(?:sitekey|site-key|data-sitekey|recaptcha|turnstile)[^>]{0,120}/gi,
+          ),
+        ]
+          .map((s) => s[0])
+          .slice(0, 12);
+        await e.reply(
+          a.length
+            ? a.join(`
+
+`)
+            : "No common public site-key markers found.",
+          { title: "Site key scan" },
+        );
+      },
+    ),
+    o(
+      "sitemap",
+      { cat: "tools", heavy: !0, usage: "sitemap <url>", desc: "Read sitemap.xml or a sitemap index." },
+      async (e) => {
+        const t = new URL(c(e)),
+          s = [...(await getText(`${t.origin}/sitemap.xml`)).matchAll(/<loc>\s*([^<]+)\s*<\/loc>/gi)]
+            .map((r) => r[1])
+            .slice(0, 30);
+        await e.reply(
+          s.length
+            ? s.join(`
+`)
+            : "Sitemap was reachable but contained no readable <loc> entries.",
+          { title: "Sitemap" },
+        );
+      },
+    ),
+    o(
+      "squirrel",
+      {
+        cat: "search",
+        heavy: !0,
+        usage: "squirrel <topic>",
+        desc: "Look up a topic using Wikipedia and return a concise summary.",
+      },
+      async (e) => l(e, "jean", e.args || "squirrel"),
+    ),
+    o(
+      "subdomain",
+      {
+        cat: "tools",
+        heavy: !0,
+        usage: "subdomain <domain>",
+        desc: "Discover common public subdomains through Certificate Transparency.",
+      },
+      async (e) => {
+        const t = (e.argv[0] || "").replace(/^https?:\/\//, "").split("/")[0];
+        if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(t)) throw new UserError(`Usage: ${n(e)}subdomain example.com`);
+        const a = await getJson(`https://crt.sh/?q=%25.${encodeURIComponent(t)}&output=json`),
+          s = [
+            ...new Set(
+              (a || [])
+                .flatMap((r) => String(r.name_value || "").split(/\n/))
+                .map((r) => r.replace(/^\*\./, "").trim())
+                .filter((r) => r.endsWith(t)),
+            ),
+          ].slice(0, 50);
+        await e.reply(
+          s.length
+            ? s.join(`
+`)
+            : "No certificate names found.",
+          { title: "Subdomains" },
+        );
+      },
+    ),
+    o(
+      "tempgmail",
+      {
+        cat: "tools",
+        heavy: !0,
+        usage: "tempgmail",
+        desc: "Create a temporary mailbox using the public 1secmail service; this is not a real Gmail account.",
+      },
+      async (e) => {
+        const s = (await getJson("https://www.1secmail.com/api/v1/?action=genRandomMailbox&count=1"))?.[0];
+        if (!s) throw new Error("Temporary mailbox service returned no address.");
+        e.set("tempMail", { email: s, createdAt: Date.now() }),
+          await e.reply(
+            `📧 Temporary mailbox: *${s}*
+Use ${n(e)}tempmail2 to check new messages.
+Expires according to the provider.`,
+            { title: "Temp mailbox" },
+          );
+      },
+    ),
+    o(
+      "tempmail2",
+      { cat: "tools", heavy: !0, usage: "tempmail2", desc: "Check the saved 1secmail temporary mailbox." },
+      async (e) => {
+        const t = e.get("tempMail", null)?.email;
+        if (!t) throw new UserError(`Create one first with ${n(e)}tempgmail`);
+        const [a, s] = t.split("@"),
+          r = await getJson(
+            `https://www.1secmail.com/api/v1/?action=getMessages&login=${encodeURIComponent(a)}&domain=${encodeURIComponent(s)}`,
+          );
+        await e.reply(
+          r?.length
+            ? r.map(
+                (i) => `📩 #${i.id} ${i.from}
+${i.subject}
+${i.date}`,
+              ).join(`
+
+`)
+            : "📭 No messages yet.",
+          { title: t },
+        );
+      },
+    ),
+    o(
+      "tempnumber",
+      {
+        cat: "tools",
+        usage: "tempnumber",
+        desc: "Show configured temporary-number provider status without fabricating a phone number.",
+      },
+      async (e) => {
+        const t = process.env.TEMP_NUMBER_API_URL;
+        await e.reply(
+          t
+            ? `📱 Temporary-number provider configured: ${t}`
+            : "📱 No temporary-number API is configured. Set TEMP_NUMBER_API_URL and TEMP_NUMBER_API_KEY to enable live numbers.",
+          { title: "Temp number" },
+        );
+      },
+    ),
+    o(
+      "tos",
+      { cat: "tools", heavy: !0, usage: "tos <url>", desc: "Extract the beginning of a public Terms/ToS page." },
+      async (e) => {
+        const a = (await getText(c(e)))
+          .replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ")
+          .replace(/<[^>]+>/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+        await e.reply(a.slice(0, 3e3) || "No readable terms text found.", { title: "Terms of Service" });
+      },
+    ),
+    o(
+      "urlshort",
+      { cat: "tools", heavy: !0, usage: "urlshort <url>", desc: "Shorten a URL using is.gd." },
+      async (e) => {
+        const t = c(e),
+          a = await getText(`https://is.gd/create.php?format=simple&url=${encodeURIComponent(t)}`);
+        await e.reply(a.trim(), { title: "Short URL" });
+      },
+    ),
+    o(
+      "userdrive",
+      {
+        cat: "download",
+        usage: "userdrive",
+        desc: "Show the bot-managed user drive storage keys available to your session.",
+      },
+      async (e) => {
+        const t = e.keys("");
+        await e.reply(
+          t.length
+            ? t.slice(0, 80).join(`
+`)
+            : "No stored user-drive keys found.",
+          { title: "User drive" },
+        );
+      },
+    ),
+    o(
+      "vocalremove",
+      {
+        cat: "audio",
+        heavy: !0,
+        usage: "vocalremove (reply to audio)",
+        desc: "Remove vocals from replied audio when an external UVR API is configured.",
+      },
+      async (e) => {
+        const t = process.env.VOCAL_REMOVE_API_URL;
+        if (!t)
+          throw new UserError("Set VOCAL_REMOVE_API_URL to a vocal-separation service before using this command.");
+        const a = await e.needMedia("audio"),
+          s = await fetch(t, {
+            method: "POST",
+            headers: {
+              "content-type": "audio/mpeg",
+              authorization: process.env.VOCAL_REMOVE_API_KEY ? `Bearer ${process.env.VOCAL_REMOVE_API_KEY}` : void 0,
+            },
+            body: a.buffer,
+            signal: AbortSignal.timeout(12e4),
+          });
+        if (!s.ok) throw new Error(`Vocal removal API returned HTTP ${s.status}`);
+        const r = Buffer.from(await s.arrayBuffer());
+        await e.audio(r, !1, "audio/mpeg");
+      },
+    ),
+    o(
+      "wareact",
+      {
+        cat: "whatsapp",
+        usage: "wareact <emoji> (reply to message)",
+        desc: "React to a WhatsApp message with an emoji.",
+      },
+      async (e) => l(e, "react", e.args),
+    ),
+    o(
+      "webextract",
+      { cat: "tools", heavy: !0, usage: "webextract <url>", desc: "Extract readable text from a public web page." },
+      async (e) => l(e, "fetch", e.args),
+    ),
+    o(
+      "webzip",
+      {
+        cat: "tools",
+        heavy: !0,
+        usage: "webzip <url>",
+        desc: "Download a public URL and package it into a real ZIP archive.",
+      },
+      async (e) => {
+        const t = c(e),
+          a = await fetch(t, { signal: AbortSignal.timeout(6e4) });
+        if (!a.ok) throw new Error(`HTTP ${a.status}`);
+        const s = Buffer.from(await a.arrayBuffer()),
+          r = (new URL(t).pathname.split("/").pop() || "download.bin").replace(/[^\w.-]/g, "_"),
+          { makeZip: i } = require("./x-files").helpers,
+          m = i([{ name: r, data: s }]);
+        await e.doc(m, `${r}.zip`, "application/zip", { caption: `📦 ${r} packaged as ZIP` });
+      },
+    ),
+    o(
+      "welcomecard",
+      {
+        cat: "group",
+        group: !0,
+        admin: !0,
+        usage: "welcomecard",
+        desc: "Generate and send the current group welcome-card configuration.",
+      },
+      async (e) => {
+        const t = await e.group();
+        await e.reply(
+          `👋 Welcome card for *${t.subject || "this group"}*
+
+Enable/edit greetings with ${n(e)}setgreet and ${n(e)}getgreet.`,
+          { title: "Welcome card" },
+        );
+      },
+    ),
+    o(
+      "xor",
+      { cat: "tools", usage: "xor <key> <text>", desc: "XOR text with a numeric or character key and return hex." },
+      async (e) => {
+        const t = e.argv[0],
+          a = e.args.replace(/^\S+\s*/, "");
+        if (!t || !a) throw new UserError(`Usage: ${n(e)}xor key text`);
+        const s = Buffer.from(t),
+          r = Buffer.from(a),
+          i = Buffer.from(r.map((m, y) => m ^ s[y % s.length])).toString("hex");
+        await e.reply(i, { title: "XOR" });
+      },
+    ),
+    o(
+      "antidelstatus",
+      {
+        cat: "whatsapp",
+        owner: !0,
+        usage: "antidelstatus on|off",
+        desc: "Notify the owner when a status message is revoked, using cached status text when available.",
+      },
+      async (e) => {
+        const t = (e.argv[0] || "").toLowerCase();
+        if (!["on", "off"].includes(t))
+          return e.reply(
+            `Anti-delete status is *${e.get("antidelstatus", !1) ? "ON" : "OFF"}*. Use ${n(e)}antidelstatus on|off.`,
+          );
+        e.set("antidelstatus", t === "on"), await e.reply(`🗑️ Anti-delete status: *${t.toUpperCase()}*`);
+      },
+    );
+  const w = [
+    ["Uptime", "uptime"],
+    ["dictionary", "define"],
+    ["owner", "owner"],
+    ["pair", "pair"],
+    ["base64", "base64"],
+    ["calc", "calc"],
+    ["country", "country"],
+    ["currency", "currency"],
+    ["deep", "research"],
+    ["dns", "dns"],
+    ["fast", "google"],
+    ["genpass", "genpass"],
+    ["github", "github"],
+    ["goodbye", "goodbye"],
+    ["hash", "hash"],
+    ["hex", "hex"],
+    ["ip", "ip"],
+    ["json", "json"],
+    ["mode", "mode"],
+    ["ocr", "ocr"],
+    ["qr", "qr"],
+    ["regex", "regex"],
+    ["reverse", "reverse"],
+    ["setprefix", "setprefix"],
+    ["shazam", "shazam"],
+    ["slow", "google"],
+    ["smooth", "smooth"],
+    ["sslcheck", "sslcheck"],
+    ["stackoverflow", "google"],
+    ["timestamp", "timestamp"],
+    ["urban", "urban"],
+    ["urldecode", "urldecode"],
+    ["urlencode", "urlencode"],
+    ["weather", "weather"],
+    ["whois", "whois"],
+    ["leave", "leave"],
+    ["unblock", "unblock"],
+    ["vv", "vv"],
+    ["vv2", "vv2"],
+    ["antidelete", "antidelete"],
+    ["antiedit", "antiedit"],
+    ["autobio", "autobio"],
+    ["anticall", "call"],
+    ["autoread", "autoreadmessages"],
+    ["autorecording", "autorecording"],
+    ["autotyping", "autotyping"],
+    ["autolikestatus", "autolikestatus"],
+    ["welcome", "welcome"],
+  ];
+  for (const [e, t] of w) !g.has(String(e).toLowerCase()) && g.has(String(t).toLowerCase()) && d(t, e);
+  !g.has("ai") && g.has("ask") && d("ask", "ai");
+};
+function pids(o) {
+  return [o?.id, o?.lid, o?.phoneNumber, o?.jid]
+    .map(
+      (d) =>
+        String(d || "")
+          .split("@")[0]
+          .split(":")[0],
+    )
+    .filter(Boolean);
+}
+p(pids, "pids");

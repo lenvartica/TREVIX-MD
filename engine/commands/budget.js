@@ -1,0 +1,175 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var v = Object.defineProperty;
+var d = (g, p) => v(g, "name", { value: p, configurable: !0 });
+const { UserError, bold, tzParts } = require("../lib/util");
+module.exports = ({ def: g }) => {
+  const p = d((e) => tzParts(e.tz()).iso.slice(0, 7), "monthKey"),
+    $ = d((e) => e.get("budget", { tx: [], limits: {} }), "load"),
+    s = d((e, t) => `${e.var("CURRENCY")} ${Number(t).toLocaleString("en-US", { maximumFractionDigits: 2 })}`, "money"),
+    b = d((e) => {
+      const t = Number(String(e || "").replace(/[, ]/g, ""));
+      return Number.isFinite(t) && t > 0 ? t : null;
+    }, "parseAmt"),
+    c = d((e, t) => {
+      const n = Math.min(1, e / t),
+        r = Math.round(n * 10);
+      return "▰".repeat(r) + "▱".repeat(10 - r) + ` ${Math.round((e / t) * 100)}%`;
+    }, "bar"),
+    y = d(
+      (e, t, n) =>
+        t.tx
+          .filter((r) => r.type === "expense" && r.m === p(e) && (n ? r.cat === n : !0))
+          .reduce((r, a) => r + a.amt, 0),
+      "spentIn",
+    );
+  g(
+    "income",
+    { cat: "budget", owner: !0, usage: "income <amount> [source]", desc: "Record money you received." },
+    async (e) => {
+      const t = b(e.argv[0]);
+      if (!t) throw new UserError(`Usage: *${e.var("PREFIX")}income 50000 salary*`);
+      const n = e.args.slice(e.argv[0].length).trim() || "income";
+      e.update("budget", { tx: [], limits: {} }, (r) => {
+        r.tx.push({ id: Date.now(), type: "income", amt: t, cat: n.toLowerCase(), note: n, m: p(e), at: Date.now() });
+      }),
+        await e.reply(`💰 Income recorded: ${bold(s(e, t))} — ${n}`);
+    },
+  ),
+    g(
+      "expense",
+      {
+        cat: "budget",
+        owner: !0,
+        usage: "expense <amount> <category> [note]",
+        desc: "Record money you spent. Warns you when a category budget is passed.",
+      },
+      async (e) => {
+        const t = b(e.argv[0]);
+        if (!t || !e.argv[1]) throw new UserError(`Usage: *${e.var("PREFIX")}expense 250 food lunch*`);
+        const n = e.argv[1].toLowerCase(),
+          r = e.argv.slice(2).join(" ");
+        e.update("budget", { tx: [], limits: {} }, (w) => {
+          w.tx.push({ id: Date.now(), type: "expense", amt: t, cat: n, note: r, m: p(e), at: Date.now() });
+        });
+        const a = $(e);
+        let l = "";
+        const u = a.limits[n],
+          m = a.limits["*"];
+        u &&
+          y(e, a, n) > u &&
+          (l += `
+⚠️ Over your *${n}* budget (${s(e, y(e, a, n))} / ${s(e, u)})`),
+          m &&
+            y(e, a) > m &&
+            (l += `
+⚠️ Over your monthly budget (${s(e, y(e, a))} / ${s(e, m)})`),
+          await e.reply(`🧾 Expense recorded: ${bold(s(e, t))} — ${n}${r ? " (" + r + ")" : ""}${l}`);
+      },
+    ),
+    g(
+      "budget",
+      {
+        cat: "budget",
+        owner: !0,
+        usage: "budget <category> <limit> • budget <monthly limit> • budget",
+        desc: "Set a monthly spending limit (per category, or overall), or view your budgets.",
+      },
+      async (e) => {
+        const t = $(e);
+        if (!e.args) {
+          const a = Object.entries(t.limits);
+          return a.length
+            ? e.reply(
+                a.map(([l, u]) => {
+                  const m = y(e, t, l === "*" ? null : l);
+                  return `${bold(l === "*" ? "overall" : l)}: ${s(e, m)} / ${s(e, u)}
+${c(m, u)}`;
+                }).join(`
+
+`),
+                { title: "Budgets this month" },
+              )
+            : e.reply(`No budgets yet.
+Try *${e.var("PREFIX")}budget food 8000* or *${e.var("PREFIX")}budget 60000* (overall).`);
+        }
+        let n = "*",
+          r = b(e.argv[0]);
+        if ((r || ((n = e.argv[0].toLowerCase()), (r = b(e.argv[1]))), !r))
+          throw new UserError("Example: *budget food 8000* or *budget 60000*");
+        e.update("budget", { tx: [], limits: {} }, (a) => {
+          a.limits[n] = r;
+        }),
+          await e.reply(`🎯 Budget set: ${bold(n === "*" ? "overall" : n)} → ${s(e, r)} per month`);
+      },
+    ),
+    g(
+      "delbudget",
+      { cat: "budget", owner: !0, usage: "delbudget <category> | all", desc: "Remove a budget limit." },
+      async (e) => {
+        const t = (e.argv[0] || "").toLowerCase();
+        if (!t) throw new UserError("Which budget? Give the category, *overall*, or *all*.");
+        const n = t === "overall" ? "*" : t,
+          r = $(e);
+        if (t !== "all" && !(n in r.limits)) throw new UserError("No budget with that name.");
+        e.update("budget", { tx: [], limits: {} }, (a) => {
+          t === "all" ? (a.limits = {}) : delete a.limits[n];
+        }),
+          await e.reply("🗑️ Budget removed.");
+      },
+    ),
+    g(
+      "summary",
+      {
+        cat: "budget",
+        owner: !0,
+        usage: "summary [last]",
+        desc: 'Your income, spending and balance for this month (or "last" month).',
+      },
+      async (e) => {
+        const t = $(e);
+        let n = p(e);
+        if (/^last$/i.test(e.argv[0] || "")) {
+          const [o, i] = n.split("-").map(Number);
+          n = i === 1 ? `${o - 1}-12` : `${o}-${String(i - 1).padStart(2, "0")}`;
+        }
+        const r = t.tx.filter((o) => o.m === n);
+        if (!r.length) return e.reply(`No records for ${n}.`);
+        const a = r.filter((o) => o.type === "income").reduce((o, i) => o + i.amt, 0),
+          l = r.filter((o) => o.type === "expense").reduce((o, i) => o + i.amt, 0),
+          u = {};
+        for (const o of r.filter((i) => i.type === "expense")) u[o.cat] = (u[o.cat] || 0) + o.amt;
+        const m = Object.entries(u)
+            .sort((o, i) => i[1] - o[1])
+            .map(([o, i]) => {
+              const h = t.limits[o];
+              return `• ${o}: ${s(e, i)}${h ? `  ${c(i, h)}` : ""}`;
+            }),
+          w = r
+            .slice(-5)
+            .reverse()
+            .map((o) => `${o.type === "income" ? "➕" : "➖"} ${s(e, o.amt)} ${o.cat}`);
+        await e.reply(
+          [
+            `📆 ${bold(n)}`,
+            `💰 ${bold("Income")}: ${s(e, a)}`,
+            `🧾 ${bold("Spent")}: ${s(e, l)}`,
+            `⚖️ ${bold("Balance")}: ${s(e, a - l)}`,
+            t.limits["*"] ? `🎯 ${bold("Monthly budget")}: ${c(l, t.limits["*"])}` : null,
+            "",
+            m.length
+              ? `${bold("By category")}
+${m.join(`
+`)}`
+              : null,
+            "",
+            `${bold("Latest")}
+${w.join(`
+`)}`,
+          ].filter((o) => o !== null).join(`
+`),
+          { title: "Budget summary" },
+        );
+      },
+    );
+};

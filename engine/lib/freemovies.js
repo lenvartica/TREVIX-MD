@@ -1,0 +1,149 @@
+/* (c) DECAN KONNECT - Lenny. All rights reserved. */
+"use strict";
+var m = Object.defineProperty;
+var a = (e, t) => m(e, "name", { value: t, configurable: !0 });
+const U = require("./util"),
+  { UserError } = U,
+  KINDS = {
+    movie: { archive: "collection:(feature_films OR moviesandfilms)", yt: "full movie", minMin: 40, label: "Movie" },
+    drama: { archive: "collection:(classic_tv OR television)", yt: "full episode drama", minMin: 15, label: "Drama" },
+    cartoon: {
+      archive: "collection:(animationandcartoons OR classic_cartoons)",
+      yt: "cartoon full episode",
+      minMin: 4,
+      label: "Cartoon",
+    },
+  };
+function minutesOf(e) {
+  if (!e || /live/i.test(e)) return 0;
+  const t = String(e).split(":").map(Number);
+  return t.some((r) => !Number.isFinite(r))
+    ? 0
+    : (t.length === 3 ? t[0] * 3600 + t[1] * 60 + t[2] : t.length === 2 ? t[0] * 60 + t[1] : t[0]) / 60;
+}
+a(minutesOf, "minutesOf");
+const fmtMin = a(
+    (e) => (e >= 60 ? `${Math.floor(e / 60)}h ${String(Math.round(e % 60)).padStart(2, "0")}m` : `${Math.round(e)}m`),
+    "fmtMin",
+  ),
+  luceneSafe = a(
+    (e) =>
+      String(e)
+        .replace(/[+\-&|!(){}\[\]^"~*?:\\\/]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim(),
+    "luceneSafe",
+  );
+function parseArchive(e) {
+  return (e?.response?.docs || [])
+    .filter((t) => t.identifier && t.title)
+    .map((t) => {
+      const n = Array.isArray(t.title) ? t.title[0] : t.title;
+      return {
+        src: "archive",
+        id: t.identifier,
+        title: String(n),
+        year: t.year ? String(t.year).slice(0, 4) : "",
+        downloads: Number(t.downloads) || 0,
+        runtime: t.runtime || "",
+      };
+    });
+}
+a(parseArchive, "parseArchive");
+function pickArchiveFile(e, t, n) {
+  const r = (e?.files || []).filter(
+      (i) =>
+        /\.(mp4|m4v|mkv|avi|ogv|webm|mov)$/i.test(i.name || "") &&
+        !/_(thumb|sample|trailer)\b/i.test(i.name) &&
+        i.source !== "metadata",
+    ),
+    s = a(
+      (i) =>
+        (/\.mp4$|\.m4v$/i.test(i.name) ? 4 : /\.mkv$/i.test(i.name) ? 3 : /\.webm$/i.test(i.name) ? 2 : 1) +
+        (/h\.?264|mpeg4/i.test(i.format || "") ? 2 : 0),
+      "score",
+    ),
+    l = r
+      .map((i) => ({ ...i, size: Number(i.size) || 0 }))
+      .filter((i) => !n || !i.size || i.size <= n)
+      .sort((i, c) => s(c) - s(i) || c.size - i.size)[0];
+  return l
+    ? {
+        name: l.name,
+        size: l.size,
+        url: `https://archive.org/download/${encodeURIComponent(t)}/${l.name.split("/").map(encodeURIComponent).join("/")}`,
+      }
+    : null;
+}
+a(pickArchiveFile, "pickArchiveFile");
+async function searchArchive(e, t, n = 6) {
+  const r = luceneSafe(e),
+    s = KINDS[t],
+    o = a(
+      async (i) =>
+        parseArchive(
+          await U.getJson(
+            `https://archive.org/advancedsearch.php?q=${encodeURIComponent(i)}&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=year&fl%5B%5D=downloads&fl%5B%5D=runtime&sort%5B%5D=downloads+desc&rows=${n}&output=json`,
+            { timeout: 8e3, retries: 0 },
+          ),
+        ),
+      "run",
+    );
+  let l = await o(`title:(${r}) AND mediatype:movies AND ${s.archive}`);
+  return l.length || (l = await o(`(${r}) AND mediatype:movies AND ${s.archive}`)), l;
+}
+a(searchArchive, "searchArchive");
+async function searchYoutube(e, t, n = 8) {
+  const r = KINDS[t];
+  return (await U.ytSearch(`${e} ${r.yt}`, n + 4, { timeout: 8e3, retries: 0, fallback: !1 }))
+    .map((o) => ({
+      src: "youtube",
+      title: o.title,
+      url: o.url,
+      channel: o.channel,
+      minutes: minutesOf(o.duration),
+      views: o.views,
+    }))
+    .filter((o) => o.minutes >= r.minMin)
+    .slice(0, n);
+}
+a(searchYoutube, "searchYoutube");
+async function search(e, t) {
+  const [n, r] = await Promise.allSettled([searchArchive(e, t), searchYoutube(e, t)]),
+    s = [
+      ...(n.status === "fulfilled" ? n.value.slice(0, 5) : []),
+      ...(r.status === "fulfilled" ? r.value.slice(0, 5) : []),
+    ],
+    o = [n.status === "rejected" && "Internet Archive", r.status === "rejected" && "YouTube"].filter(Boolean);
+  return { items: s, failed: o };
+}
+a(search, "search");
+const line = a(
+  (e, t) =>
+    e.src === "archive"
+      ? `*${t + 1}.* 🏛 ${e.title}${e.year ? ` (${e.year})` : ""}
+   Internet Archive${e.runtime ? ` · ${e.runtime}` : ""}${e.downloads ? ` · ⬇ ${e.downloads.toLocaleString("en-US")}` : ""}`
+      : `*${t + 1}.* ▶️ ${e.title}
+   YouTube · ${fmtMin(e.minutes)}${e.channel ? ` · ${e.channel}` : ""}`,
+  "line",
+);
+async function archiveFileFor(e, t) {
+  const n = await U.getJson(`https://archive.org/metadata/${encodeURIComponent(e.id)}`, { timeout: 2e4 }),
+    r = pickArchiveFile(n, e.id, t);
+  if (!r) throw new UserError("That title has no downloadable video file within the size limit.");
+  return r;
+}
+a(archiveFileFor, "archiveFileFor"),
+  (module.exports = {
+    KINDS,
+    minutesOf,
+    fmtMin,
+    luceneSafe,
+    parseArchive,
+    pickArchiveFile,
+    searchArchive,
+    searchYoutube,
+    search,
+    line,
+    archiveFileFor,
+  });

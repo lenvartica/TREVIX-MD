@@ -40,7 +40,7 @@ export class Repository {
         return row?.count ?? 0;
     }
 
-    async createSession({ id, label, phone = null, authMethod = 'qr' }) {
+    async createSession({ id, label, phone = null, authMethod = 'qr', enabled = true }) {
         if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(id)) {
             throw new Error(`Invalid session id "${id}" (letters, digits, dash, underscore; max 64)`);
         }
@@ -49,7 +49,7 @@ export class Repository {
         }
         return this.db.queryOne(
             `INSERT INTO bot_sessions (id, label, phone, auth_method, enabled, start_requested, status)
-             VALUES ($1, $2, $3, $4, TRUE, TRUE, 'registered')
+             VALUES ($1, $2, $3, $4, $5, $5, 'registered')
              ON CONFLICT (id) DO UPDATE SET
                  label = EXCLUDED.label,
                  phone = COALESCE(EXCLUDED.phone, bot_sessions.phone),
@@ -57,7 +57,7 @@ export class Repository {
                  enabled = TRUE,
                  updated_at = NOW()
              RETURNING *`,
-            [id, label ?? id, phone, authMethod]
+            [id, label ?? id, phone, authMethod, enabled]
         );
     }
 
@@ -109,6 +109,44 @@ export class Repository {
 
     async deleteSession(id) {
         return this.db.queryOne('DELETE FROM bot_sessions WHERE id = $1 RETURNING id', [id]);
+    }
+
+    // ---------------------------------------------------------------------
+    // Command engine settings (one key/value space per session)
+    // ---------------------------------------------------------------------
+
+    async getEngineData(sessionId) {
+        const { rows } = await this.db.query('SELECT key, value FROM engine_data WHERE session_id = $1', [sessionId]);
+        return rows.map((row) => ({ key: row.key, value: JSON.parse(row.value) }));
+    }
+
+    async setEngineData(sessionId, key, value) {
+        await this.db.query(
+            `INSERT INTO engine_data (session_id, key, value) VALUES ($1, $2, $3)
+             ON CONFLICT (session_id, key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+            [sessionId, key, JSON.stringify(value ?? null)]
+        );
+    }
+
+    async deleteEngineData(sessionId, key = null) {
+        await this.db.query('DELETE FROM engine_data WHERE session_id = $1 AND ($2::text IS NULL OR key = $2)', [sessionId, key]);
+    }
+
+    async moveEngineData(fromId, toId) {
+        await this.db.query(
+            `INSERT INTO engine_data (session_id, key, value)
+             SELECT $2, key, value FROM engine_data WHERE session_id = $1
+             ON CONFLICT (session_id, key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+            [fromId, toId]
+        );
+        await this.deleteEngineData(fromId);
+    }
+
+    async engineStats() {
+        return this.db.queryOne(
+            `SELECT (SELECT COUNT(*)::int FROM bot_sessions) AS sessions,
+                    (SELECT COUNT(*)::int FROM engine_data) AS settings`
+        );
     }
 
     async listEnabledSessions() {
