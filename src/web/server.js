@@ -17,7 +17,7 @@ const PAGE = read('./page.html')
     .replaceAll('{{CHANGES}}', RELEASE.changes.map((c) => `<li>${c.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</li>`).join(''))
     .replaceAll('{{CHANNEL_URL}}', CHANNEL_URL)
     .replaceAll('{{GROUP_URL}}', GROUP_URL);
-const BANNER = readFileSync(new URL('../../engine/assets/bot.jpg', import.meta.url));
+const BANNER = readFileSync(new URL('../../engine/assets/logo.jpg', import.meta.url));
 
 export async function startWebServer({ port, logger, host = '0.0.0.0' }) {
     let app = null;
@@ -70,7 +70,7 @@ export async function startWebServer({ port, logger, host = '0.0.0.0' }) {
             }
             if (req.method === 'POST' && path === '/api/admin/action') return send(res, 200, await admin.action(app, await readJson(req)));
         }
-        if (path === '/banner.jpg') return send(res, 200, BANNER, 'image/jpeg');
+        if (path === '/logo.jpg') return send(res, 200, BANNER, 'image/jpeg');
         if (path === '/api/status') {
             const rows = app ? await app.repository.listSessions() : [];
             return send(res, 200, {
