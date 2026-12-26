@@ -53,6 +53,7 @@ export async function runAuthFlow(options) {
         method = null,
         timeoutMs = AUTH_TIMEOUT_MS,
         signal = null,
+        onCode = null,
         socketFactory = createSocket
     } = options;
 
@@ -88,7 +89,7 @@ export async function runAuthFlow(options) {
         return { alreadyRegistered: true, account, method: resolvedMethod };
     }
 
-    const socket = socketFactory({ authState: authStore.state, logger, config, sessionId });
+    let socket = socketFactory({ authState: authStore.state, logger, config, sessionId });
 
     return new Promise((resolve, reject) => {
         let settled = false;
@@ -139,7 +140,8 @@ export async function runAuthFlow(options) {
             pairingRequested = true;
             try {
                 const code = await socket.requestPairingCode(phoneDigits);
-                printPairingCode(code);
+                if (onCode) onCode(code);
+                else printPairingCode(code);
             } catch (error) {
                 pairingRequested = false;
                 logger.error({ err: error }, 'Pairing code request failed; retrying in 3s');
@@ -154,6 +156,12 @@ export async function runAuthFlow(options) {
         const onConnectionUpdate = async (update) => {
             const { connection, qr, lastDisconnect } = update ?? {};
 
+            // WhatsApp is ready for a pairing code once it offers a QR; 'open' only follows linking.
+            if (qr && resolvedMethod === 'pair') {
+                await requestPairing();
+                return;
+            }
+
             if (qr && qr !== lastQr) {
                 lastQr = qr;
                 try {
@@ -164,7 +172,7 @@ export async function runAuthFlow(options) {
             }
 
             if (connection === 'open') {
-                if (authStore.creds?.registered) {
+                if (authStore.creds?.registered || authStore.creds?.account) {
                     const account = authStore.creds.me?.id ?? null;
                     logger.info(
                         { sessionId, account: maskAccount(account) },
@@ -183,6 +191,16 @@ export async function runAuthFlow(options) {
                 const statusCode = Number(
                     lastDisconnect?.error?.output?.statusCode ?? lastDisconnect?.error?.statusCode ?? 0
                 );
+                // After the code or QR is accepted WhatsApp demands a fresh connection.
+                if (statusCode === DisconnectReason.restartRequired && !settled) {
+                    socket.ev.off('connection.update', onConnectionUpdate);
+                    socket.ev.off('creds.update', onCredsUpdate);
+                    await authStore.saveCreds().catch(() => {});
+                    socket = socketFactory({ authState: authStore.state, logger, config, sessionId });
+                    socket.ev.on('creds.update', onCredsUpdate);
+                    socket.ev.on('connection.update', onConnectionUpdate);
+                    return;
+                }
                 if (statusCode === DisconnectReason.loggedOut) {
                     await finish(
                         new AuthError('The device was logged out before authentication completed.'),

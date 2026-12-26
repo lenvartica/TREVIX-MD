@@ -3,8 +3,9 @@
  * TREVIX XD — WhatsApp automation worker.
  *
  * Boots configuration, PostgreSQL, migrations, storage, the command engine and
- * the multi-session manager. There is no HTTP server: this process is a Render
- * Background Worker and is kept alive by its open WhatsApp sockets and timers.
+ * the multi-session manager. It runs as a Render Background Worker, or as a Web
+ * Service: when PORT is set (Render sets it for web services) a minimal health
+ * server is opened so the deploy passes the port scan.
  */
 
 import { pathToFileURL } from 'node:url';
@@ -22,6 +23,7 @@ import { CommandExecutor } from './commands/executor.js';
 import { GroupModerator } from './bot/moderation.js';
 import { MessageHandler } from './bot/message-handler.js';
 import { SessionManager } from './bot/session-manager.js';
+import { startWebServer } from './monitoring/web-server.js';
 
 const SHUTDOWN_TIMEOUT_MS = 30_000;
 
@@ -55,6 +57,11 @@ export async function bootstrap() {
     );
     logger.info(`${config.appName} — ${config.tagline}`);
     logger.info('══════════════════════════════════════════════════════════════');
+
+    // Bind first, so slow database or session startup cannot fail the port scan.
+    const webServer = process.env.PORT
+        ? await startWebServer({ port: Number(process.env.PORT), logger, config })
+        : null;
 
     const database = new Database(config, logger);
     await database.connect();
@@ -125,6 +132,7 @@ export async function bootstrap() {
     const health = new HealthMonitor({ config, logger, database, sessionManager, metrics, storage });
 
     await sessionManager.start();
+    webServer?.attach({ repository, sessionManager });
     storage.startSchedulers();
     health.start();
 
@@ -157,6 +165,7 @@ export async function bootstrap() {
         forceTimer.unref?.();
 
         try {
+            webServer?.close();
             health.stop();
             cooldowns.clear();
             rateLimiter.clear();
