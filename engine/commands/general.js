@@ -123,7 +123,7 @@ ${o.slice(0, 1500)}`,
       a = `BEGIN:VCARD
 VERSION:3.0
 FN:${s}
-ORG:${e.COMPANY_NAME || "TREVIX XD"};
+ORG:${e.COMPANY_NAME || "꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂"};
 TEL;type=CELL;type=VOICE;waid=${n}:+${n}
 END:VCARD`;
     await e.sendTo(e.chat, { contacts: { displayName: s, contacts: [{ vcard: a }] } }, { quoted: e.msg });
@@ -214,7 +214,7 @@ No release notes for this version yet.`,
       },
       async (e) => {
         const n = e.input().trim();
-        if (!n) throw new UserError(`Give a name, for example *${r(e)}setname TREVIX XD*`);
+        if (!n) throw new UserError(`Give a name, for example *${r(e)}setname ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂*`);
         if (e.isGroup) {
           if (!e.isOwner && !(await e.admin())) throw new UserError("🛡️ Only group admins can rename the group.");
           if (!(await e.botAdmin())) throw new UserError("⚠️ Make me a group admin first.");

@@ -1,4 +1,4 @@
-# TREVIX XD — Render deployment guide
+# ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ — Render deployment guide
 
 This guide assumes a GitHub/GitLab repository containing this project and a
 Render account with access to paid instance types (required for persistent
@@ -39,7 +39,7 @@ only for administrative access from your machine.
 4. Apply the blueprint.
 
 `render.yaml` sets `numInstances: 1`. Do not scale the worker horizontally:
-TREVIX XD uses per-session advisory locks, but a single instance is the
+꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ uses per-session advisory locks, but a single instance is the
 supported topology.
 
 ### Option B — Manual
@@ -125,7 +125,7 @@ Database migration applied        (first deploy only)
 Storage directories ready
 Command registry loaded
 Session manager started
-TREVIX XD is running
+꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ is running
 ```
 
 ---
@@ -223,7 +223,7 @@ The worker reconciles `enabled` sessions every 30 seconds. `session:start` and
 
 ```bash
 git add .
-git commit -m "Update TREVIX XD"
+git commit -m "Update ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂"
 git push
 ```
 

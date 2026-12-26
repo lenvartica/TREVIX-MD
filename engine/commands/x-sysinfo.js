@@ -273,7 +273,7 @@ ${S(Object.fromEntries(Object.entries(s.byCmd).filter(([o]) => DOWNLOADERS.has(o
         const s = new Set(d.values()),
           t = y(e);
         await e.reply(
-          `🤖 *${e.var("BOT_NAME") || process.env.BOT_NAME || "TREVIX XD"}* v${require("../package.json").version}
+          `🤖 *${e.var("BOT_NAME") || process.env.BOT_NAME || "꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂"}* v${require("../package.json").version}
 📌 Prefix: ${g(e)} • Mode: ${e.var("MODE")}
 🧩 ${s.size} commands
 💬 ${t.msgs.toLocaleString("en-US")} messages seen

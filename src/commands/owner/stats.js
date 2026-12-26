@@ -15,7 +15,7 @@ export default {
         const memory = process.memoryUsage();
 
         const lines = [
-            `📊 *TREVIX XD Stats*`,
+            `📊 *꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ Stats*`,
             `• Uptime: ${formatUptime(process.uptime() * 1_000)}`,
             `• Sessions: ${ctx.manager.activeCount} active / ${sessions.length} registered`,
             `• Connected: ${sessions.filter((session) => session.runtime?.status === 'connected').length}`,

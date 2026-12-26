@@ -73,10 +73,10 @@ Use *${n(r)}${e} on|off*.`);
       },
       async (e) => l(e, "antiabuse", e.args),
     ),
-    o("botadmin", { cat: "group", group: !0, desc: "Check whether TREVIX XD has administrator rights." }, async (e) =>
+    o("botadmin", { cat: "group", group: !0, desc: "Check whether ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ has administrator rights." }, async (e) =>
       e.reply(`🤖 Bot administrator: *${(await e.botAdmin()) ? "YES" : "NO"}*`, { title: "Bot admin" }),
     ),
-    o("end", { cat: "group", group: !0, desc: "Stop an active TREVIX XD game or timed group activity." }, async (e) => {
+    o("end", { cat: "group", group: !0, desc: "Stop an active ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ game or timed group activity." }, async (e) => {
       const t = e.rt.games.delete(e.chat) || e.rt.votes.delete(e.chat);
       await e.reply(t ? "🛑 Active group activity ended." : "ℹ️ There is no active game or vote to end.");
     }),

@@ -113,7 +113,6 @@ const U = require("../lib/util"),
     memoryusage: ["ram"],
     queue: ["queueinfo"],
     jobs: ["jobstatus"],
-    connection: ["session"],
     owner: ["ownerinfo"],
     ping: ["latency", "response"],
     errors: ["errorlogs"],
@@ -133,7 +132,7 @@ const U = require("../lib/util"),
     logout: ["disconnect", "botlogout", "botdisconnect", "unlink", "unlinkdevice", "devicedisconnect", "sessiondelete"],
     reconnect: ["botreconnect", "botconnect", "deviceconnect", "reauth", "refreshsession"],
     restart: ["botrestart"],
-    sessions: ["botlist", "sessionlist"],
+    sessions: ["botlist", "sessionlist", "session"],
   };
 (module.exports = ({ def: i, alias: c, registry: l }) => {
   let u = 0;

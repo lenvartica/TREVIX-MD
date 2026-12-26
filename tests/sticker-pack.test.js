@@ -12,7 +12,7 @@ test('20 stickers build into one real WhatsApp sticker pack', async () => {
         stickers.push({ data });
     }
     const message = await generateWAMessageContent(
-        { stickerPack: { name: 'Trevix XD Pack #1', publisher: 'TREVIX XD', cover: stickers[0].data, stickers } },
+        { stickerPack: { name: '꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ Pack #1', publisher: '꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂', cover: stickers[0].data, stickers } },
         { upload: async () => ({ directPath: '/fake', mediaUrl: 'https://example.invalid' }) }
     );
     assert.equal(message.stickerPackMessage.stickers.length, 20);

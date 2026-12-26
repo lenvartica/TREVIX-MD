@@ -287,7 +287,12 @@ ${p.length} jobs, checked every few seconds.`,
         const s = require("../lib/bot").liveSessions(),
           r = process.env.MAX_ACTIVE_SESSIONS || "default";
         const stats = await require("../lib/hosting").stats();
-        const t = `\n${bold("Saved sessions")}: ${stats.sessions}`;
+        let t = `\n${bold("Saved sessions")}: ${stats.sessions}`;
+        // Full numbers only in a private chat.
+        const host = require("../lib/hosting");
+        if (!e.isGroup && host.repo)
+          for (const row of await host.repo.listSessions())
+            t += `\n\n📱 +${row.phone || "?"}\n   ${row.status} • ${row.id}`;
         await e.reply(
           `📱 ${bold("Live sessions")}: ${s}
 🧮 ${bold("Limit")}: ${r}${t}`,

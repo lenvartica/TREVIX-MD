@@ -164,13 +164,13 @@ const range = d(
 module.exports = ({ def: a, hooks: o }) => {
   a(
     ["channelpromo", "followchannel"],
-    { cat: "bot", desc: "Share the official TREVIX XD WhatsApp channel invitation.", public: !0 },
+    { cat: "bot", desc: "Share the official ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ WhatsApp channel invitation.", public: !0 },
     async (e) => {
       const t = process.env.CHANNEL_URL || "https://whatsapp.com/channel/0029VbDqBjyFnSzHeIHAzH3m";
       await e.reply(
-        `╭━━━〔 ✦ TREVIX XD ✦ 〕━━━╮
+        `╭━━━〔 ✦ ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ ✦ 〕━━━╮
 
-🚀 *WELCOME TO THE TREVIX XD COMMUNITY*
+🚀 *WELCOME TO THE ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ COMMUNITY*
 
 Updates, new features, useful tools and announcements live on our official WhatsApp channel.
 
@@ -179,7 +179,7 @@ ${t}
 
 ✅ Open the invite and tap *Follow* so you do not miss updates.
 
-╰━━━〔 POWERED BY TREVIX XD 〕━━━╯`,
+╰━━━〔 POWERED BY ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ 〕━━━╯`,
         { title: "Official Channel Invite" },
       );
     },

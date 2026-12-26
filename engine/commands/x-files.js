@@ -466,7 +466,7 @@ _…${u.length - a}+ more lines_`
         return {
           buf: t.buffer,
           meta: a,
-          pack: i?.["sticker-pack-name"] || e.var("STICKER_PACK") || "TREVIX XD",
+          pack: i?.["sticker-pack-name"] || e.var("STICKER_PACK") || "꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂",
           author: i?.["sticker-pack-publisher"] || e.var("STICKER_AUTHOR") || "",
         };
       }, "stk"),

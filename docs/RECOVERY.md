@@ -1,6 +1,6 @@
-# TREVIX XD — Backup, recovery and disaster runbook
+# ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ — Backup, recovery and disaster runbook
 
-TREVIX XD uses two complementary recovery mechanisms:
+꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ uses two complementary recovery mechanisms:
 
 1. **Render PostgreSQL backups** — the primary recovery path for the entire
    database, including encrypted credentials and Signal keys.

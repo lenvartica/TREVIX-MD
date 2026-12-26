@@ -137,7 +137,7 @@ function createTerminalDestination() {
   });
 }
 s(createTerminalDestination, "createTerminalDestination");
-function printBanner({ name: e = "TREVIX XD", version: t = "1.2.0" } = {}) {
+function printBanner({ name: e = "꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂", version: t = "1.2.0" } = {}) {
   const r = "═".repeat(62),
     i = s((u) => color("brightCyan", u), "border"),
     o = s((u, l, c, m) => {

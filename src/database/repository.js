@@ -1,5 +1,5 @@
 /**
- * Data-access layer for TREVIX XD.
+ * Data-access layer for ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂.
  *
  * Every statement is parameterized, every multi-write operation runs in a
  * transaction, and no module outside this file builds SQL. Keep it that way.
@@ -162,7 +162,7 @@ export class Repository {
 
     async recentStickers(limit = 60) {
         const { rows } = await this.db.query(
-            'SELECT id, session_id, pack, sent, created_at FROM sticker_items ORDER BY id DESC LIMIT $1',
+            'SELECT id, session_id, pack, sent, created_at FROM sticker_items WHERE data IS NOT NULL ORDER BY id DESC LIMIT $1',
             [limit]
         );
         return rows;

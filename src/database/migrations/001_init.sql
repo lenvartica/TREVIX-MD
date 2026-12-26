@@ -1,4 +1,4 @@
--- TREVIX XD — initial schema
+-- ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ — initial schema
 -- PostgreSQL 14+ (Render PostgreSQL compatible).
 -- Every table is normalized, constrained and indexed for the access patterns
 -- used by the session manager, command engine and maintenance engine.

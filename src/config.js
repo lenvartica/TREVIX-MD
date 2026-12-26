@@ -1,5 +1,5 @@
 /**
- * TREVIX XD — environment configuration.
+ * ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ — environment configuration.
  *
  * All runtime configuration is derived from environment variables and validated
  * before the worker starts. Invalid or missing security-critical values abort
@@ -181,7 +181,7 @@ export function loadConfig(env = process.env) {
         nodeEnv,
         isProduction: nodeEnv === 'production',
         isTest: nodeEnv === 'test',
-        appName: asString(env, 'APP_NAME', 'TREVIX XD'),
+        appName: asString(env, 'APP_NAME', '꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂'),
         tagline: 'Intelligent Automation. Unlimited Possibilities.',
         version: readPackageVersion(),
         database: {

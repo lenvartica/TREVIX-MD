@@ -77,3 +77,15 @@ module.exports = {
   tickers: commandTickers,
   CATEGORY_ORDER,
 };
+
+// Retired text, money, date and number tools (with their aliases).
+for (const name of "wordcount textcase slug lorem mock clap uwu leet piglatin nato acronym initials charcount sortlines uniquelines reverselines numberlines extractemails extracturls extractnumbers anagram palindrome urlparse loan savings compound splitbill vat tip discount percent percentchange roi margin breakeven age daysbetween dateadd workdays weeknum dayofweek leapyear sleepcalc generation birthstone zodiac roman numwords prime baseconv temp convert hexcolor ipcalc".split(" ")) {
+  const command = registry.get(name);
+  if (!command) continue;
+  for (const [alias, other] of registry) if (other === command) registry.delete(alias);
+  for (const [category, list] of categories) {
+    const at = list.indexOf(command);
+    if (at >= 0) list.splice(at, 1);
+    if (!list.length) categories.delete(category);
+  }
+}

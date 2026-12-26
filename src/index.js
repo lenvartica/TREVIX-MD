@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * TREVIX XD — boots PostgreSQL, the command engine, the WhatsApp sessions and
+ * ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ — boots PostgreSQL, the command engine, the WhatsApp sessions and
  * the linking page (a single Render web service).
  */
 
@@ -114,13 +114,13 @@ export async function bootstrap() {
         logger.error({ err: reason instanceof Error ? reason : new Error(String(reason)) }, 'Unhandled rejection');
     });
 
-    logger.info({ commands: engine.commandCount, sessions: sessionManager.activeCount }, 'TREVIX XD is running');
+    logger.info({ commands: engine.commandCount, sessions: sessionManager.activeCount }, '꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ is running');
     return { sessionManager, engine, shutdown };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
     bootstrap().catch((error) => {
-        console.error(`[TREVIX XD] Fatal startup error: ${error?.stack ?? error}`);
+        console.error(`[꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂] Fatal startup error: ${error?.stack ?? error}`);
         process.exit(1);
     });
 }

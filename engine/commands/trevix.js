@@ -40,11 +40,11 @@ async function flushPacks(e) {
     const packs = new Map();
     for (const row of rows) packs.set(row.pack, [...(packs.get(row.pack) ?? []), row]);
     for (const [number, items] of packs) {
-      const name = `Trevix XD Pack #${number}`;
+      const name = `꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ Pack #${number}`;
       const content = {
         stickerPack: {
           name,
-          publisher: "TREVIX XD",
+          publisher: "꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂",
           cover: items[0].data,
           stickers: items.map((item) => ({ data: item.data })),
         },
@@ -73,7 +73,7 @@ module.exports = ({ def, hooks }) => {
     async run(e) {
       if (!e.isGroup || !hosting.repo) return false;
       const listed = e.get("stickerGroups", []).includes(e.chat);
-      if (!listed && (!e.get("stickerAll", false) || e.get("stickerOff", []).includes(e.chat))) return false;
+      if (!listed && (!e.get("stickerAll", true) || e.get("stickerOff", []).includes(e.chat))) return false;
       const node = e.unwrap(e.msg.message)?.stickerMessage;
       if (!node || node.isAvatar || Number(node.fileLength || 0) > 1024 * 1024) return false;
       if (!listed) {

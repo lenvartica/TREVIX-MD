@@ -249,7 +249,7 @@ See all fonts: *${r(e)}fontlist*`);
       "fontlist",
       { cat: "tools", usage: "fontlist [sample text]", desc: "Preview every font style with its number." },
       async (e) => {
-        const t = (d(e) || "Trevix XD").slice(0, 24);
+        const t = (d(e) || "꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂").slice(0, 24);
         await e.reply(
           `${fonts.list().map((a) => `${a.n < 10 ? " " : ""}*${a.n}.* ${a.fn(t)}  _${a.label}_`).join(`
 `)}

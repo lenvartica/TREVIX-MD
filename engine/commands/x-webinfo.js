@@ -228,7 +228,7 @@ ${S(a, "Brent crude")}`,
     );
   async function N(e) {
     const t = await l(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(e)}`, {
-      headers: { "user-agent": "TREVIX XD-WhatsApp-Bot/1.0" },
+      headers: { "user-agent": "꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂-WhatsApp-Bot/1.0" },
     });
     if (!t[0]) throw new UserError(`I could not find "${e}".`);
     return { lat: Number(t[0].lat), lon: Number(t[0].lon), name: t[0].display_name };

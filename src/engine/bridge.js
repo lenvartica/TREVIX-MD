@@ -1,5 +1,5 @@
 /**
- * Connects the TREVIX XD command engine (engine/) to the hosting layer:
+ * Connects the ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ command engine (engine/) to the hosting layer:
  * settings are stored in PostgreSQL and every WhatsApp session gets the engine
  * attached to its socket.
  */
@@ -39,7 +39,7 @@ const digits = (jid) => String(jid ?? '').split(/[:@]/)[0];
 
 export function createEngine({ repository, logger, waVersion = async () => undefined }) {
     // Branding must be set before the engine modules read it.
-    process.env.BOT_NAME ||= 'TREVIX XD';
+    process.env.BOT_NAME ||= '꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂';
     process.env.OWNER_NAME ||= '♛ 𝔖𝐢𝐫 𝔇𝐞𝐜𝐚𝐧 ♛';
     process.env.COMPANY_NAME ||= 'DECAN KONNECT';
 
@@ -96,7 +96,7 @@ export function createEngine({ repository, logger, waVersion = async () => undef
 ┃
 ╭━━〔 ⚜️ A MESSAGE FROM THE FOUNDER 〕
 │ ${process.env.OWNER_NAME} welcomes you
-│ to the TREVIX XD community.
+│ to the ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ community.
 │ Thank you for choosing our bot.
 ╰━━━━━━━━━━━━━━━━━━
 ┗❒ ❤️ POWERED BY DECAN KONNECT`;

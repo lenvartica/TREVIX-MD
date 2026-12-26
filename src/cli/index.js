@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * TREVIX XD administration CLI.
+ * ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ administration CLI.
  *
  * Every command requires a valid ADMIN_TOKEN (validated during configuration
  * load). There is no network endpoint and no dashboard: administration happens
@@ -25,7 +25,7 @@ import {
     setSessionEnabled
 } from './sessions.js';
 
-const USAGE = `TREVIX XD administration CLI
+const USAGE = `꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ administration CLI
 
 Usage:
   npm run session:add    -- --id=<session> [--phone=<international>] [--method=qr|pair] [--label=<name>]

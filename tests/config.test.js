@@ -13,7 +13,7 @@ const baseEnv = () => ({
 
 test('valid configuration is parsed and frozen', () => {
     const config = loadConfig(baseEnv());
-    assert.equal(config.appName, 'TREVIX XD');
+    assert.equal(config.appName, '꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂');
     assert.equal(config.maxActiveSessions, 5);
     assert.equal(config.database.poolMax, 10);
     assert.equal(config.auth.encryptionKey.length, 32);

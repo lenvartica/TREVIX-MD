@@ -1,4 +1,4 @@
-# TREVIX XD
+# ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂
 
 Multi-session WhatsApp bot by DECAN KONNECT. Link with a pairing code or QR code, no admin key.
 

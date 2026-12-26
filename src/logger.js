@@ -1,5 +1,5 @@
 /**
- * Structured logging for TREVIX XD.
+ * Structured logging for ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂.
  *
  * Pino writes newline-delimited JSON to stdout (Render log drain). Secrets are redacted at the
  * logger boundary so credentials, tokens and pairing codes never reach disk.

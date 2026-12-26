@@ -2,7 +2,7 @@
 "use strict";
 var $ = Object.defineProperty;
 var n = (e, o) => $(e, "name", { value: o, configurable: !0 });
-const BOT_NAME = process.env.BOT_NAME || "TREVIX XD",
+const BOT_NAME = process.env.BOT_NAME || "꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂",
   OWNER_NAME = process.env.OWNER_NAME || "♛ 𝔖𝐢𝐫 𝔇𝐞𝐜𝐚𝐧 ♛",
   COMPANY = process.env.COMPANY_NAME || "DECAN KONNECT",
   VERSION = "1.2.0",
@@ -56,7 +56,7 @@ function welcome({ pushName: e = "there", userNumber: o = "", channelUrl: s = ""
 ┃ 👑 ${OWNER_NAME.toUpperCase()}
 ┃ WELCOMES YOU!
 ┃
-┃ ❤️ Welcome to TREVIX XD.
+┃ ❤️ Welcome to ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂.
 ┃ You are now connected to a
 ┃ smarter WhatsApp experience.
 ┃
@@ -68,14 +68,14 @@ function welcome({ pushName: e = "there", userNumber: o = "", channelUrl: s = ""
 ┃
 ┃ Type .menu to explore commands.
 ┃
-${section("❤️ A MESSAGE FROM THE FOUNDER", [`${OWNER_NAME} welcomes you`, "to the TREVIX XD community.", "", "Thank you for choosing our bot."])}`);
+${section("❤️ A MESSAGE FROM THE FOUNDER", [`${OWNER_NAME} welcomes you`, "to the ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ community.", "", "Thank you for choosing our bot."])}`);
 }
 n(welcome, "welcome");
 function maintenance() {
   return wrap(`┃
 ┃ 🚧 SYSTEM UNDER MAINTENANCE
 ┃
-┃ TREVIX XD is undergoing a
+┃ ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ is undergoing a
 ┃ complete system rebuild.
 ┃
 ┃ All previous commands have

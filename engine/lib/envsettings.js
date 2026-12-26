@@ -23,7 +23,7 @@ const fs = require("fs"),
     }
   }, "isTimezone"),
   DEFAULTS = {
-    BOT_NAME: "TREVIX XD",
+    BOT_NAME: "꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂",
     OWNER_NAME: "",
     CHANNEL_URL: "https://whatsapp.com/channel/0029VbDqBjyFnSzHeIHAzH3m",
     TIMEZONE: "Africa/Nairobi",

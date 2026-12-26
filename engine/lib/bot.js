@@ -11,9 +11,9 @@ const U = require("./util"),
   commandHooks = toList(commands?.hooks),
   commandEvents = toList(commands?.events),
   commandTickers = toList(commands?.tickers),
-  BOT_NAME = process.env.BOT_NAME || "TREVIX XD",
+  BOT_NAME = process.env.BOT_NAME || "꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂",
   OWNER_NAME = process.env.OWNER_NAME || "♛ 𝔖𝐢𝐫 𝔇𝐞𝐜𝐚𝐧 ♛",
-  COMPANY_NAME = process.env.COMPANY_NAME || "TREVIX XD",
+  COMPANY_NAME = process.env.COMPANY_NAME || "꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂",
   CHANNEL_URL = process.env.CHANNEL_URL || "https://whatsapp.com/channel/0029VbDqBjyFnSzHeIHAzH3m",
   SOURCE_URL = CHANNEL_URL,
   FOOTER = `> *${process.env.FOOTER_TEXT || "decan konnect"}*`,
@@ -76,6 +76,7 @@ function dropTapQuote(n) {
       o.ephemeralMessage?.message ||
       o.viewOnceMessage?.message ||
       o.viewOnceMessageV2?.message ||
+      o.viewOnceMessageV2Extension?.message ||
       o.documentWithCaptionMessage?.message ||
       o.deviceSentMessage?.message;
   }
@@ -130,6 +131,16 @@ function unwrap(n) {
 s(unwrap, "unwrap");
 const SKIP = new Set(["messageContextInfo", "senderKeyDistributionMessage"]),
   ctype = s((n) => (n ? Object.keys(n).find((t) => !SKIP.has(t)) : void 0), "ctype");
+let replyArt;
+// Text replies carry the bot's picture. Edits, long lists and silent sends stay as text.
+function withArt(api, content) {
+  if (typeof content?.text != "string" || content.edit || content.text.length > 3000) return content;
+  if (String(api.var("REPLY_IMAGE") ?? "on").toLowerCase() === "off") return content;
+  replyArt ||= require("fs").readFileSync(require("path").join(__dirname, "..", "assets", "logo.jpg"));
+  const { text, contextInfo, ...rest } = content;
+  const { externalAdReply, ...context } = contextInfo || {};
+  return { ...rest, image: replyArt, caption: text, contextInfo: context };
+}
 function nativeFlowId(n) {
   const t = n?.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson;
   if (!t) return "";
@@ -314,7 +325,7 @@ ${o}
     name: "Channel",
     wrap: s(
       (n, t, o) => `📢 ━━━〔 ${n} 〕━━━ 📢
-
+꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂
 ${
   t
     ? `✨ ${bold(t)}
@@ -761,7 +772,7 @@ function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
             !FRAMED_RE.test(h.text.trim()) &&
             (h.text = i.frame(h.text, h.title)),
           delete h.noFrame,
-          i.sendTo(m, decorateOutgoing(h), u)
+          i.sendTo(m, withArt(i, decorateOutgoing(h)), u)
         );
       }, "send"),
       sendInteractive: s(
@@ -770,7 +781,7 @@ function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
         "sendInteractive",
       ),
       reply: s(
-        (p, u = {}) => i.sendTo(m, decorateOutgoing({ text: i.frame(p, u.title), contextInfo: adContext(u.large) }), T),
+        (p, u = {}) => i.sendTo(m, withArt(i, decorateOutgoing({ text: i.frame(p, u.title), contextInfo: adContext(u.large) })), T),
         "reply",
       ),
       plain: s((p, u = {}) => i.sendTo(m, decorateOutgoing({ text: p, noAd: !0, ...u }), T), "plain"),
@@ -794,7 +805,7 @@ function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
         "video",
       ),
       audio: s(async (p, u = !1, h) => {
-        const N = await i.sendTo(
+        const N = await i.sen꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂
           m,
           { audio: p, ptt: u, mimetype: h || (u ? "audio/ogg; codecs=opus" : "audio/mpeg") },
           T,
@@ -813,7 +824,7 @@ Updates and releases:`,
               .catch(() => {})),
           N
         );
-      }, "audio"),
+      }, "audio"),꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂
       doc: s(
         (p, u, h = "application/octet-stream", N = {}) =>
           i.sendTo(m, decorateOutgoing({ document: p, fileName: u, mimetype: h, caption: N.caption, ...N }), T),

@@ -1,4 +1,4 @@
-# TREVIX XD — architecture
+# ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ — architecture
 
 ## 1. Design goals
 

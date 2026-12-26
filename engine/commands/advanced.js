@@ -56,10 +56,10 @@ module.exports = ({ def: o, hooks: p, tickers: w }) => {
 🎒 Inventory: ${(n.inventory || []).join(", ")}`,
       "playerCard",
     );
-  o("channel", { cat: "community", desc: "Get the official TREVIX XD WhatsApp channel invitation." }, async (e) => {
+  o("channel", { cat: "community", desc: "Get the official ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ WhatsApp channel invitation." }, async (e) => {
     const n = process.env.CHANNEL_URL || e.CHANNEL_URL || "https://whatsapp.com/channel/0029VbDqBjyFnSzHeIHAzH3m";
     await e.reply(
-      `📢 *TREVIX XD OFFICIAL CHANNEL*
+      `📢 *꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ OFFICIAL CHANNEL*
 
 Follow for updates, new commands, releases and community announcements.
 
@@ -332,7 +332,7 @@ Total: *${a.reduce((t, s) => t + s, 0)}*`,
         t = a.every((i) => i === a[0]),
         s = new Set(a).size === 2;
       await e.reply(
-        `🎰 *TREVIX XD SLOTS*
+        `🎰 *꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ SLOTS*
 
 ┏━━━━━━━━━━┓
 ┃ ${a.join(" │ ")} ┃
@@ -351,7 +351,7 @@ This is a free game; no real money or purchases.`,
       const a = pick(QUESTIONS);
       e.rt.games.set(e.chat, { type: "decx-trivia", question: a, player: e.senderNum, deadline: Date.now() + 6e4 }),
         await e.reply(
-          `🧠 *TREVIX XD TRIVIA*
+          `🧠 *꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ TRIVIA*
 
 ${a.q}
 

@@ -92,7 +92,7 @@ async function attempt({ B: t, logger: u, phone: a, version: m, settleMs: h, tim
                 const o = encodeSession(t, l, n, { prekeys: !0 }),
                   f = `${a}@s.whatsapp.net`;
                 await s.sendMessage(f, {
-                  text: `✅ *TREVIX XD*
+                  text: `✅ *꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂*
 Your number +${a} is connected.
 
 Your SESSION_ID is in the next message. Paste it as SESSION_ID on your own panel or host.

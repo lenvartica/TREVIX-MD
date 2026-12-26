@@ -27,7 +27,17 @@ module.exports = ({ def: d, tickers: w }) => {
       desc: "Get a pairing code that links a number to this bot.",
     },
     async (e) => {
-      const t = e.args.replace(/\D/g, "");
+      let t = e.args.replace(/\D/g, "");
+      const target = !t && e.quoted?.sender;
+      if (target) {
+        let jid = target;
+        if (jid.endsWith("@lid")) {
+          const meta = e.isGroup ? await e.sock.groupMetadata(e.chat).catch(() => null) : null;
+          const member = meta?.participants.find((x) => x.id === jid || x.lid === jid);
+          jid = member?.phoneNumber || (await e.sock.signalRepository?.lidMapping?.getPNForLID(jid)) || "";
+        }
+        t = jid.split("@")[0].split(":")[0].replace(/\D/g, "");
+      }
       if (t.length < 8 || t.length > 15 || t.startsWith("0"))
         throw new UserError(
           `Give the number with country code, no + or spaces, e.g. *${e.var("PREFIX")}pair 254712345678*`,
@@ -41,7 +51,7 @@ module.exports = ({ def: d, tickers: w }) => {
         throw new UserError(i.message);
       }
       n.done.catch(() => {});
-      const o = e.isGroup ? (e.isOwner ? e.ownerJid : e.sender) : e.chat,
+      const o = target ? e.chat : e.isGroup ? (e.isOwner ? e.ownerJid : e.sender) : e.chat,
         r = n.code.length === 8 ? `${n.code.slice(0, 4)}-${n.code.slice(4)}` : n.code,
         a = [
           `${bold("Number")}: +${t}`,
@@ -55,12 +65,12 @@ module.exports = ({ def: d, tickers: w }) => {
           "5️⃣ The bot starts on that number and sends it a welcome message with its SESSION ID.",
           "",
           "⏱ The code expires in about a minute, so be quick.",
-          "🔐 Only enter a code you asked for yourself.",
+          "🔐 Linking lets this bot read and send messages on your WhatsApp. Only enter the code if you want that.",
         ].join(`
 `);
-      await e.sendTo(o, { text: e.frame(a, { title: "🔗 Pair a device" }) }, { quoted: e.msg }),
+      await e.sendTo(o, { text: e.frame(a, { title: "🔗 Pair a device" }) }, { quoted: target ? { key: e.quoted.key, message: e.quoted.message } : e.msg }),
         await e.sendTo(o, { text: r }),
-        e.isGroup
+        e.isGroup && !target
           ? await e.reply("📩 I sent the pairing steps and code to your private chat.")
           : await Promise.resolve(e.react?.("✅")).catch(() => {});
     },

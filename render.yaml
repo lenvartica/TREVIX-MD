@@ -1,4 +1,4 @@
-# TREVIX XD — Render Blueprint: one web service + one Render PostgreSQL database.
+# ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ — Render Blueprint: one web service + one Render PostgreSQL database.
 # Render → New → Blueprint → pick this repository → Apply.
 services:
   - type: web

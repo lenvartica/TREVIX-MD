@@ -1,4 +1,4 @@
-# TREVIX XD Changelog
+# ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ Changelog
 
 ## VERSION 1.2.0 — Super update
 

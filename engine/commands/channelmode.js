@@ -45,7 +45,7 @@ Change it: *${e.var("PREFIX")}forwardmode on* or *off*.`,
 ${bold("JID")}: ${n.jid}`
               : "⚠️ The channel could not be detected. Set it with *" +
                   e.var("PREFIX") +
-                  "setchannel 1203630xxxxxxxxxx@newsletter TREVIX XD*.",
+                  "setchannel 1203630xxxxxxxxxx@newsletter ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂*.",
             { title: "Forward channel" },
           );
         }
@@ -69,7 +69,7 @@ ${n.jid}`
           (n.CHANNEL_JID = a), r.length && (n.CHANNEL_NAME = r.join(" "));
         }),
           e.resetChannel(),
-          await e.reply(`✅ Forward channel saved: *${r.join(" ") || "TREVIX XD"}*`, { title: "Forward channel" });
+          await e.reply(`✅ Forward channel saved: *${r.join(" ") || "꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂"}*`, { title: "Forward channel" });
       },
     ),
     s(

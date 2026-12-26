@@ -2,7 +2,7 @@
   "name": "trevix-xd",
   "version": "1.2.0",
   "private": true,
-  "description": "TREVIX XD — multi-session WhatsApp bot by DECAN KONNECT.",
+  "description": "꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂ — multi-session WhatsApp bot by DECAN KONNECT.",
   "license": "UNLICENSED",
   "type": "module",
   "main": "src/index.js",

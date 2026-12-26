@@ -8,7 +8,7 @@ export default {
     cooldown: 30,
     async handler(ctx) {
         await ctx.reply(
-            '🛑 *Shutting down TREVIX XD*\n' +
+            '🛑 *Shutting down ꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂*\n' +
                 'The worker will exit after flushing authentication state.\n' +
                 'Restart it from the Render dashboard.'
         );
