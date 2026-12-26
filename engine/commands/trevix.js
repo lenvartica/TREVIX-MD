@@ -37,17 +37,27 @@ async function flushPacks(e) {
     const channel = await e.channelInfo();
     if (!channel?.jid) throw new Error("channel not found");
     const rows = await repo.unsentStickers(e.sid);
-    let current = 0;
-    for (const row of rows) {
-      const name = `Trevix XD Pack #${row.pack}`;
-      if (row.pack !== current) {
-        current = row.pack;
-        await e.sendTo(channel.jid, { text: `🎴 ${bold(name)} — ${PACK_SIZE} stickers` });
+    const packs = new Map();
+    for (const row of rows) packs.set(row.pack, [...(packs.get(row.pack) ?? []), row]);
+    for (const [number, items] of packs) {
+      const name = `Trevix XD Pack #${number}`;
+      const content = {
+        stickerPack: {
+          name,
+          publisher: "TREVIX XD",
+          cover: items[0].data,
+          stickers: items.map((item) => ({ data: item.data })),
+        },
+      };
+      try {
+        await e.sendTo(channel.jid, content);
+      } catch (error) {
+        // Channels may refuse packs: deliver it to the owner's own chat instead.
+        e.logger.warn({ error: error.message }, "Channel refused the sticker pack, sending it to the linked number");
+        await e.sendTo(`${e.phone}@s.whatsapp.net`, content);
       }
-      const sticker = await U.withExif(row.data, name, "TREVIX XD").catch(() => row.data);
-      await e.sendTo(channel.jid, { sticker });
-      await repo.markStickerSent(row.id);
-      done++;
+      for (const item of items) await repo.markStickerSent(item.id);
+      done += items.length;
       await sleep(Number(process.env.STICKER_DELAY_MS ?? 1500));
     }
   } finally {
