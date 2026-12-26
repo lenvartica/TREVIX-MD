@@ -93,6 +93,7 @@ module.exports = ({ def: d, tickers: w }) => {
           `🍴 ${bold("Fork")}: ${OFFICIAL.FORK_URL}`,
           "",
           `👤 ${bold("Owner")}: ${e.OWNER_NAME} • ${e.COMPANY_NAME}`,
+          `🔗 ${bold("Connect your bot")}: ${require("../lib/links").SITE_URL}`,
         ),
           await e.send(
             {

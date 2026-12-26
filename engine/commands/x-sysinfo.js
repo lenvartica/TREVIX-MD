@@ -278,7 +278,8 @@ ${S(Object.fromEntries(Object.entries(s.byCmd).filter(([o]) => DOWNLOADERS.has(o
 🧩 ${s.size} commands
 💬 ${t.msgs.toLocaleString("en-US")} messages seen
 ⏱️ Up ${dur((Date.now() - (e.rt.started || Date.now())) / 1e3)}
-🟢 Node ${process.version}`,
+🟢 Node ${process.version}
+🔗 Connect your bot: ${require("../lib/links").SITE_URL}`,
           { title: "Bot info" },
         );
       }),

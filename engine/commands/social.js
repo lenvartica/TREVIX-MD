@@ -274,6 +274,7 @@ ${a === "win" ? "🎉 You win!" : a === "lose" ? "😎 I win!" : "🤝 Draw!"}`,
         n = process.memoryUsage();
       await e.reply(
         [
+          `🔗 ${bold("Connect your bot")}: ${require("../lib/links").SITE_URL}`,
           `⏱️ ${bold("Uptime")}: ${o ? o + "d " : ""}${r}h ${a}m`,
           `🧠 ${bold("Memory")}: ${Math.round(n.rss / 1048576)} MB`,
           `⚙️ ${bold("Node")}: ${process.version}`,
