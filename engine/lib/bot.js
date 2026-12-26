@@ -325,7 +325,7 @@ ${o}
     name: "Channel",
     wrap: s(
       (n, t, o) => `📢 ━━━〔 ${n} 〕━━━ 📢
-꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂
+
 ${
   t
     ? `✨ ${bold(t)}
@@ -805,7 +805,7 @@ function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
         "video",
       ),
       audio: s(async (p, u = !1, h) => {
-        const N = await i.sen꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂
+        const N = await i.sendTo(
           m,
           { audio: p, ptt: u, mimetype: h || (u ? "audio/ogg; codecs=opus" : "audio/mpeg") },
           T,
@@ -824,7 +824,7 @@ Updates and releases:`,
               .catch(() => {})),
           N
         );
-      }, "audio"),꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂
+      }, "audio"),
       doc: s(
         (p, u, h = "application/octet-stream", N = {}) =>
           i.sendTo(m, decorateOutgoing({ document: p, fileName: u, mimetype: h, caption: N.caption, ...N }), T),
