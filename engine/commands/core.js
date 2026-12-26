@@ -642,6 +642,23 @@ _Details:_ *${t}help <command>*
 ${w}`)
           : e.reply(`No menu section matches *${u}*. See *${t}menu list*.`);
       }
+      if (u !== "all" && u !== "full") {
+        // Short card: wide picture, a few lines, one button.
+        const image = fs.readFileSync(path.join(__dirname, "..", "assets", "menu-wide.jpg")),
+          body = `👋 Hey *${e.name || e.senderNum}*\n\n╭─〔 *TREVIX XD* 〕\n│ *Commands:* ${v}\n│ *Version:* ${l}\n│ *Prefix:* ${t}\n│ *Uptime:* ${O}\n╰──────────\n\n*${t}menu all* — full list\n*${t}menu list* — sections`,
+          rows = c.slice(0, 40).map(([o, i], d) => ({ title: S(o).slice(0, 24), description: `${i.length} commands`, id: `cmd:menu ${d + 1}` }));
+        // The card goes through e.send so it keeps the forwarded channel header.
+        // The button follows on its own: forward headers stop many phones drawing buttons.
+        await e.send({ image, caption: body, noFrame: !0 }, { quoted: e.msg });
+        if (String(e.var("BUTTON_MENUS") ?? "on").toLowerCase() !== "off" && typeof e.sendInteractive == "function")
+          await e
+            .sendInteractive({
+              body: "👇 Tap to pick a category",
+              buttons: [{ name: "single_select", buttonParamsJson: JSON.stringify({ title: "Browse categories", sections: [{ title: "Categories", rows }] }) }],
+            })
+            .catch((error) => e.logger?.warn?.({ error: error?.message }, "Menu button failed"));
+        return;
+      }
       const T = new Set([...a.values()].filter((o) => o.cat && o.since === l).map((o) => o.name)).size,
         N = `┏❒ 👑 ✦ 𝐓𝐑𝐄𝐕𝐈𝐗 𝐗𝐃 ✦ 👑 ❒
 _Building a smarter WhatsApp experience._
