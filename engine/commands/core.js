@@ -642,31 +642,22 @@ _Details:_ *${t}help <command>*
 ${w}`)
           : e.reply(`No menu section matches *${u}*. See *${t}menu list*.`);
       }
-      const T = new Set([...a.values()].filter((o) => o.cat && o.since === l).map((o) => o.name)).size,
-        N = `┏❒ 👑 ✦ 𝐓𝐑𝐄𝐕𝐈𝐗 𝐗𝐃 ✦ 👑 ❒
-_Building a smarter WhatsApp experience._
-┃
-┃ *Usᴇʀ:* ${e.name || e.senderNum}
-┃ *Oᴡɴᴇʀ:* ${e.OWNER_NAME}
-┃ *Mᴏᴅᴇ:* ${String(e.var("MODE") || "PUBLIC").toUpperCase()}
-┃ *Hᴏsᴛ:* ${M}
-┃ *Pʀᴇғɪx:* [ ${t} ]
-┃ *Cᴏᴍᴍᴀɴᴅs:* ${v}
-┃ *Vᴇʀsɪᴏɴ:* ${l}
-┃ *Rᴀᴍ:* ${progressBar(C)}
-┃ *Uᴘᴛɪᴍᴇ:* ${O}
-┃
-┗❒
-╭━━〔 *${h("⚜️ Status", r)}* 〕
-│ *👤 User      :* ${e.name || e.senderNum}
-│ *🕰️ Time      :* ${y.time}:${y.s}
-│ *📅 Date      :* ${y.date}
-│ *✨ New       :* ${T} commands in v${l} → *${t}menu new*
-│ *📚 Sections  :* *${t}menu list*  •  *${t}menu <name>*
-╰━━━━━━━━━━━━━━━━━━
-${c.map(([o, i]) => b(t, r, o, i)).join(`
-`)}
-${w}`;
+      // Compact full menu: a short header, then every command under its section.
+      const listed = new Set(c.flatMap(([, i]) => i)),
+        other = [...new Set([...a.values()].filter((o) => o.cat && !listed.has(o.name)).map((o) => o.name))].sort(),
+        all = other.length ? [...c, ["📦 More", other]] : c,
+        N = `╭─❒ *𝕿𝖗𝖊𝖛𝖎𝖝 𝕸𝕯*
+│ *Prefix:* [ ${t} ]
+│ *Owner:* ${e.OWNER_NAME}
+│ *Mode:* ${String(e.var("MODE") || "PUBLIC").toUpperCase()}
+│ *Host:* ${String(M).split(" ")[0]}
+│ *Uptime:* ${O}
+│ *Version:* ${l}
+│ *RAM:* ${Math.round(C)}%
+│ *Commands:* ${v}
+╰─────────
+
+${all.map(([o, i]) => `╭─❒ *${h(o, r)}*\n${i.map((f) => `│◈ ${f}`).join("\n")}\n╰─────────`).join("\n")}`;
       const art = path.join(__dirname, "..", "assets", "menu.jpg");
       await e.send({ image: fs.readFileSync(art), caption: N, noFrame: !0 }, { quoted: e.msg });
     },
