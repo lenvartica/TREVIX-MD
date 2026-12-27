@@ -5,21 +5,34 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { PairingError } from './pairing-service.js';
 import { createAdmin } from './admin.js';
+import { checkGithub } from './github.js';
 import { uptimeStrip } from '../monitoring/history.js';
 
 const require = createRequire(import.meta.url);
 const { CHANNEL_URL, GROUP_URL } = require('../../engine/lib/links.js');
 
+const { REPO } = require('../../engine/lib/repo.js');
 const [RELEASE] = require('../../engine/lib/changelog.js');
 const read = (name) => readFileSync(new URL(name, import.meta.url), 'utf8');
-const ADMIN = read('./admin.html');
-const PAGE = read('./page.html')
+const FX = read('./fx.js');
+const withFx = (html) => html.replace('</body>', '<script src="/fx.js"></script>\n</body>');
+const ADMIN = withFx(read('./admin.html'));
+const PAGE = withFx(read('./page.html'))
     .replaceAll('{{VERSION}}', RELEASE.version)
     .replaceAll('{{CHANGES}}', RELEASE.changes.map((c) => `<li>${c.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</li>`).join(''))
     .replaceAll('{{CHANNEL_URL}}', CHANNEL_URL)
     .replaceAll('{{GROUP_URL}}', GROUP_URL);
 const asset = (name) => readFileSync(new URL(`../../engine/assets/${name}`, import.meta.url));
+// Optional screenshots for the linking guide.
+const guide = [1, 2, 3].flatMap((n) => {
+    try {
+        return [[`/guide/step${n}.jpg`, [readFileSync(new URL(`./guide/step${n}.jpg`, import.meta.url)), 'image/jpeg']]];
+    } catch {
+        return [];
+    }
+});
 const IMAGES = {
+    ...Object.fromEntries(guide),
     '/logo.jpg': [asset('logo.jpg'), 'image/jpeg'],
     '/og.jpg': [asset('og.jpg'), 'image/jpeg'],
     '/icon.png': [asset('icon.png'), 'image/png']
@@ -90,6 +103,15 @@ export async function startWebServer({ port, logger, host = '0.0.0.0' }) {
             if (req.method === 'POST' && path === '/api/admin/action') return send(res, 200, await admin.action(app, await readJson(req)));
         }
         if (IMAGES[path]) return send(res, 200, ...IMAGES[path]);
+        if (path === '/fx.js') return send(res, 200, FX, 'text/javascript');
+        if (path === '/api/info') {
+            const site = process.env.SITE_URL || 'https://decankonnect.co.ke';
+            return send(res, 200, { repo: REPO, site, email: process.env.SUPPORT_EMAIL || '', channel: CHANNEL_URL, group: GROUP_URL });
+        }
+        if (path === '/api/github') {
+            const user = new URL(req.url, 'http://x').searchParams.get('user') ?? '';
+            return send(res, 200, await checkGithub(user, REPO));
+        }
         if (path === '/api/uptime') {
             return send(res, 200, { slots: app ? uptimeStrip(await app.repository.metricSamples(24)) : [] });
         }

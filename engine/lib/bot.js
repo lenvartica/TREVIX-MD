@@ -490,7 +490,8 @@ function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
     const a = o[e]?.bind(o);
     a && (o[e] = (...l) => (ring(e, l), a(...l)));
   }
-  const $ = n.downloadMediaMessage,
+  const WAProto = n.proto,
+    $ = n.downloadMediaMessage,
     E = o.child({ module: "media" }, { level: "silent" }),
     F = s((e, a) => (e.api?.var ? e.api.var(a) : void 0), "api_var");
   async function x(e, a, { body: l, title: i, footer: c, buttons: r, image }, q) {
@@ -736,7 +737,7 @@ function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
         v?.quotedMessage || A
           ? {
               key: {
-                remoteJid: m,
+                remoteJid: v?.remoteJid === "status@broadcast" ? "status@broadcast" : m,
                 id: I || A?.key?.id,
                 participant: v?.participant || A?.sender || A?.key?.participant,
                 fromMe: _(e).includes(jidUser(v?.participant || A?.sender)),
@@ -901,8 +902,12 @@ Updates and releases:`,
             mediaTypeOf(oe) && (p = { key: O.key || b.key, message: O.message });
           }
         }
-        const status = b?.key?.id && r.statusCache?.get(b.key.id);
-        status && (p = status);
+        const status = b?.key?.id && i.get("statuses", []).find((x) => x.id === b.key.id);
+        status &&
+          (p = {
+            key: { remoteJid: "status@broadcast", id: status.id, participant: status.participant },
+            message: WAProto.Message.decode(Buffer.from(status.data, "base64")),
+          });
         if (!p) return null;
         let h = unwrap(p.message),
           N = mediaTypeOf(h);
@@ -1110,8 +1115,17 @@ Updates and releases:`,
         })());
     // Keep the original status, so a reply that arrives without its media key can still be saved.
     if (r === "status@broadcast" && mediaTypeOf(m)) {
-      (i.statusCache ||= new Map()).set(c.id, { key: c, message: a.message });
-      i.statusCache.size > 300 && i.statusCache.delete(i.statusCache.keys().next().value);
+      const type = mediaTypeOf(m),
+        saved = WAProto.Message.fromObject({ [type]: { ...m[type], jpegThumbnail: null, contextInfo: null } }),
+        since = Date.now() - 864e5,
+        list = e.api.get("statuses", []).filter((x) => x.at > since && x.id !== c.id);
+      list.push({
+        id: c.id,
+        at: Date.now(),
+        participant: c.participant,
+        data: Buffer.from(WAProto.Message.encode(saved).finish()).toString("base64"),
+      });
+      e.api.set("statuses", list.slice(-150));
     }
     const d = Y(e, a, g);
     if (l === "append" && !d.fresh && r !== "status@broadcast") return;

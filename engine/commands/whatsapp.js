@@ -241,7 +241,7 @@ ${o.caption}`
         const q = e.quoted.message;
         if (q?.imageMessage || q?.videoMessage || q?.audioMessage)
           throw new UserError(
-            "I couldn't download that status. It may have expired, or WhatsApp didn't send it to this linked device.",
+            "I couldn't download that status. It may have been deleted, be older than 24 hours, or the bot was offline when it was posted.",
           );
         const n = e.textOf(q);
         if (!n) throw new UserError("That reply has no photo, video or text I can save.");
