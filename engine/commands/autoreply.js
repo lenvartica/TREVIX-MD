@@ -66,7 +66,7 @@ Add one: *${r.var("PREFIX")}${e} hello: Hi there!*`,
   f.push({
     name: "autoreply",
     run: i(async (e) => {
-      if (e.fromMe || !e.fresh || !e.text || e.text.startsWith(e.prefix || ".") || e.chat === "status@broadcast")
+      if (e.fromMe || !e.fresh || !e.text || e.isCmdText() || e.chat === "status@broadcast")
         return !1;
       const t = e.get("filters", null);
       if (!t) return !1;

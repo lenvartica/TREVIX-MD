@@ -49,11 +49,16 @@ Example: *${r(e)}menu*`,
         cat: "vars",
         owner: !0,
         core: !0,
-        usage: "setprefix <symbol>",
-        desc: "Change the command prefix (1 to 3 symbols, for example . ! #).",
+        usage: "setprefix <symbol|none>",
+        desc: "Change the command prefix (1 to 3 symbols, or none).",
       },
       async (e) => {
         const n = e.argv[0];
+        if (/^none$/i.test(n || ""))
+          return (
+            l(e, "PREFIX", "none"),
+            e.reply("✅ Prefix removed. Type commands directly, e.g. *menu*.\nNote: a chat message starting with a command word will now run it.\nUndo with *setprefix .*", { title: "Prefix" })
+          );
         if (!n || n.length > 3 || /[\p{L}\p{N}\s]/u.test(n))
           throw new UserError(`Use 1 to 3 symbols, for example *${r(e)}setprefix !*`);
         l(e, "PREFIX", n),

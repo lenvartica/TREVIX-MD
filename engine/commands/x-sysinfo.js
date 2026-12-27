@@ -89,7 +89,7 @@ c(loopLag, "loopLag"),
             t = (s.usage ||= { msgs: 0, cmds: 0, recent: [], users: null, dirty: !1, flushed: 0 });
           t.users || (t.users = e.get("usage:users", {}));
           const o = String(e.text || ""),
-            a = e.prefix || ".",
+            a = e.prefix ?? ".",
             l =
               o.startsWith(a) && /^[a-z0-9]/i.test(o.slice(a.length))
                 ? o.slice(a.length).split(/\s+/)[0].toLowerCase()

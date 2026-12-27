@@ -209,7 +209,7 @@ const hhmm = u(
   );
 (module.exports = ({ def: l }) => {
   const o = u((e, t, a) => l(e, { since: SINCE, ...t }, a), "D"),
-    r = u((e) => e.var("PREFIX") || ".", "P"),
+    r = u((e) => e.var("PREFIX") ?? ".", "P"),
     i = u((e) => e.var("CURRENCY") || "KES", "cur"),
     d = u((e) => String(e.input() || "").trim(), "text"),
     h = u(

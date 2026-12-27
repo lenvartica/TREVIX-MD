@@ -63,6 +63,9 @@ module.exports = ({ def: u, hooks: y, events: b, tickers: j }) => {
       desc: "Add people to the group by phone number (with country code).",
     },
     async (e) => {
+      const q = e.quoted?.message && e.unwrap(e.quoted.message);
+      if (!e.args.trim() && q && (q.contactMessage || q.contactsArrayMessage || q.documentMessage))
+        return require("./index").registry.get("addvcf").run(e);
       const n = e.args
         .split(/[\s,]+/)
         .map((t) => t.replace(/\D/g, ""))

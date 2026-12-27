@@ -82,7 +82,9 @@ async function sendPanel(e, list) {
         name: "single_select",
         buttonParamsJson: JSON.stringify({
           title: "⚙️ Change settings",
-          sections: [section("Bot (owner)", "owner"), section("This group", "group")].filter((s) => s.rows.length),
+          sections: [
+            { title: "More", rows: [{ title: "🛠️ Bot Setup", description: "Prefix, mode, buttons, thumbnail", id: "cmd:botsettings" }, { title: "🏠 Main Menu", description: "Back to the menu", id: "cmd:menu" }] },
+            section("Bot (owner)", "owner"), section("This group", "group")].filter((s) => s.rows.length),
         }),
       },
     ],

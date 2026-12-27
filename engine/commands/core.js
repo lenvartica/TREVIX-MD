@@ -588,7 +588,7 @@ ${n.map((s) => `│ ◈ *${e}${s}*`).join(`
       desc: "Show the command menu.",
     },
     async (e) => {
-      const t = e.var("PREFIX") || ".",
+      const t = e.var("PREFIX") ?? ".",
         { registry: a, categories: n, CATEGORY_ORDER: s } = g(),
         l = require("../package.json").version,
         r = k(e),
@@ -656,7 +656,7 @@ _Building a smarter WhatsApp experience._
 ┃ *Oᴡɴᴇʀ:* ${e.OWNER_NAME}
 ┃ *Mᴏᴅᴇ:* ${String(e.var("MODE") || "PUBLIC").toUpperCase()}
 ┃ *Hᴏꜱᴛ:* ${M}
-┃ *Pʀᴇꜰɪx:* [ ${t} ]
+┃ *Pʀᴇꜰɪx:* [ ${t || "none"} ]
 ┃ *Cᴏᴍᴍᴀɴᴅꜱ:* ${v}
 ┃ *Vᴇʀꜱɪᴏɴ:* ${l}
 ┃ *Rᴀᴍ:* ${progressBar(C)}
@@ -680,7 +680,7 @@ _Powered by DECAN KONNECT_`;
                 name: "single_select",
                 buttonParamsJson: JSON.stringify({
                   title: "📂 Categories",
-                  sections: [{ title: "Controls", rows: [{ title: "⚙️ Settings", description: "Turn bot features on or off", id: "cmd:menu toggles" }] }, { title: "Categories", rows: c.slice(0, 40).map(([o, i], d) => ({ title: S(o).slice(0, 24), description: `${i.length} commands`, id: `cmd:menu ${d + 1}` })) }],
+                  sections: [{ title: "Controls", rows: [{ title: "⚙️ Settings", description: "Turn bot features on or off", id: "cmd:menu toggles" }, { title: "🛠️ Bot Setup", description: "Prefix, mode, buttons, thumbnail", id: "cmd:botsettings" }, { title: "⚡ Ping", description: "Check the bot speed", id: "cmd:ping" }, { title: "🍴 Fork", description: "Get your own copy of the bot", id: "cmd:fork" }] }, { title: "Categories", rows: c.slice(0, 40).map(([o, i], d) => ({ title: S(o).slice(0, 24), description: `${i.length} commands`, id: `cmd:menu ${d + 1}` })) }],
                 }),
               },
             ],
@@ -702,7 +702,7 @@ _Powered by DECAN KONNECT_`;
         desc: "Choose the font used for the menu section titles.",
       },
       async (e) => {
-        const t = e.var("PREFIX") || ".",
+        const t = e.var("PREFIX") ?? ".",
           a = (e.argv[0] || "").toLowerCase();
         if (!a || a === "list") {
           const s = k(e);

@@ -366,7 +366,7 @@ Reply with *1, 2, 3 or 4*. You have 60 seconds.`,
       name: "trevixTrivia",
       run: r(async (e) => {
         const n = e.rt.games.get(e.chat);
-        if (!n || n.type !== "decx-trivia" || !e.fresh || !e.text || e.text.startsWith(e.prefix || ".")) return !1;
+        if (!n || n.type !== "decx-trivia" || !e.fresh || !e.text || e.isCmdText()) return !1;
         if (/^(stop|cancel)$/i.test(e.text.trim()))
           return e.rt.games.delete(e.chat), await e.reply("Quiz cancelled."), !0;
         if (!/^[1-4]$/.test(e.text.trim())) return !1;

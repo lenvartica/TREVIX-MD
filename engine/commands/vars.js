@@ -5,7 +5,7 @@ var r = (o, u) => l(o, "name", { value: u, configurable: !0 });
 const { UserError, bold } = require("../lib/util"),
   VALIDATORS = {
     PREFIX: r(
-      (o) => (/^[^\sA-Za-z0-9]{1,3}$/.test(o) ? null : "PREFIX must be 1-3 symbol characters, e.g. . or ! or #"),
+      (o) => (/^([^\sA-Za-z0-9]{1,3}|none)$/.test(o) ? null : "PREFIX must be 1-3 symbol characters, e.g. . or ! or #"),
       "PREFIX",
     ),
     MODE: r((o) => (["public", "private"].includes(o) ? null : "MODE must be public or private"), "MODE"),

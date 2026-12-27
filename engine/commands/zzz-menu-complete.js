@@ -6,7 +6,7 @@ const os = require("os"),
   crypto = require("crypto"),
   { UserError, http, getJson, getText, bold, tzParts } = require("../lib/util");
 module.exports = ({ def: o, alias: d, registry: g, hooks: v }) => {
-  const n = p((e) => e.var("PREFIX") || ".", "P"),
+  const n = p((e) => e.var("PREFIX") ?? ".", "P"),
     l = p(async (e, t, a = e.args) => {
       const s = g.get(t);
       if (!s) throw new UserError(`Internal command mapping missing: ${t}`);

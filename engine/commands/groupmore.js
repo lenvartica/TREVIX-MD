@@ -130,9 +130,9 @@ ${bold(String(a.length))} waiting. Use *${g(t)}approve all* or *${g(t)}reject al
           )
             throw new UserError("That number is not waiting. See *" + g(t) + e + " list*.");
         }
-        await t.sock.groupRequestParticipantsUpdate(t.chat, u.slice(0, 50).map(l), r),
-          await t.reply(
-            `${i} ${r === "approve" ? "Approved" : "Rejected"} ${Math.min(u.length, 50)} request${u.length > 1 ? "s" : ""}.`,
+        for (let k = 0; k < u.length; k += 50) await t.sock.groupRequestParticipantsUpdate(t.chat, u.slice(k, k + 50).map(l), r);
+        await t.reply(
+            `${i} ${r === "approve" ? "Approved" : "Rejected"} ${u.length} request${u.length > 1 ? "s" : ""}.`,
             { title: "Join requests" },
           );
       },

@@ -160,7 +160,7 @@ function scoreGuess(n, c) {
 }
 m(scoreGuess, "scoreGuess"),
   (module.exports = ({ def: n, registry: c }) => {
-    const s = m((e) => e.var("PREFIX") || ".", "P"),
+    const s = m((e) => e.var("PREFIX") ?? ".", "P"),
       i = m((e, t, o) => n(e, { since: SINCE, ...t }, o), "D"),
       d = m((e) => e.var("CURRENCY") || "KES", "cur"),
       w = m((e) => String(e.input() || "").trim(), "text");

@@ -59,7 +59,7 @@ const U = require("../lib/util"),
   i.push({
     name: "xp",
     run: h(async (e) => {
-      if (!e.isGroup || e.fromMe || !e.fresh || !e.text || e.text.startsWith(e.var("PREFIX")) || !e.senderNum)
+      if (!e.isGroup || e.fromMe || !e.fresh || !e.text || e.isCmdText() || !e.senderNum)
         return !1;
       const s = (e.rt.xpLast ||= new Map()),
         o = `${e.chat}|${e.senderNum}`;

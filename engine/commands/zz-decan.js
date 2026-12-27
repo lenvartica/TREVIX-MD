@@ -12,7 +12,7 @@ module.exports = ({ def: l, registry: c }) => {
     }, "add"),
     s = p((e, t) => {
       const o = String(e.args || "").trim();
-      if (!o) throw new UserError(`Usage: *${e.prefix || "."}${t}*`);
+      if (!o) throw new UserError(`Usage: *${e.prefix ?? "."}${t}*`);
       return o;
     }, "need");
   l(
@@ -115,7 +115,7 @@ ${bold("HEX")}: #${t.map((o) => o.toString(16).padStart(2, "0")).join("")}`,
       (e) => {
         const [t, o, r = 0] = (e.argv || []).map((m) => Number(String(m).replace(/[,%]/g, "")));
         if (!(t > 0) || !Number.isInteger(o) || o < 1 || !(r >= 0))
-          throw new UserError(`Usage: *${e.prefix || "."}split 4500 3 10* (total, people, tip %)`);
+          throw new UserError(`Usage: *${e.prefix ?? "."}split 4500 3 10* (total, people, tip %)`);
         const n = t * (1 + r / 100),
           a = n / o,
           u = p((m) => m.toLocaleString("en-US", { maximumFractionDigits: 2 }), "f");

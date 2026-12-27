@@ -444,7 +444,7 @@ Send a d w s (or 4 6 8 2) • x = drop • r = restart`,
       name: "arcade",
       run: i(async (t) => {
         const r = t.rt.arcade?.get(t.chat);
-        if (!r || !t.fresh || !t.text || t.text.startsWith(t.prefix || ".") || r.owner.id !== t.senderNum) return !1;
+        if (!r || !t.fresh || !t.text || t.isCmdText() || r.owner.id !== t.senderNum) return !1;
         const u = t.text.trim(),
           y = u.toLowerCase();
         if (y === "r" && r.type !== "sokoban") {

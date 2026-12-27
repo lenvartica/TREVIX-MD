@@ -26,6 +26,25 @@ function vcard({ name, phone }) {
   return `BEGIN:VCARD\r\nVERSION:3.0\r\nFN:${safe} (TXD)\r\nTEL;TYPE=CELL;waid=${phone}:+${phone}\r\nEND:VCARD\r\n`;
 }
 
+async function exportGroup(e) {
+  if (!e.isOwner && !(await e.admin())) throw new UserError("Only group admins can export the group contacts.");
+  const meta = await e.group(true);
+  const mine = new Set(e.botIds());
+  const seen = new Map();
+  let hidden = 0;
+  for (const p of meta.participants) {
+    if (e.pids(p).some((id) => mine.has(id))) continue;
+    const jid = [p.phoneNumber, p.jid, p.id].map(String).find((j) => j.endsWith("@s.whatsapp.net"));
+    if (!jid) hidden += 1;
+    else seen.set(e.jidUser(jid), p.name || p.notify);
+  }
+  if (!seen.size) throw new UserError("WhatsApp is hiding every number in this group, so there is nothing to export.");
+  const cards = [...seen].map(([phone, name], n) => vcard({ phone, name: name || `${meta.subject} ${n + 1}` }));
+  await e.doc(Buffer.from(cards.join(""), "utf8"), `${String(meta.subject || "group").replace(/[^\p{L}\p{N} _-]/gu, "").trim() || "group"}.vcf`, "text/vcard", {
+    caption: `📇 ${seen.size} contacts from ${meta.subject}${hidden ? ` (${hidden} hidden by WhatsApp)` : ""}`,
+  });
+}
+
 const sending = new Set();
 /** Posts sealed packs to the bot's channel. The linked account must be an admin there. */
 async function flushPacks(e) {
@@ -142,8 +161,9 @@ module.exports = ({ def, hooks }) => {
 
   def(
     "vcf",
-    { since: "1.2.0", cat: "community", public: true, usage: "vcf join [name] | leave | status", desc: `Join a shared contact list. It is released to members at ${VCF_SIZE}.` },
+    { since: "1.2.0", cat: "community", public: true, usage: "vcf (in a group, admins) | vcf join [name] | leave | status", desc: `Save all group contacts as a VCF, or join a shared list released at ${VCF_SIZE}.` },
     async (e) => {
+      if (e.isGroup && /^(|all|group|export)$/i.test(e.argv[0] || "")) return exportGroup(e);
       const repo = needRepo();
       const action = (e.argv[0] || "status").toLowerCase();
       const { round, members } = await repo.vcfRound(e.sid);

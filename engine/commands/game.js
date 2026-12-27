@@ -235,7 +235,7 @@ Make real English words that START with:
       name: "games",
       run: d(async (e) => {
         const t = e.rt.games.get(e.chat);
-        if (!t || !e.fresh || !e.text || e.text.startsWith(e.prefix || ".")) return !1;
+        if (!t || !e.fresh || !e.text || e.isCmdText()) return !1;
         if (t.type === "ttt") {
           if (!/^[1-9]$/.test(e.text) || t[t.turn].id !== e.senderNum) return !1;
           const m = Number(e.text) - 1;

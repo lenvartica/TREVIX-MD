@@ -549,7 +549,7 @@ I will let people know. I switch it off when you send a message.`);
         if (e.fromMe)
           return (
             e.text &&
-              !e.text.startsWith(e.prefix || ".") &&
+              !e.isCmdText() &&
               Date.now() - t.since > 3e4 &&
               !e.rt.sent.has(e.key.id) &&
               (e.del("afk"), await e.send({ text: "👋 AFK off — welcome back!" })),
@@ -634,7 +634,7 @@ ${t}`
           e.fromMe ||
           !e.fresh ||
           !e.text ||
-          e.text.startsWith(e.prefix || ".") ||
+          e.isCmdText() ||
           !e.get("lydia", {})[e.chat] ||
           (e.isGroup &&
             !(

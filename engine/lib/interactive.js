@@ -39,7 +39,7 @@ Reply with the number of your choice.`),
 o(sendFallback, "sendFallback");
 async function sendButtons(e, { body: t, title: s, buttons: l }) {
   const n = (l || []).slice(0, 4),
-    r = e.prefix || ".",
+    r = e.prefix ?? ".",
     c = o(
       () =>
         e.reply(

@@ -36,7 +36,7 @@ module.exports = ({ def: t, hooks: a }) => {
           !e.content ||
           e.type === "protocolMessage" ||
           e.type === "reactionMessage" ||
-          e.text.startsWith(e.prefix || ".")
+          e.isCmdText()
         )
           return !1;
         const r = e.get("greet", null);

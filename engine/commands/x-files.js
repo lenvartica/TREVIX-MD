@@ -726,7 +726,7 @@ ${a.artistLinkUrl}`,
             t.type !== "x-song" ||
             !e.fresh ||
             !e.text ||
-            e.text.startsWith(e.prefix || ".") ||
+            e.isCmdText() ||
             !guessMatch(e.text, t.answer)
           )
             return !1;

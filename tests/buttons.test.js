@@ -39,7 +39,7 @@ test('one frame, pictures, settings list, song buttons and the copy button', asy
 
     const [repo] = await say('.repo');
     assert.equal(repo.body.match(/┏❒/g).length, 1);
-    assert.equal(repo.header?.image, undefined, 'no full-size picture');
+    assert.ok(repo.header?.image, 'thumbnail on button replies');
     assert.equal(sent.at(-1).options.quoted.message.locationMessage.name.length > 0, true, 'channel card on buttons');
 
     // The card is on every kind of reply, comes from the bot's own number, and is never a link thumbnail.

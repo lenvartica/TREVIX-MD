@@ -157,6 +157,29 @@ function withArt(api, content) {
   const { noArt, ...plain } = content;
   return plain;
 }
+let headerArt;
+// Picture shown above button replies. THUMBNAIL off removes it.
+function thumbnail(api) {
+  if (String(api.var("THUMBNAIL") ?? "on").toLowerCase() === "off") return null;
+  headerArt ||= require("fs").readFileSync(require("path").join(__dirname, "..", "assets", "card.jpg"));
+  return headerArt;
+}
+// A "Copy code" button for each ``` block in a reply.
+async function sendCopyButtons(e, text) {
+  if (String(e.var("BUTTON_MENUS") ?? "on").toLowerCase() === "off") return;
+  const blocks = [...String(text ?? "").matchAll(/```(?:[\w+#.-]*\n)?([\s\S]*?)```/g)].map((m) => m[1].trim()).filter(Boolean);
+  if (!blocks.length) return;
+  await e
+    .sendInteractive({
+      body: "📋 Tap to copy the code",
+      image: false,
+      buttons: blocks.slice(0, 3).map((code, n) => ({
+        name: "cta_copy",
+        buttonParamsJson: JSON.stringify({ display_text: blocks.length > 1 ? `📋 Copy code ${n + 1}` : "📋 Copy code", copy_code: code }),
+      })),
+    })
+    .catch((error) => e.logger?.warn?.({ error: error?.message }, "Copy button failed"));
+}
 function nativeFlowId(n) {
   const t = n?.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson;
   if (!t) return "";
@@ -575,7 +598,8 @@ function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
         update: s((c, r, f) => t.update(a, c, r, f), "update"),
         keys: s((c) => t.keys(a, c), "keys"),
         var(c, r) {
-          return t.get(a, "vars", {})[c] ?? DEFAULT_VARS[c] ?? r;
+          const v = t.get(a, "vars", {})[c] ?? DEFAULT_VARS[c] ?? r;
+          return c === "PREFIX" && v === "none" ? "" : v;
         },
         tz() {
           return String(i.var("TIMEZONE"));
@@ -748,6 +772,11 @@ function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
       args: "",
       argv: [],
       prefix: ".",
+      isCmdText: s(() => {
+        if (R.prefix) return String(R.text || "").startsWith(R.prefix);
+        const p = K(String(R.text || ""), "");
+        return !!p && (commands.registry.has(p.cmd) || !!i.get("aliases", {})?.[p.cmd]);
+      }, "isCmdText"),
       send: s((p = {}, u) => {
         const h = { ...p };
         return (
@@ -764,13 +793,17 @@ function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
           x(
             e,
             to || m,
-            { body: styled(i, p), title: u, footer: h || FOOTER, buttons: N, image: image || null },
+            { body: styled(i, p), title: u, footer: h || FOOTER, buttons: N, image: image === false ? null : image || thumbnail(i) },
             channelCard(i) ? { quoted: channelCard(i) } : !to || to === m ? T : void 0,
           ),
         "sendInteractive",
       ),
       reply: s(
-        (p, u = {}) => i.sendTo(m, withArt(i, decorateOutgoing({ text: i.frame(p, u.title), contextInfo: adContext(u.large) })), T),
+        async (p, u = {}) => {
+          const sent = await i.sendTo(m, withArt(i, decorateOutgoing({ text: i.frame(p, u.title), contextInfo: adContext(u.large) })), T);
+          await sendCopyButtons(R, p);
+          return sent;
+        },
         "reply",
       ),
       plain: s((p, u = {}) => i.sendTo(m, decorateOutgoing({ text: p, noAd: !0, ...u }), T), "plain"),
@@ -918,9 +951,11 @@ Updates and releases:`,
   s(Y, "buildCtx");
   function K(e, a) {
     const l = e.trim();
-    if (!l || !a.includes(l[0])) return null;
+    // With no prefix set, a leading "." still works so nobody gets locked out of habit.
+    const used = a ? (l.startsWith(a) ? a : null) : l.startsWith(".") ? "." : "";
+    if (!l || used === null) return null;
     const i = l
-      .slice(1)
+      .slice(used.length)
       .trim()
       .match(/^(\S+)\s*([\s\S]*)$/);
     return i ? { cmd: i[1].toLowerCase(), args: i[2].trim() } : null;
@@ -1071,7 +1106,7 @@ Updates and releases:`,
         })());
     const d = Y(e, a, g);
     if (l === "append" && !d.fresh && r !== "status@broadcast") return;
-    d.prefix = String(d.var("PREFIX") || ".");
+    d.prefix = String(d.var("PREFIX") ?? ".");
     for (const w of commandHooks)
       try {
         if (await w.run(d)) return;
@@ -1094,7 +1129,7 @@ Updates and releases:`,
     if (d.fresh && !d.fromMe && r !== "status@broadcast") activity.message();
     if (!d.fresh || r === "status@broadcast" || !g) return;
     let y = g;
-    if (m?.interactiveResponseMessage) {
+    if (m?.interactiveResponseMessage || m?.buttonsResponseMessage || m?.listResponseMessage || m?.templateButtonReplyMessage) {
       o.info(
         { sessionId: e.sessionId, chatType: d.isGroup ? "group" : "private", reason: String(g).slice(0, 60) },
         "Button tap received",

@@ -915,7 +915,7 @@ First correct answer wins (45 seconds).`,
           !["x-hang", "x-math", "x-scr"].includes(t.type) ||
           !e.fresh ||
           !e.text ||
-          e.text.startsWith(e.prefix || ".")
+          e.isCmdText()
         )
           return !1;
         const n = e.text.trim().toLowerCase();
