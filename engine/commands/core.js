@@ -643,8 +643,10 @@ ${w}`)
           : e.reply(`No menu section matches *${u}*. See *${t}menu list*.`);
       }
       // Compact full menu: a short header, then every command under its section.
-      const listed = new Set(c.flatMap(([, i]) => i)),
-        other = [...new Set([...a.values()].filter((o) => o.cat && !listed.has(o.name)).map((o) => o.name))].sort(),
+      const off = new Set(e.get("disabled", [])),
+        offCats = new Set(e.get("disabledCats", [])),
+        listed = new Set(c.flatMap(([, i]) => i)),
+        other = [...new Set([...a.values()].filter((o) => o.cat && !listed.has(o.name) && !off.has(o.name) && !offCats.has(o.cat)).map((o) => o.name))].sort(),
         all = other.length ? [...c, ["📦 More", other]] : c,
         N = `╭─❒ *𝕿𝖗𝖊𝖛𝖎𝖝 𝕸𝕯*
 │ *Prefix:* [ ${t} ]
@@ -657,18 +659,29 @@ ${w}`)
 │ *Commands:* ${v}
 ╰─────────
 
-${all.map(([o, i]) => `╭─❒ *${h(o, r)}*\n${i.map((f) => `│◈ ${f}`).join("\n")}\n╰─────────`).join("\n")}`;
+${all.map(([o, i]) => `╭─❒ *${h(o, r)}*\n${i.map((f) => `│ ◈ ${t}${f}`).join("\n")}\n╰─────────`).join("\n")}
+
+_Powered by DECAN KONNECT_`;
       const art = path.join(__dirname, "..", "assets", "menu.jpg");
-      // A small thumbnail card: a full picture stretches the bubble to full width.
-      const externalAdReply = {
-        title: "Trevix MD",
-        body: `v${l}`,
-        thumbnail: fs.readFileSync(art),
-        mediaType: 1,
-        renderLargerThumbnail: !1,
-        sourceUrl: require("../lib/links").CHANNEL_URL,
-      };
-      await e.send({ text: N, contextInfo: { externalAdReply }, noArt: !0, noFrame: !0 }, { quoted: e.msg });
+      // 16:9 picture and the whole list in one forwarded message.
+      let image;
+      try {
+        image = await require("sharp")(fs.readFileSync(art))
+          .rotate()
+          .resize(960, 540, { fit: "cover", position: require("sharp").strategy.attention })
+          .jpeg({ quality: 86, mozjpeg: !0 })
+          .toBuffer();
+      } catch (error) {
+        e.logger?.warn?.({ error: error?.message }, "Menu picture failed, sending text");
+        return void (await e.send({ text: N, noArt: !0, noFrame: !0 }, { quoted: e.msg }));
+      }
+      // Past WhatsApp's text limit, keep the header on the picture and send the list after it.
+      if (N.length > 6e4) {
+        const cut = N.indexOf("╭─❒", 1);
+        await e.send({ image, caption: N.slice(0, cut), noFrame: !0 }, { quoted: e.msg });
+        return void (await e.send({ text: N.slice(cut), noArt: !0, noFrame: !0 }));
+      }
+      await e.send({ image, caption: N, noFrame: !0 }, { quoted: e.msg });
     },
   ),
     p(
