@@ -174,3 +174,27 @@ test('slow mode, daily hours, activity tags, thumbnail and group panel', async (
     await h.say('.setthumb reset');
     assert.equal(h.store.get(null, 'thumb'), undefined);
 });
+
+test('vv opens a quoted view-once that has its media key, and explains a missing one only once', async () => {
+    const h = harness();
+    const empty = { viewOnceMessageV2: { message: { imageMessage: { viewOnce: true } } } };
+    assert.match(json(await h.say('.vv', empty)), /can't open this one/);
+    for (const command of ['.vv', '.vv2']) {
+        const again = await h.say(command, empty);
+        assert.doesNotMatch(json(again), /can't open/);
+        assert.ok(again.some((c) => c.react?.text === '❌'));
+    }
+    // Stand in for the network download: a reply that carries the key is sent on.
+    const fake = createBot({ baileys: { ...baileys, downloadMediaMessage: async () => Buffer.from('photo') }, store: h.store, logger: log });
+    const out = [];
+    let listener;
+    const entry = {
+        sessionId: 's2', phone: ME, rt: fake.newRuntime(),
+        socket: { user: { id: `${ME}@s.whatsapp.net` }, ev: { on: (n, fn) => n === 'messages.upsert' && (listener ||= fn) }, sendMessage: async (j, c) => (out.push(c), { key: { id: `o${out.length}` } }) }
+    };
+    fake.attach(entry);
+    for (const [i, command] of ['.vv', '.vv2'].entries()) {
+        await listener({ type: 'notify', messages: [{ key: { remoteJid: GROUP, id: `v${i}`, fromMe: true }, messageTimestamp: Math.floor(Date.now() / 1000), message: { extendedTextMessage: { text: command, contextInfo: { stanzaId: `q${i}`, participant: '254711111111@s.whatsapp.net', quotedMessage: { viewOnceMessageV2: { message: { imageMessage: { viewOnce: true, mediaKey: Buffer.alloc(32), directPath: '/x' } } } } } } } }] });
+    }
+    assert.equal(out.filter((c) => c.image).length, 2);
+});

@@ -5,54 +5,22 @@ var d = (s, c) => F(s, "name", { value: c, configurable: !0 });
 const U = require("../lib/util"),
   { UserError, bold } = U,
   { STATUS_EMOJIS } = require("../lib/dashboard-automations"),
+  REPEAT_MS = 10 * 60_000,
+  // Returns the media, or null when it cannot be had. The failure is explained once per chat, not on every try.
   viewOnceMedia = d(async (s) => {
-    const c = s.quoted?.key?.id;
-    if (c && s.rt?.voCache?.has(c)) return s.rt.voCache.get(c);
+    const id = s.quoted?.key?.id;
+    if (id && s.rt?.voCache?.has(id)) return s.rt.voCache.get(id);
     try {
-      const l = await s.media();
-      if (l && ["image", "video", "audio"].includes(l.kind)) return l;
-    } catch (l) {
-      s.logger?.debug?.({ error: l?.message, quotedId: c }, "ctx.media() for view-once deferred to cache fallback");
+      const found = await s.media();
+      if (found && ["image", "video", "audio"].includes(found.kind)) return found;
+    } catch (error) {
+      s.logger?.warn?.({ error: error?.message, quotedId: id }, "View-once download failed");
     }
-    if (c && s.rt?.msgCache?.has(c)) {
-      const l = s.rt.msgCache.get(c);
-      if (l?.mediaResult) return l.mediaResult;
-      if (l?.message)
-        try {
-          const p = s.unwrap(l.message),
-            f = s.mediaTypeOf(p);
-          if (f && p[f]) {
-            const u = p[f];
-            u.directPath && !u.url && (u.url = "https://mmg.whatsapp.net" + u.directPath);
-            const w = await s.download({ key: l.key || s.quoted.key, message: l.message });
-            let g = f.replace("Message", "");
-            const $ = u.mimetype || "";
-            if (g === "document") {
-              const t = $.split("/")[0];
-              ["image", "video", "audio"].includes(t) && (g = t);
-            }
-            const e = {
-              buffer: w,
-              mime: $,
-              kind: g,
-              node: u,
-              ptt: !!u.ptt,
-              name: u.fileName,
-              caption: u.caption,
-              animated: !!u.isAnimated,
-              seconds: u.seconds,
-            };
-            return (s.rt.voCache ||= new Map()), s.rt.voCache.set(c, e), e;
-          }
-        } catch (p) {
-          s.logger?.warn?.(
-            { error: p?.message, quotedId: c },
-            "Fallback download from cached view-once message failed",
-          );
-        }
-    }
+    const told = (s.rt.voTold ||= new Map());
+    if (Date.now() - (told.get(s.chat) || 0) < REPEAT_MS) return await s.react("❌"), null;
+    told.set(s.chat, Date.now());
     throw new UserError(
-      "Could not retrieve this view-once media. I can only open view-once messages that arrived while the bot was online (the copy is kept in memory, so a bot restart clears it). Reply directly to the view-once photo, video or voice note, and ask the sender to resend it if it came before the bot started.",
+      "I can't open this one. WhatsApp usually does not send view-once media to linked devices like this bot.",
     );
   }, "viewOnceMedia");
 module.exports = ({ def: s, hooks: c, events: l, tickers: p }) => {
@@ -194,8 +162,9 @@ Use: call on | call block | call off | call msg <text>`);
       },
       async (e) => {
         if (!e.quoted) throw new UserError("Reply to a view-once message.");
-        const t = await viewOnceMedia(e),
-          a = /\bme\b/i.test(e.args),
+        const t = await viewOnceMedia(e);
+        if (!t) return;
+        const a = /\bme\b/i.test(e.args),
           o = a ? (e.isOwner ? e.ownerJid : e.sender || e.chat) : e.chat,
           n = t.caption
             ? `👁️ ${bold("View-Once")}
@@ -221,8 +190,9 @@ ${t.caption}`
       },
       async (e) => {
         if (!e.quoted) throw new UserError("Reply to a view-once message.");
-        const t = await viewOnceMedia(e),
-          a = e.isOwner ? e.ownerJid : e.sender || e.chat,
+        const t = await viewOnceMedia(e);
+        if (!t) return;
+        const a = e.isOwner ? e.ownerJid : e.sender || e.chat,
           o = t.caption
             ? `👁️ ${bold("View-Once (Private)")}
 ${t.caption}`
