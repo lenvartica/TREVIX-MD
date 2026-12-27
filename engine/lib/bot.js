@@ -1,5 +1,6 @@
 /* (c) 𝔇𝔢𝔠𝔞𝔫 𝔎𝔬𝔫𝔫𝔢𝔠𝔱 - Lenny. All rights reserved. */
 "use strict";
+const activity = require("./activity");
 const { applyFont } = require("./textstyle");
 var ie = Object.defineProperty;
 var s = (n, t) => ie(n, "name", { value: t, configurable: !0 });
@@ -960,6 +961,7 @@ Updates and releases:`,
     if (a.group && !e.isGroup) return e.reply("👥 This command works in groups only.");
     if (f.needAdmin && !e.isOwner && !(await e.admin())) return e.reply("🛡️ Only group admins can use this command.");
     if (a.botAdmin && !(await e.botAdmin())) return e.reply("⚠️ Make me a group admin first, then try again.");
+    activity.command();
     a.heavy && e.react("⏳");
     const m = Date.now();
     o.info(
@@ -1092,6 +1094,7 @@ Updates and releases:`,
           "Hook failed",
         );
       }
+    if (d.fresh && !d.fromMe && r !== "status@broadcast") activity.message();
     if (!d.fresh || r === "status@broadcast" || !g) return;
     let y = g;
     if (m?.interactiveResponseMessage) {

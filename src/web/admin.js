@@ -2,6 +2,7 @@
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createRequire } from 'node:module';
+import { bucketSamples } from '../monitoring/history.js';
 import { recentLogs } from '../logger.js';
 import { createLimiter, PairingError } from './pairing-service.js';
 
@@ -44,6 +45,11 @@ export function createAdmin({ password = () => process.env.ADMIN_PASSWORD || pro
                 connected: rows.filter((row) => row.status === 'connected').length,
                 sessions: rows.map((row) => ({ id: row.id, phone: row.phone, status: row.status, lastError: row.last_error ?? '', created: row.created_at, lastSeen: row.last_seen_at }))
             };
+        },
+
+        async history(app, range) {
+            const view = range === '7d' ? { hours: 168, slotMinutes: 120 } : { hours: 24, slotMinutes: 15 };
+            return { points: bucketSamples(await app.repository.metricSamples(view.hours), view) };
         },
 
         async data(app, kind) {

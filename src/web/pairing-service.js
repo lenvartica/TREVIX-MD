@@ -12,6 +12,8 @@ import { runAuthFlow } from '../bot/pairing.js';
 
 const MAX_CONCURRENT = 3;
 const TICKET_TTL_MS = 5 * 60_000;
+// Matches the sign-in timeout in bot/pairing.js.
+const LINK_WINDOW_MS = 180_000;
 
 export class PairingError extends Error {
     constructor(message, status = 400) {
@@ -152,8 +154,9 @@ export function createPairingService({ config, logger, repository, sessionManage
         status(ticket) {
             const found = tickets.get(ticket);
             if (!found) return null;
-            const { state, method, code, qr, error } = found;
-            return { state, method, code, qr, error };
+            const { state, method, code, qr, error, createdAt } = found;
+            const expiresIn = Math.max(0, Math.round((createdAt + LINK_WINDOW_MS - Date.now()) / 1000));
+            return { state, method, code, qr, error, expiresIn };
         }
     };
 }

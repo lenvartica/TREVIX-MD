@@ -45,3 +45,16 @@ test('buttons travel on the reply itself, as one message', async () => {
     await runWithButtons(context, 'ping', (e) => e.reply('Pong'), []);
     assert.deepEqual(texts, ['Pong'], 'falls back to the plain reply');
 });
+
+test('history slots: rates, gaps and the public uptime strip', async () => {
+    const { bucketSamples, uptimeStrip } = await import('../src/monitoring/history.js');
+    const now = Date.UTC(2026, 0, 2, 12, 14);
+    const row = (minutesAgo) => ({ at: new Date(now - minutesAgo * 60_000), seconds: 300, connected: 2, sessions: 2, memory_mb: 100, messages: 10, commands: 1 });
+    const slots = bucketSamples([row(40), row(1)], { hours: 1, slotMinutes: 15, now });
+    assert.deepEqual(slots.map((s) => s.data?.messages ?? null), [null, 120, null, 120]);
+    const strip = uptimeStrip([row(40), row(1)], now);
+    assert.equal(strip.length, 96);
+    assert.equal(strip[0], 'none');
+    assert.ok(strip.includes('down'));
+    assert.equal(strip.at(-1), 'up');
+});

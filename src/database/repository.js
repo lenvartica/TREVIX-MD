@@ -1008,6 +1008,27 @@ export class Repository {
         return summary;
     }
 
+    // ---------------------------------------------------------------------
+    // Live history (graphs)
+    // ---------------------------------------------------------------------
+
+    async addMetricSample({ seconds, connected, sessions, memoryMb, messages, commands }) {
+        await this.db.query(
+            `INSERT INTO metric_samples (seconds, connected, sessions, memory_mb, messages, commands)
+             VALUES ($1, $2, $3, $4, $5, $6)`,
+            [seconds, connected, sessions, memoryMb, messages, commands]
+        );
+        await this.db.query("DELETE FROM metric_samples WHERE at < NOW() - INTERVAL '8 days'");
+    }
+
+    async metricSamples(hours) {
+        const { rows } = await this.db.query(
+            'SELECT * FROM metric_samples WHERE at >= NOW() - make_interval(hours => $1) ORDER BY at',
+            [hours]
+        );
+        return rows;
+    }
+
     async analyze(table) {
         if (!/^[a-z_]+$/.test(table)) throw new Error('Invalid table name');
         await this.db.query(`VACUUM (ANALYZE) ${table}`);

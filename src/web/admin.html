@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Trevix Admin</title>
+<link rel="icon" type="image/png" href="/icon.png">
 <style>
 *{box-sizing:border-box;margin:0}
 body{min-height:100vh;color:#f1f5ff;font:15px/1.5 "Segoe UI",system-ui,sans-serif;background:#0f172a}
@@ -46,6 +47,13 @@ header{display:flex;justify-content:space-between;align-items:center;gap:10px;ma
 .row{display:flex;gap:8px;margin-top:12px}
 .bar{height:8px;border-radius:9px;background:#ffffff1a;overflow:hidden;margin-bottom:18px}
 .bar i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#38bdf8);transition:width .8s}
+#graphs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px}
+#graphs .range{grid-column:1/-1;display:flex;gap:8px}
+.range button.on{background:linear-gradient(90deg,#2563eb,#7c3aed)}
+.chart{padding:16px}
+.chart b{font-size:1.5rem;display:block}
+.chart svg{width:100%;height:130px;display:block;margin-top:8px;touch-action:pan-y}
+.chart .ends{display:flex;justify-content:space-between;font-size:.75rem;opacity:.7}
 #logs{padding:12px;max-height:65vh;overflow:auto;font:12px/1.6 ui-monospace,monospace}
 .line{padding:4px 8px;border-radius:6px;overflow-wrap:anywhere}
 .line:hover{background:#ffffff14}
@@ -70,6 +78,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:10px;ma
 <img class="logo" src="/logo.jpg" alt="">
 <h3>𝕿𝖗𝖊𝖛𝖎𝖝 𝖃𝕯</h3>
 <button type="button" data-tab="bots" class="on">📱 Sessions</button>
+<button type="button" data-tab="graphs">📈 Graphs</button>
 <button type="button" data-tab="stickers">🎴 Stickers</button>
 <button type="button" data-tab="contacts">📇 Contacts</button>
 <button type="button" data-tab="logs">🧾 Logs</button>
@@ -80,14 +89,14 @@ header{display:flex;justify-content:space-between;align-items:center;gap:10px;ma
 <div class="stats" id="stats"></div>
 <small id="capacity"></small><div class="bar"><i id="fill"></i></div>
 <input id="filter" placeholder="Search this page" aria-label="Search this page">
-<div id="bots" class="grid"></div><div id="stickers" class="grid" hidden></div><div id="contacts" class="grid" hidden></div><div id="logs" class="glass" hidden></div>
+<div id="bots" class="grid"></div><div id="graphs" hidden></div><div id="stickers" class="grid" hidden></div><div id="contacts" class="grid" hidden></div><div id="logs" class="glass" hidden></div>
 </main>
 </div>
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
-const tabs = { bots: 'Sessions', stickers: 'Stickers', contacts: 'Contacts', logs: 'Logs' };
-let token = '', tab = 'bots', sessions = [], toastTimer;
+const tabs = { bots: 'Sessions', graphs: 'Graphs', stickers: 'Stickers', contacts: 'Contacts', logs: 'Logs' };
+let range = '24h', token = '', tab = 'bots', sessions = [], toastTimer;
 function toast(text) { $('msg').textContent = text; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('msg').textContent = ''; }, 4000); }
 async function call(path, body) {
   const res = await fetch('/api/admin/' + path, {
@@ -127,11 +136,68 @@ function drawBots() {
     }, 'danger');
   }
 }
+const SVG = 'http://www.w3.org/2000/svg';
+function svg(parent, tag, attrs) {
+  const el = document.createElementNS(SVG, tag);
+  for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+  parent.append(el);
+  return el;
+}
+function chart(box, title, key, color, points) {
+  const card = add(box, 'div', '', 'chart glass');
+  add(card, 'span', title);
+  const head = add(card, 'b', ''), note = add(card, 'small', '');
+  head.style.color = color;
+  const known = points.filter((p) => p.data);
+  const latest = () => {
+    head.textContent = known.length ? known.at(-1).data[key] : '–';
+    note.textContent = known.length ? 'latest' : 'No data yet';
+  };
+  latest();
+  const top = Math.max(1, ...known.map((p) => p.data[key])) * 1.1;
+  const x = (i) => (i / (points.length - 1)) * 400, y = (v) => 126 - (v / top) * 120;
+  const root = svg(card, 'svg', { viewBox: '0 0 400 130', preserveAspectRatio: 'none', role: 'img', 'aria-label': title });
+  for (const at of [6, 66, 126]) svg(root, 'line', { x1: 0, x2: 400, y1: at, y2: at, stroke: '#ffffff1f' });
+  let d = '', gap = true;
+  points.forEach((p, i) => {
+    if (!p.data) { gap = true; return; }
+    d += `${gap ? 'M' : 'L'}${x(i).toFixed(1)} ${y(p.data[key]).toFixed(1)}`;
+    // A lone sample still needs to be visible.
+    if (gap) d += 'h.1';
+    gap = false;
+  });
+  svg(root, 'path', { d, fill: 'none', stroke: color, 'stroke-width': 2.5, 'stroke-linecap': 'round', 'vector-effect': 'non-scaling-stroke' });
+  const cursor = svg(root, 'line', { y1: 0, y2: 130, stroke: '#fff8', visibility: 'hidden', 'vector-effect': 'non-scaling-stroke' });
+  root.onpointermove = root.onpointerdown = (event) => {
+    const r = root.getBoundingClientRect();
+    const i = Math.max(0, Math.min(points.length - 1, Math.round(((event.clientX - r.left) / r.width) * (points.length - 1))));
+    cursor.setAttribute('x1', x(i)); cursor.setAttribute('x2', x(i)); cursor.setAttribute('visibility', 'visible');
+    head.textContent = points[i].data ? points[i].data[key] : '–';
+    note.textContent = new Date(points[i].at).toLocaleString();
+  };
+  root.onpointerleave = () => { cursor.setAttribute('visibility', 'hidden'); latest(); };
+  const ends = add(card, 'div', '', 'ends');
+  add(ends, 'span', range === '7d' ? '7 days ago' : '24 hours ago'); add(ends, 'span', 'Now');
+}
+async function drawGraphs() {
+  const { points } = await call('history?range=' + range);
+  const box = $('graphs'); box.replaceChildren();
+  const bar = add(box, 'div', '', 'range');
+  for (const [value, text] of [['24h', '24 hours'], ['7d', '7 days']]) {
+    button(bar, text, async () => { range = value; await drawGraphs(); }, value === range ? 'on' : '');
+  }
+  chart(box, 'Connected bots', 'connected', '#4ade80', points);
+  chart(box, 'Memory (MB)', 'memoryMb', '#f472b6', points);
+  chart(box, 'Messages per hour', 'messages', '#60a5fa', points);
+  chart(box, 'Commands per hour', 'commands', '#c084fc', points);
+}
 async function show() {
   for (const name in tabs) $(name).hidden = name !== tab;
   for (const b of document.querySelectorAll('[data-tab]')) b.classList.toggle('on', b.dataset.tab === tab);
   $('title').textContent = tabs[tab];
+  $('filter').hidden = tab === 'graphs';
   if (tab === 'bots') { drawBots(); return filter(); }
+  if (tab === 'graphs') return drawGraphs();
   const name = tab, d = await call(name), box = $(name);
   box.replaceChildren();
   if (!d[name].length) return void add(box, 'div', 'Nothing here yet.', name === 'logs' ? '' : 'card glass');
@@ -192,6 +258,7 @@ for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => { tab
 $('filter').oninput = filter;
 $('reload').onclick = () => load().catch((error) => toast(error.message));
 $('out').onclick = signOut;
+setInterval(() => { if (token && tab === 'graphs' && !document.hidden) drawGraphs().catch((error) => toast(error.message)); }, 60_000);
 setInterval(() => { $('clock').textContent = new Date().toLocaleString(); }, 1000);
 </script>
 </body>

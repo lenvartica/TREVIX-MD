@@ -3,7 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>꧁ 𝑻𝒓𝒆𝒗𝒊𝒙 𝑴𝑫 ꧂</title>
+<title>Trevix MD – Link your WhatsApp bot</title>
+<meta name="description" content="Link your WhatsApp bot with a pairing code or QR in under a minute.">
+<meta name="theme-color" content="#0b2a6b">
+<link rel="icon" type="image/png" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="canonical" href="{{ORIGIN}}/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Trevix MD">
+<meta property="og:title" content="Trevix MD – Link your WhatsApp bot">
+<meta property="og:description" content="Link your WhatsApp bot with a pairing code or QR in under a minute.">
+<meta property="og:url" content="{{ORIGIN}}/">
+<meta property="og:image" content="{{ORIGIN}}/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Trevix MD WhatsApp bot">
+<meta name="twitter:card" content="summary_large_image">
 <style>
 *{box-sizing:border-box;margin:0}
 body{min-height:100vh;font:16px/1.5 system-ui,sans-serif;color:#eaf2ff;background:radial-gradient(circle at 50% 0,#0b2a6b,#03040c 60%);padding:24px 16px}
@@ -41,6 +56,18 @@ img.banner:hover{transform:scale(1.04);box-shadow:0 0 40px #1e90ff}
 img.banner{width:120px;max-width:120px;border-radius:50%;border:2px solid #6fd0ff;box-shadow:0 0 30px #1663d8}
 img.banner:hover{transform:scale(1.1) rotate(4deg)}
 h1{font-size:2rem}
+.live{display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:10px}
+.dot{width:10px;height:10px;border-radius:50%;background:#f59e0b}
+.dot.up{background:#22c55e;animation:pulse 1.8s infinite}
+.dot.down{background:#ef4444}
+@keyframes pulse{0%{box-shadow:0 0 0 0 #22c55eaa}100%{box-shadow:0 0 0 9px #22c55e00}}
+.strip{display:flex;gap:1px;height:28px;margin:10px 0 4px}
+.strip i{flex:1;border-radius:2px;background:#ffffff1f}
+.strip i.up{background:#22c55e}
+.strip i.down{background:#ef4444}
+.ends{display:flex;justify-content:space-between;font-size:.75rem;color:#a9b6d3}
+#copy{width:auto;margin:6px auto;display:block;padding:8px 22px}
+@media(prefers-reduced-motion:reduce){.dot{animation:none!important}}
 </style>
 </head>
 <body>
@@ -49,10 +76,15 @@ h1{font-size:2rem}
 <img class="banner" src="/logo.jpg" alt="">
 <h1>𝕿𝖗𝖊𝖛𝖎𝖝 𝖃𝕯</h1>
 <p>Intelligent Automation. Unlimited Possibilities.</p>
-<section class="stats">
+<section>
+<div class="live"><span class="dot" id="dot"></span><span id="live">Checking…</span></div>
+<div class="stats">
 <div><b id="state">…</b>Bot</div>
 <div><b id="conn">–</b>Connected</div>
 <div><b id="cmds">–</b>Commands</div>
+</div>
+<div class="strip" id="strip" role="img" aria-label="Server uptime over the last 24 hours"></div>
+<div class="ends"><span>24 hours ago</span><span>Now</span></div>
 </section>
 <section>
 <div class="tabs">
@@ -77,13 +109,34 @@ h1{font-size:2rem}
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
-let method = 'pair', run = 0;
+let method = 'pair', run = 0, ticker;
+const label = () => (method === 'qr' ? 'Show QR code' : 'Get pairing code');
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {}
+  const area = document.createElement('textarea');
+  area.value = text; document.body.append(area); area.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch {}
+  area.remove();
+  return ok;
+}
+function countdown(seconds) {
+  clearInterval(ticker);
+  const el = document.createElement('p'), end = Date.now() + seconds * 1000;
+  const tick = () => {
+    const left = Math.max(0, Math.round((end - Date.now()) / 1000));
+    el.textContent = left ? `Expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Expiring…';
+  };
+  tick(); ticker = setInterval(tick, 1000);
+  $('out').append(el);
+}
 function choose(next) {
   method = next; run++;
+  clearInterval(ticker);
   $('t-pair').className = next === 'pair' ? 'on' : '';
   $('t-qr').className = next === 'qr' ? 'on' : '';
   $('phonebox').hidden = next === 'qr';
-  $('go').textContent = next === 'qr' ? 'Show QR code' : 'Get pairing code';
+  $('go').textContent = label();
   $('go').disabled = false;
   $('out').replaceChildren();
 }
@@ -98,6 +151,8 @@ function show(tag, text, cls) {
 $('f').onsubmit = async (event) => {
   event.preventDefault();
   const mine = ++run;
+  clearInterval(ticker);
+  $('go').textContent = label();
   $('go').disabled = true;
   $('out').textContent = 'Please wait…';
   try {
@@ -107,7 +162,7 @@ $('f').onsubmit = async (event) => {
     while (mine === run) {
       const s = await (await fetch('/api/pair/' + started.ticket)).json();
       if (mine !== run) return;
-      if (s.state === 'linked') { $('out').textContent = '✅ Linked! Check WhatsApp for your welcome message and session ID.'; break; }
+      if (s.state === 'linked') { clearInterval(ticker); $('out').textContent = '✅ Linked! Check WhatsApp for your welcome message and session ID.'; break; }
       if (s.state !== 'waiting') throw new Error(s.error || 'Expired. Try again.');
       const now = s.code || s.qr || '';
       if (now && now !== last) {
@@ -115,15 +170,29 @@ $('f').onsubmit = async (event) => {
         $('out').replaceChildren();
         if (s.code) {
           show('div', s.code.replace(/^(.{4})/, '$1-'), 'code');
+          const copy = document.createElement('button');
+          copy.type = 'button'; copy.id = 'copy'; copy.textContent = '📋 Copy code';
+          copy.onclick = async () => {
+            copy.textContent = (await copyText(s.code.replace(/[^a-z0-9]/gi, ''))) ? '✅ Copied' : 'Press and hold the code to copy';
+            setTimeout(() => { copy.textContent = '📋 Copy code'; }, 2500);
+          };
+          $('out').append(copy);
           show('p', 'WhatsApp → Linked devices → Link a device → Link with phone number instead. Enter this code.');
         } else {
           show('img', s.qr);
           show('p', 'WhatsApp → Linked devices → Link a device, then scan.');
         }
+        countdown(s.expiresIn);
       }
       await new Promise((r) => setTimeout(r, 2000));
     }
-  } catch (error) { if (mine === run) $('out').textContent = error.message; }
+  } catch (error) {
+    if (mine === run) {
+      clearInterval(ticker);
+      $('out').textContent = error.message;
+      $('go').textContent = method === 'qr' ? 'Get a new QR code' : 'Get a new code';
+    }
+  }
   if (mine === run) $('go').disabled = false;
 };
 async function refresh() {
@@ -132,7 +201,16 @@ async function refresh() {
     $('state').textContent = s.ready ? 'Online' : 'Starting';
     $('conn').textContent = s.connected + '/' + s.sessions;
     $('cmds').textContent = s.commands || '–';
-  } catch { $('state').textContent = 'Offline'; }
+    const h = Math.floor(s.uptime / 3600), m = Math.floor(s.uptime / 60) % 60;
+    $('dot').className = 'dot' + (s.ready ? ' up' : '');
+    $('live').textContent = s.ready ? `Live · up ${h >= 24 ? Math.floor(h / 24) + 'd ' + (h % 24) + 'h' : h + 'h ' + m + 'm'}` : 'Starting…';
+    const { slots } = await (await fetch('/api/uptime')).json();
+    $('strip').replaceChildren(...slots.map((state) => Object.assign(document.createElement('i'), { className: state })));
+  } catch {
+    $('state').textContent = 'Offline';
+    $('dot').className = 'dot down';
+    $('live').textContent = 'Offline';
+  }
 }
 refresh();
 setInterval(refresh, 10000);

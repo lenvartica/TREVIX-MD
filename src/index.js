@@ -14,6 +14,7 @@ import { PostgresAuthStore } from './auth/auth-store.js';
 import { Metrics } from './monitoring/metrics.js';
 import { loadWaVersion } from './bot/connection.js';
 import { SessionManager } from './bot/session-manager.js';
+import { startHistory } from './monitoring/history.js';
 import { createEngine } from './engine/bridge.js';
 import { createPairingService } from './web/pairing-service.js';
 import { startWebServer } from './web/server.js';
@@ -73,6 +74,7 @@ export async function bootstrap() {
     }
 
     await sessionManager.start();
+    const history = startHistory({ repository, logger });
     const pairing = createPairingService({ config, logger, repository, sessionManager, engine });
     webServer.attach({ repository, pairing, sessionManager, commandCount: engine.commandCount, maxSessions: config.maxActiveSessions });
     // Lets the .pair command link a number to this server.
@@ -93,6 +95,7 @@ export async function bootstrap() {
         logger.warn({ reason }, 'Shutting down');
         setTimeout(() => process.exit(1), SHUTDOWN_TIMEOUT_MS).unref();
         try {
+            history.stop();
             webServer.close();
             await engine.shutdown();
             await sessionManager.shutdown({ reason });
