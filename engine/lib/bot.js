@@ -134,6 +134,10 @@ const SKIP = new Set(["messageContextInfo", "senderKeyDistributionMessage"]),
 let replyArt;
 // Text replies carry the bot's picture. Edits, long lists and silent sends stay as text.
 function withArt(api, content) {
+  if (content?.noArt) {
+    const { noArt, ...plain } = content;
+    return plain;
+  }
   if (typeof content?.text != "string" || content.edit || content.text.length > 3000) return content;
   if (String(api.var("REPLY_IMAGE") ?? "on").toLowerCase() === "off") return content;
   replyArt ||= require("fs").readFileSync(require("path").join(__dirname, "..", "assets", "logo.jpg"));

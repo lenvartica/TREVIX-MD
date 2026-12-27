@@ -659,7 +659,16 @@ ${w}`)
 
 ${all.map(([o, i]) => `╭─❒ *${h(o, r)}*\n${i.map((f) => `│◈ ${f}`).join("\n")}\n╰─────────`).join("\n")}`;
       const art = path.join(__dirname, "..", "assets", "menu.jpg");
-      await e.send({ image: fs.readFileSync(art), caption: N, noFrame: !0 }, { quoted: e.msg });
+      // A small thumbnail card: a full picture stretches the bubble to full width.
+      const externalAdReply = {
+        title: "Trevix MD",
+        body: `v${l}`,
+        thumbnail: fs.readFileSync(art),
+        mediaType: 1,
+        renderLargerThumbnail: !1,
+        sourceUrl: require("../lib/links").CHANNEL_URL,
+      };
+      await e.send({ text: N, contextInfo: { externalAdReply }, noArt: !0, noFrame: !0 }, { quoted: e.msg });
     },
   ),
     p(
