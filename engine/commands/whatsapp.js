@@ -16,6 +16,9 @@ const U = require("../lib/util"),
     } catch (error) {
       s.logger?.warn?.({ error: error?.message, quotedId: id }, "View-once download failed");
     }
+    const q = s.quoted?.message,
+      node = q?.imageMessage || q?.videoMessage || q?.audioMessage;
+    s.logger?.warn?.({ quotedId: id, hasMedia: !!node, hasMediaKey: !!node?.mediaKey?.length }, "View-once unavailable");
     const told = (s.rt.voTold ||= new Map());
     if (Date.now() - (told.get(s.chat) || 0) < REPEAT_MS) return await s.react("❌"), null;
     told.set(s.chat, Date.now());

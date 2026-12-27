@@ -39,51 +39,38 @@ const draw = () => {
 };
 addEventListener('resize', () => { size(); if (still) draw(); }); size(); draw();
 document.querySelectorAll('section,nav,header').forEach((e) => e.classList.add('rise'));
-if (location.pathname !== '/') return;
+if (location.pathname === '/trevixmd' || location.pathname === '/trevixmd/') return;
 
-fetch('/api/info').then((r) => r.json()).then((info) => {
-  const link = (u, t) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
-  const faq = (list) => list.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('');
-  const phone = (n, body) => `<figure class="phone" data-step="${n}">${body}</figure>`;
-  const row = (t, hit) => `<div class="row${hit ? ' hit' : ''}">${t}</div>`;
-  const views = {
-    'Link a device': `<ol><li>Enter your number above with the country code, then get the code.</li><li>Open WhatsApp. Android: tap the three dots. iPhone: open Settings.</li><li>Tap Linked devices, then Link a device.</li><li>Tap "Link with phone number instead" and type the 8-character code.</li></ol>
-<div class="phones">${phone(1, row('Chats') + row('Settings') + row('Linked devices', 1))}${phone(2, row('Linked devices') + row('Link a device', 1) + row('Link with phone number instead'))}${phone(3, row('Enter code') + row('_ _ _ _ - _ _ _ _', 1))}</div>`,
-    'Fork and star': `<p>Support the project: ${link(`https://github.com/${info.repo}`, 'star it')} and ${link(`https://github.com/${info.repo}/fork`, 'fork it')}, then check your GitHub username.</p><form id="gh"><input id="ghu" placeholder="GitHub username" maxlength="39" required><button>Check</button></form><p id="ghr" role="status"></p>`,
-    Requirements: `<ul><li>A WhatsApp account on your own phone.</li><li>A free linked-device slot (WhatsApp allows four).</li><li>Open WhatsApp on that phone at least every 14 days, or linked devices are logged out.</li><li>Never share your pairing code or SESSION ID.</li><li>This is not an official WhatsApp product; automation can get a number banned.</li></ul>`,
-    'Help and FAQ': faq([['My code does not work', 'Codes expire quickly. Request a new one and check the country code.'], ['The bot does not reply', 'Send .ping. Check WhatsApp still lists the device, then link again if it is gone.'], ['.vv cannot open a view-once', 'WhatsApp usually does not send view-once media to linked devices.'], ['How do I disconnect?', 'WhatsApp, Linked devices, tap the device, then Log out.']]),
-    'Contact us': `<ul><li>Website: ${link(info.site, info.site.replace('https://', ''))}</li>${info.email ? `<li>Email: <a href="mailto:${info.email}">${info.email}</a></li>` : ''}<li>${link(info.channel, 'WhatsApp channel')}</li><li>${link(info.group, 'WhatsApp group')}</li></ul>`
-  };
-  const hub = document.createElement('section');
-  hub.id = 'hub';
-  hub.innerHTML = '<nav></nav><div></div>';
-  const show = (name, btn) => {
-    const box = hub.lastChild;
-    box.innerHTML = views[name]; box.className = ''; void box.offsetWidth; box.className = 'rise';
-    hub.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b === btn));
-    // Your own screenshots (src/web/guide/step1.jpg to step3.jpg) replace the drawings.
-    box.querySelectorAll('[data-step]').forEach((f) => {
-      const img = new Image();
-      img.onload = () => f.replaceChildren(img);
-      img.alt = `Linking step ${f.dataset.step}`; img.src = `/guide/step${f.dataset.step}.jpg`;
-    });
-    const form = $('#gh', box);
-    if (form) form.onsubmit = async (e) => {
-      e.preventDefault();
-      const out = $('#ghr', box);
-      out.textContent = 'Checking…';
-      try {
-        const d = await (await fetch('/api/github?user=' + encodeURIComponent($('#ghu', box).value.trim()))).json();
-        out.textContent = d.error || `Star: ${d.starred ? 'done' : 'not found'}. Fork: ${d.forked ? 'done' : 'not found'}.`;
-      } catch { out.textContent = 'Could not check. Try again.'; }
-    };
-  };
-  for (const name of Object.keys(views)) {
-    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: name });
-    b.onclick = () => show(name, b);
-    hub.firstChild.append(b);
-  }
-  document.body.append(hub);
-  show('Link a device', hub.firstChild.firstChild);
+// Site header, footer and page styles.
+const NAV = [['/', 'Home'], ['/link', 'How to link'], ['/fork', 'Fork and star'], ['/requirements', 'Requirements'], ['/help', 'Help'], ['/contact', 'Contact']];
+const links = NAV.map(([u, t]) => `<a href="${u}"${u === location.pathname ? ' aria-current="page"' : ''}>${t}</a>`).join('');
+document.head.insertAdjacentHTML('beforeend', `<style>
+*{box-sizing:border-box}body{margin:0;padding:0 16px 24px!important;font:16px/1.6 system-ui,sans-serif;color:#eaf2ff}a{color:#6fd0ff}
+.top{position:sticky;top:0;z-index:5;margin:0 -16px 24px;padding:10px 16px;background:#050a18ee;border-bottom:1px solid #2f7bff55;display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px}
+.top b{display:inline;margin-right:auto;letter-spacing:.1em}.top a{text-decoration:none;padding:4px 0;border-bottom:2px solid transparent}.top a:hover,.top [aria-current]{border-color:#6fd0ff}
+body>main>h1{grid-column:1/-1}footer{text-align:center;margin-top:32px;color:#a9b6d3}
+body:not(:has(.top~main .banner))>main{max-width:760px;display:block;margin:auto}
+section{margin-top:16px;padding:18px;border:1px solid #2f7bff40;border-radius:16px;background:#0a1020cc}
+.step{display:flex;flex-wrap:wrap;gap:20px;align-items:center}.step>div{flex:1 1 240px}.step figure{flex:0 1 220px;margin:auto}
+details{margin-top:10px}summary{cursor:pointer;font-weight:600}
+input,button{font:inherit}#gh input,#gh button{width:100%;margin-top:8px;padding:12px;border-radius:10px;border:1px solid #ffffff2a;background:#0a1020;color:#fff}
+</style>`);
+document.body.insertAdjacentHTML('afterbegin', `<header class="top"><b>TREVIX XD</b>${links}</header>`);
+document.body.insertAdjacentHTML('beforeend', `<footer>${links.replaceAll('</a>', '</a> &nbsp; ')}<p>Powered by Decan Konnect</p></footer>`);
+// Your own screenshots (src/web/guide/step1.jpg to step3.jpg) replace the drawings.
+document.querySelectorAll('[data-step]').forEach((f) => {
+  const img = new Image();
+  img.onload = () => f.replaceChildren(img);
+  img.alt = `Linking step ${f.dataset.step}`; img.src = `/guide/step${f.dataset.step}.jpg`;
 });
+const form = $('#gh');
+if (form) form.onsubmit = async (e) => {
+  e.preventDefault();
+  const out = $('#ghr');
+  out.textContent = 'Checking…';
+  try {
+    const d = await (await fetch('/api/github?user=' + encodeURIComponent($('#ghu').value.trim()))).json();
+    out.textContent = d.error || `Star: ${d.starred ? 'done' : 'not found'}. Fork: ${d.forked ? 'done' : 'not found'}.`;
+  } catch { out.textContent = 'Could not check. Try again.'; }
+};
 })();

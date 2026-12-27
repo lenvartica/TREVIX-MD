@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { PairingError } from './pairing-service.js';
 import { createAdmin } from './admin.js';
 import { checkGithub } from './github.js';
+import { renderPage } from './pages.js';
 import { uptimeStrip } from '../monitoring/history.js';
 
 const require = createRequire(import.meta.url);
@@ -103,11 +104,15 @@ export async function startWebServer({ port, logger, host = '0.0.0.0' }) {
             if (req.method === 'POST' && path === '/api/admin/action') return send(res, 200, await admin.action(app, await readJson(req)));
         }
         if (IMAGES[path]) return send(res, 200, ...IMAGES[path]);
+        const page = renderPage(path, {
+            repo: REPO,
+            site: process.env.SITE_URL || 'https://decankonnect.co.ke',
+            email: process.env.SUPPORT_EMAIL || '',
+            channel: CHANNEL_URL,
+            group: GROUP_URL
+        });
+        if (page) return send(res, 200, page, 'text/html');
         if (path === '/fx.js') return send(res, 200, FX, 'text/javascript');
-        if (path === '/api/info') {
-            const site = process.env.SITE_URL || 'https://decankonnect.co.ke';
-            return send(res, 200, { repo: REPO, site, email: process.env.SUPPORT_EMAIL || '', channel: CHANNEL_URL, group: GROUP_URL });
-        }
         if (path === '/api/github') {
             const user = new URL(req.url, 'http://x').searchParams.get('user') ?? '';
             return send(res, 200, await checkGithub(user, REPO));
