@@ -648,16 +648,20 @@ ${w}`)
         listed = new Set(c.flatMap(([, i]) => i)),
         other = [...new Set([...a.values()].filter((o) => o.cat && !listed.has(o.name) && !off.has(o.name) && !offCats.has(o.cat)).map((o) => o.name))].sort(),
         all = other.length ? [...c, ["📦 More", other]] : c,
-        N = `╭─❒ *𝕿𝖗𝖊𝖛𝖎𝖝 𝕸𝕯*
-│ *Prefix:* [ ${t} ]
-│ *Owner:* ${e.OWNER_NAME}
-│ *Mode:* ${String(e.var("MODE") || "PUBLIC").toUpperCase()}
-│ *Host:* ${String(M).split(" ")[0]}
-│ *Uptime:* ${O}
-│ *Version:* ${l}
-│ *RAM:* ${Math.round(C)}%
-│ *Commands:* ${v}
-╰─────────
+        N = `┏❒ 👑 ✦ *𝕿𝖗𝖊𝖛𝖎𝖝 𝕸𝕯* ✦ 👑 ❒
+_Building a smarter WhatsApp experience._
+┃
+┃ *Uꜱᴇʀ:* ${e.name || e.senderNum}
+┃ *Oᴡɴᴇʀ:* ${e.OWNER_NAME}
+┃ *Mᴏᴅᴇ:* ${String(e.var("MODE") || "PUBLIC").toUpperCase()}
+┃ *Hᴏꜱᴛ:* ${M}
+┃ *Pʀᴇꜰɪx:* [ ${t} ]
+┃ *Cᴏᴍᴍᴀɴᴅꜱ:* ${v}
+┃ *Vᴇʀꜱɪᴏɴ:* ${l}
+┃ *Rᴀᴍ:* ${progressBar(C)}
+┃ *Uᴘᴛɪᴍᴇ:* ${O}
+┃
+┗❒
 
 ${all.map(([o, i]) => `╭─❒ *${h(o, r)}*\n${i.map((f) => `│ ◈ ${t}${f}`).join("\n")}\n╰─────────`).join("\n")}
 
@@ -665,6 +669,15 @@ _Powered by DECAN KONNECT_`;
       const art = path.join(__dirname, "..", "assets", "menu.jpg");
 // Small thumbnail card: a full picture stretches the bubble to full width.
       await e.send({ text: N, noFrame: !0 }, { quoted: e.msg });
+      await require("../lib/navigation").sendNavigation(e, "menu", ["menu"], [
+        {
+          name: "single_select",
+          buttonParamsJson: JSON.stringify({
+            title: "📂 Categories",
+            sections: [{ title: "Categories", rows: c.slice(0, 40).map(([o, i], d) => ({ title: S(o).slice(0, 24), description: `${i.length} commands`, id: `cmd:menu ${d + 1}` })) }],
+          }),
+        },
+      ]);
     },
   ),
     p(

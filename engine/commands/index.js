@@ -89,3 +89,5 @@ for (const name of "wordcount textcase slug lorem mock clap uwu leet piglatin na
     if (!list.length) categories.delete(category);
   }
 }
+
+require("../lib/navigation").attach(registry);
