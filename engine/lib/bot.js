@@ -901,6 +901,8 @@ Updates and releases:`,
             mediaTypeOf(oe) && (p = { key: O.key || b.key, message: O.message });
           }
         }
+        const status = b?.key?.id && r.statusCache?.get(b.key.id);
+        status && (p = status);
         if (!p) return null;
         let h = unwrap(p.message),
           N = mediaTypeOf(h);
@@ -1106,6 +1108,11 @@ Updates and releases:`,
             o.debug({ id: c.id, error: w?.message }, "Background view-once buffer failed");
           }
         })());
+    // Keep the original status, so a reply that arrives without its media key can still be saved.
+    if (r === "status@broadcast" && mediaTypeOf(m)) {
+      (i.statusCache ||= new Map()).set(c.id, { key: c, message: a.message });
+      i.statusCache.size > 300 && i.statusCache.delete(i.statusCache.keys().next().value);
+    }
     const d = Y(e, a, g);
     if (l === "append" && !d.fresh && r !== "status@broadcast") return;
     d.prefix = String(d.var("PREFIX") ?? ".");

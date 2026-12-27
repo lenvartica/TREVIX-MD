@@ -238,7 +238,12 @@ ${o.caption}`
           await e.sendTo(a, r, a === e.chat ? { quoted: e.msg } : void 0), t && e.chat !== a && (await e.react("📥"));
           return;
         }
-        const n = e.textOf(e.quoted?.message);
+        const q = e.quoted.message;
+        if (q?.imageMessage || q?.videoMessage || q?.audioMessage)
+          throw new UserError(
+            "I couldn't download that status. It may have expired, or WhatsApp didn't send it to this linked device.",
+          );
+        const n = e.textOf(q);
         if (!n) throw new UserError("That reply has no photo, video or text I can save.");
         await e.sendTo(
           a,

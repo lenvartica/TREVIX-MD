@@ -198,3 +198,13 @@ test('vv opens a quoted view-once that has its media key, and explains a missing
     }
     assert.equal(out.filter((c) => c.image).length, 2);
 });
+
+test('save and ss report a download failure instead of claiming success', async () => {
+    const h = harness();
+    const broken = { imageMessage: { caption: 'hello' } };
+    for (const command of ['.ss', '.save']) {
+        const out = await h.say(command, broken);
+        assert.match(json(out), /couldn't download/);
+        assert.ok(!out.some((c) => c.react?.text === '💾'));
+    }
+});
