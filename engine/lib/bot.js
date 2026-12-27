@@ -476,54 +476,30 @@ function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
   const $ = n.downloadMediaMessage,
     E = o.child({ module: "media" }, { level: "silent" }),
     F = s((e, a) => (e.api?.var ? e.api.var(a) : void 0), "api_var");
-  async function x(e, a, { body: l, title: i, footer: c, buttons: r, image }) {
-    const { generateWAMessageFromContent: f, proto: m } = n;
-    if (typeof f != "function" || !m?.Message)
-      throw new Error(
-        "This Baileys build does not expose generateWAMessageFromContent/proto — native-flow buttons are unavailable.",
-      );
+  async function x(e, a, { body: l, title: i, footer: c, buttons: r, image }, q) {
     const g = e.socket;
-    if (typeof g?.relayMessage != "function")
-      throw new Error("No active WhatsApp socket to relay the interactive message through.");
-    let d = {};
+    if (typeof g?.sendMessage != "function")
+      throw new Error("No active WhatsApp socket to send the interactive message through.");
+    const body = String(l || ""),
+      footer = c && !body.includes(String(c)) ? String(c) : void 0;
+    // Baileys builds the proto and the <biz> node itself. Do not hand-wrap this in viewOnceMessage.
     // Link cards and forward headers stop many phones from drawing buttons, so none are added here.
-    let media = null;
-    if (image && typeof n.generateWAMessageContent == "function" && g.waUploadToServer)
-      media = await n.generateWAMessageContent({ image }, { upload: g.waUploadToServer }).then((v) => v.imageMessage).catch(() => null);
-    const y = {
-        viewOnceMessage: {
-          message: {
-            messageContextInfo: { deviceListMetadataVersion: 2, deviceListMetadata: {} },
-            interactiveMessage: m.Message.InteractiveMessage.create({
-              body: m.Message.InteractiveMessage.Body.create({ text: String(l || "") }),
-              footer: c ? m.Message.InteractiveMessage.Footer.create({ text: String(c) }) : void 0,
-              header: m.Message.InteractiveMessage.Header.create({ title: String(i || ""), hasMediaAttachment: !!media, ...(media ? { imageMessage: media } : {}) }),
-              nativeFlowMessage: m.Message.InteractiveMessage.NativeFlowMessage.create({ buttons: r }),
-              ...(Object.keys(d).length ? { contextInfo: d } : {}),
-            }),
+    const send = (img) =>
+      g.sendMessage(
+        a,
+        {
+          interactive: {
+            ...(i || img ? { header: { ...(i ? { title: String(i) } : {}), ...(img ? { image: img } : {}) } } : {}),
+            body,
+            ...(footer ? { footer } : {}),
+            nativeFlow: { buttons: r },
           },
         },
-      },
-      M = f(a, m.Message.fromObject(y), { userJid: g.user?.id || g.authState?.creds?.me?.id }),
-      C = [
-        {
-          tag: "biz",
-          attrs: {},
-          content: [
-            {
-              tag: "interactive",
-              attrs: { type: "native_flow", v: "1" },
-              content: [{ tag: "native_flow", attrs: { v: "9", name: "mixed" } }],
-            },
-          ],
-        },
-      ];
-    return (
-      isGroupJid(a) || C.push({ tag: "bot", attrs: { biz_bot: "1" } }),
-      await g.relayMessage(a, M.message, { messageId: M.key.id, additionalNodes: C }),
-      M.key?.id && j(e.rt, M.key.id),
-      M
-    );
+        dropTapQuote(q),
+      );
+    // A failed picture upload must not cost the user the buttons.
+    const M = image ? await send(image).catch(() => send(null)) : await send(null);
+    return M?.key?.id && j(e.rt, M.key.id), M;
   }
   s(x, "sendNativeFlow");
   function z() {
@@ -792,7 +768,7 @@ function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
       }, "send"),
       sendInteractive: s(
         ({ body: p, title: u, footer: h, buttons: N, image }) =>
-          x(e, m, { body: styled(i, p), title: u, footer: h || FOOTER, buttons: N, image }),
+          x(e, m, { body: styled(i, p), title: u, footer: h || FOOTER, buttons: N, image }, T),
         "sendInteractive",
       ),
       reply: s(

@@ -22,3 +22,26 @@ test('a failing button never breaks the command, and buttons can be off', async 
     await sendNavigation({ var: () => 'off', sendInteractive }, 'ping');
     assert.equal(calls, 1);
 });
+
+test('buttons travel on the reply itself, as one message', async () => {
+    const { runWithButtons } = require('../engine/lib/navigation.js');
+    const texts = [], cards = [];
+    const context = {
+        var: () => undefined, prefix: '.', frame: (text) => `[${text}]`,
+        reply: async (text) => texts.push(text), send: async (c) => texts.push(c.text),
+        sendInteractive: async (c) => cards.push(c)
+    };
+    await runWithButtons(context, 'ping', (e) => e.reply('Pong'), []);
+    assert.deepEqual(texts, []);
+    assert.equal(cards.length, 1);
+    assert.equal(cards[0].body, '[Pong]');
+    assert.equal(cards[0].buttons.length, 2);
+
+    cards.length = 0;
+    await runWithButtons(context, 'alive', (e) => e.sendInteractive({ body: 'own', buttons: [] }), []);
+    assert.equal(cards.length, 1, 'no second button message');
+
+    context.sendInteractive = async () => { throw new Error('unsupported'); };
+    await runWithButtons(context, 'ping', (e) => e.reply('Pong'), []);
+    assert.deepEqual(texts, ['Pong'], 'falls back to the plain reply');
+});

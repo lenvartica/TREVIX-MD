@@ -668,16 +668,28 @@ ${all.map(([o, i]) => `╭─❒ *${h(o, r)}*\n${i.map((f) => `│ ◈ ${t}${f}`
 _Powered by DECAN KONNECT_`;
       const art = path.join(__dirname, "..", "assets", "menu.jpg");
 // Small thumbnail card: a full picture stretches the bubble to full width.
+      // The category list is part of the menu message itself. WhatsApp may hide a message that
+      // mixes a list button with quick replies, so the list is the only button here.
+      if (String(e.var("BUTTON_MENUS") ?? "on").toLowerCase() !== "off" && typeof e.sendInteractive == "function") {
+        try {
+          await e.sendInteractive({
+            body: N,
+            buttons: [
+              {
+                name: "single_select",
+                buttonParamsJson: JSON.stringify({
+                  title: "📂 Categories",
+                  sections: [{ title: "Categories", rows: c.slice(0, 40).map(([o, i], d) => ({ title: S(o).slice(0, 24), description: `${i.length} commands`, id: `cmd:menu ${d + 1}` })) }],
+                }),
+              },
+            ],
+          });
+          return;
+        } catch (error) {
+          e.logger?.warn?.({ command: "menu", error: error?.message }, "Menu buttons failed; sending text.");
+        }
+      }
       await e.send({ text: N, noFrame: !0 }, { quoted: e.msg });
-      await require("../lib/navigation").sendNavigation(e, "menu", ["menu"], [
-        {
-          name: "single_select",
-          buttonParamsJson: JSON.stringify({
-            title: "📂 Categories",
-            sections: [{ title: "Categories", rows: c.slice(0, 40).map(([o, i], d) => ({ title: S(o).slice(0, 24), description: `${i.length} commands`, id: `cmd:menu ${d + 1}` })) }],
-          }),
-        },
-      ]);
     },
   ),
     p(
@@ -802,11 +814,10 @@ Tap a button or send *${e.var("PREFIX")}menu*.`,
       });
     }),
     p("ping", { cat: "misc", desc: "Measure response speed.", public: !0 }, async (e) => {
-      const t = Date.now(),
-        a = await e.plain("🏓 Pinging…"),
-        n = Date.now() - t,
-        s = e.frame(`🏓 ${bold("Pong!")}
-⚡ Speed: ${n} ms`);
-      await e.send({ text: s, edit: a.key }).catch(() => e.plain(s));
+      // Timed with a reaction, so the answer and its buttons can be a single message.
+      const t = Date.now();
+      await e.react("🏓");
+      await e.reply(`🏓 ${bold("Pong!")}
+⚡ Speed: ${Date.now() - t} ms`);
     });
 };

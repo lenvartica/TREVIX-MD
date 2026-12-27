@@ -19,31 +19,82 @@ const button = (label, command) => ({
   buttonParamsJson: JSON.stringify({ display_text: label, id: `cmd:${command}` }),
 });
 
-async function sendNavigation(t, name, actions = NAVIGATION[name], extra = []) {
-  if (!actions) return;
-  if (String(t.var?.("BUTTON_MENUS") ?? "on").toLowerCase() === "off" || typeof t.sendInteractive != "function") return;
-  const buttons = actions.map((a) => (a === "refresh" ? button("🔄 Refresh", name) : button("🏠 Main Menu", "menu")));
+const enabled = (t) =>
+  String(t.var?.("BUTTON_MENUS") ?? "on").toLowerCase() !== "off" && typeof t.sendInteractive == "function";
+
+const toButtons = (name, actions) =>
+  actions.map((a) => (a === "refresh" ? button("🔄 Refresh", name) : button("🏠 Main Menu", "menu")));
+
+// A separate button message, only for replies that cannot carry buttons (e.g. a contact card).
+async function sendNavigation(t, name, actions = NAVIGATION[name]) {
+  if (!actions || !enabled(t)) return;
   try {
-    // The text stays useful on phones that do not draw buttons.
-    await t.sendInteractive({ body: `🏠 Send *${t.prefix || "."}menu* for the main menu`, buttons: [...extra, ...buttons] });
+    await t.sendInteractive({ body: `🏠 Send *${t.prefix || "."}menu* for the main menu`, buttons: toButtons(name, actions) });
   } catch (error) {
     t.logger?.warn?.({ command: name, error: error?.message }, "Navigation buttons failed");
   }
 }
 
-// Adds the buttons after a command's own reply. A failed command gets none.
+// Runs a command and puts the buttons on its own last reply, as one message.
+// The reply is held back until the command finishes. A failed command gets no buttons.
+async function runWithButtons(t, name, run, rest) {
+  if (!enabled(t)) return run(t, ...rest);
+  let held = null,
+    hasButtons = false;
+  const flush = async () => {
+    const h = held;
+    held = null;
+    if (h) await h.plain();
+  };
+  const hold = async (next) => {
+    await flush();
+    held = next;
+  };
+  const context = Object.create(t);
+  context.reply = (text, opts = {}) =>
+    hold({ body: () => (t.frame ? t.frame(text, opts.title) : text), plain: () => t.reply(text, opts) });
+  context.send = (content = {}, opts) => {
+    // Edits and media are delivered untouched.
+    if (typeof content.text != "string" || content.edit) return t.send(content, opts);
+    return hold({
+      body: () => (content.noFrame || !t.frame ? content.text : t.frame(content.text, content.title)),
+      plain: () => t.send(content, opts),
+    });
+  };
+  context.sendInteractive = async (message) => {
+    const sent = await t.sendInteractive(message);
+    hasButtons = true;
+    return sent;
+  };
+
+  let result;
+  try {
+    result = await run(context, ...rest);
+  } catch (error) {
+    await flush();
+    throw error;
+  }
+  if (hasButtons) await flush();
+  else if (held) {
+    try {
+      await t.sendInteractive({ body: held.body(), buttons: toButtons(name, NAVIGATION[name]) });
+    } catch (error) {
+      t.logger?.warn?.({ command: name, error: error?.message }, "Navigation buttons failed");
+      await held.plain();
+    }
+  } else await sendNavigation(t, name);
+  return result;
+}
+
 function attach(registry) {
-  for (const name of Object.keys(NAVIGATION)) {
-    const command = registry.get(name);
+  for (const key of Object.keys(NAVIGATION)) {
+    const command = registry.get(key);
     if (!command || command.navigation) continue;
     const run = command.run;
     command.navigation = true;
-    command.run = async (t, ...rest) => {
-      const result = await run(t, ...rest);
-      await sendNavigation(t, command.name, NAVIGATION[name]);
-      return result;
-    };
+    // "info", "uptime" and "system" are aliases, so look the buttons up by the key they are listed under.
+    command.run = (t, ...rest) => runWithButtons(t, NAVIGATION[command.name] ? command.name : key, run, rest);
   }
 }
 
-module.exports = { NAVIGATION, attach, sendNavigation };
+module.exports = { NAVIGATION, attach, sendNavigation, runWithButtons };
