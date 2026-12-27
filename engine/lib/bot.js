@@ -132,18 +132,29 @@ s(unwrap, "unwrap");
 const SKIP = new Set(["messageContextInfo", "senderKeyDistributionMessage"]),
   ctype = s((n) => (n ? Object.keys(n).find((t) => !SKIP.has(t)) : void 0), "ctype");
 let replyArt;
-// Text replies carry the bot's picture. Edits, long lists and silent sends stay as text.
+// Every text reply carries the same small card: thumbnail, styled name and version.
 function withArt(api, content) {
   if (content?.noArt) {
     const { noArt, ...plain } = content;
     return plain;
   }
-  if (typeof content?.text != "string" || content.edit || content.text.length > 3000) return content;
+  if (typeof content?.text != "string" || content.edit) return content;
   if (String(api.var("REPLY_IMAGE") ?? "on").toLowerCase() === "off") return content;
-  replyArt ||= require("fs").readFileSync(require("path").join(__dirname, "..", "assets", "logo.jpg"));
-  const { text, contextInfo, ...rest } = content;
-  const { externalAdReply, ...context } = contextInfo || {};
-  return { ...rest, image: replyArt, caption: text, contextInfo: context };
+  replyArt ||= require("fs").readFileSync(require("path").join(__dirname, "..", "assets", "menu.jpg"));
+  return {
+    ...content,
+    contextInfo: {
+      ...(content.contextInfo || {}),
+      externalAdReply: {
+        title: "꧁ 𝕿𝖗𝖊𝖛𝖎𝖝 𝕸𝕯 ꧂",
+        body: "👑 𝓣𝓱𝓮 𝓚𝓲𝓷𝓰 𝓸𝓯 𝓑𝓸𝓽𝓼 • 𝐯" + require("../package.json").version,
+        thumbnail: replyArt,
+        mediaType: 1,
+        renderLargerThumbnail: !1,
+        sourceUrl: require("./links").CHANNEL_URL,
+      },
+    },
+  };
 }
 function nativeFlowId(n) {
   const t = n?.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson;

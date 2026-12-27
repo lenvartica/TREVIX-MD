@@ -109,7 +109,7 @@ test('open linking, welcome with session ID, commands, relink, restore, logout',
             console.log(command, `${result.ms}ms`, result.out.slice(0, 110));
         }
         // v1.2.0
-        assert.match((await run('!menu')).out, /"image"/, 'menu is an image with a caption');
+        assert.match((await run('!menu')).out, /"externalAdReply"/, 'menu carries the thumbnail card');
         for (const command of ['!arcade', '!updates', '!botfont', '!daysuntil 2027-01-01', '!fuelcost 120 12 180', '!vcf join Tester', '!vcf', '!botfont fraktur all', '!ping', '!botfont off', '!version']) {
             const result = await run(command);
             assert.doesNotMatch(result.out, /failed/, `${command}: ${result.out.slice(0, 200)}`);

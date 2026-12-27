@@ -663,25 +663,8 @@ ${all.map(([o, i]) => `╭─❒ *${h(o, r)}*\n${i.map((f) => `│ ◈ ${t}${f}`
 
 _Powered by DECAN KONNECT_`;
       const art = path.join(__dirname, "..", "assets", "menu.jpg");
-      // 16:9 picture and the whole list in one forwarded message.
-      let image;
-      try {
-        image = await require("sharp")(fs.readFileSync(art))
-          .rotate()
-          .resize(960, 540, { fit: "cover", position: require("sharp").strategy.attention })
-          .jpeg({ quality: 86, mozjpeg: !0 })
-          .toBuffer();
-      } catch (error) {
-        e.logger?.warn?.({ error: error?.message }, "Menu picture failed, sending text");
-        return void (await e.send({ text: N, noArt: !0, noFrame: !0 }, { quoted: e.msg }));
-      }
-      // Past WhatsApp's text limit, keep the header on the picture and send the list after it.
-      if (N.length > 6e4) {
-        const cut = N.indexOf("╭─❒", 1);
-        await e.send({ image, caption: N.slice(0, cut), noFrame: !0 }, { quoted: e.msg });
-        return void (await e.send({ text: N.slice(cut), noArt: !0, noFrame: !0 }));
-      }
-      await e.send({ image, caption: N, noFrame: !0 }, { quoted: e.msg });
+// Small thumbnail card: a full picture stretches the bubble to full width.
+      await e.send({ text: N, noFrame: !0 }, { quoted: e.msg });
     },
   ),
     p(
