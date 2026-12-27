@@ -125,7 +125,7 @@ u(parseMediaOpts, "parseMediaOpts"),
           cat: "download",
           heavy: !0,
           usage: "play <song name or YouTube link>",
-          desc: "Search YouTube and send the song as audio — fast, no preview card. A direct YouTube link is downloaded directly; SoundCloud is used as a fallback for search queries.",
+          desc: "Find a song and choose Audio, Document or Video with buttons. A direct link is downloaded at once.",
         },
         async (e) => {
           const t = e.input().trim();
@@ -133,6 +133,9 @@ u(parseMediaOpts, "parseMediaOpts"),
             throw new UserError(
               `Which song? Example: *${e.var("PREFIX")}play burna boy last last* or send a YouTube link.`,
             );
+          // A song name gets the picture card with Audio, Document and Video buttons. A link downloads at once.
+          if (!U.isUrl(t) && String(e.var("BUTTON_MENUS") ?? "on").toLowerCase() !== "off" && typeof e.sendInteractive == "function")
+            return songMenu(e);
           await e.react("🔎");
           const a = await music.getAudio(t, { cookies: l(e) });
           await e.audio(a.buffer, !1, U.audioMime(a.ext)), await e.react("✅");
@@ -207,14 +210,8 @@ u(parseMediaOpts, "parseMediaOpts"),
       if (!t) throw new UserError("No results found.");
       return t.url;
     }
-    u(q, "resolveVideoUrl"),
-      r(
-        "music",
-        {
-          cat: "download",
-          usage: "music <song name or YouTube link>",
-          desc: "Show a real tappable menu — Play Audio, Send as Document, Download Video, or Cancel — for a song.",
-        },
+    u(q, "resolveVideoUrl");
+    const songMenu = u(
         async (e) => {
           const t = e.input().trim();
           if (!t) throw new UserError(`Which song? Example: *${e.var("PREFIX")}music burna boy last last*`);
@@ -260,6 +257,16 @@ u(parseMediaOpts, "parseMediaOpts"),
             expiresAt: Date.now() + D,
           });
         },
+        "songMenu",
+      );
+      r(
+        "music",
+        {
+          cat: "download",
+          usage: "music <song name or YouTube link>",
+          desc: "Show a real tappable menu — Play Audio, Send as Document, Download Video, or Cancel — for a song.",
+        },
+        songMenu,
       ),
       c.push({
         name: "musicMenu",

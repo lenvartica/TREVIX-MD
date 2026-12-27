@@ -6,6 +6,22 @@ const U = require("../lib/util"),
   { UserError, bold } = U,
   OFFICIAL = require("../lib/repo");
 let repoCache = { at: 0, data: null };
+// The pairing code with a copy button. Falls back to the bare code, which is easy to long-press.
+async function sendCode(e, to, shown, code) {
+  if (String(e.var("BUTTON_MENUS") ?? "on").toLowerCase() !== "off" && typeof e.sendInteractive == "function") {
+    try {
+      return await e.sendInteractive({
+        to,
+        image: false,
+        body: `🔑 Your pairing code: *${shown}*`,
+        buttons: [{ name: "cta_copy", buttonParamsJson: JSON.stringify({ display_text: "📋 Copy code", copy_code: code }) }],
+      });
+    } catch (error) {
+      e.logger?.warn?.({ command: "pair", error: error?.message }, "Copy button failed; sending the code as text.");
+    }
+  }
+  return e.sendTo(to, { text: shown });
+}
 module.exports = ({ def: d, tickers: w }) => {
   const k = u(() => require("./index"), "idx"),
     $ = u(
@@ -69,7 +85,7 @@ module.exports = ({ def: d, tickers: w }) => {
         ].join(`
 `);
       await e.sendTo(o, { text: e.frame(a, { title: "🔗 Pair a device" }) }, { quoted: target ? { key: e.quoted.key, message: e.quoted.message } : e.msg }),
-        await e.sendTo(o, { text: r }),
+        await sendCode(e, o, r, n.code),
         e.isGroup && !target
           ? await e.reply("📩 I sent the pairing steps and code to your private chat.")
           : await Promise.resolve(e.react?.("✅")).catch(() => {});

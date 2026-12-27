@@ -600,6 +600,7 @@ ${n.map((s) => `│ ◈ *${e}${s}*`).join(`
         O = fmtDur((Date.now() - e.rt.started) / 1e3),
         $ = m((o) => e.send({ text: o, contextInfo: e.adContext(!0), noFrame: !0 }, { quoted: e.msg }), "send"),
         u = (e.argv.join(" ") || "").toLowerCase().trim();
+      if (/^(toggles?|settings)(\s+\d+)?$/.test(u)) return menus.sendToggles(e, Number(u.split(/\s+/)[1]) || 1);
       if (u === "list" || u === "index" || u === "sections") {
         const o = c.map(([i, f], d) => `│ ${d < 9 ? " " : ""}*${d + 1}.* ${i}  _(${f.length})_`).join(`
 `);
@@ -679,7 +680,7 @@ _Powered by DECAN KONNECT_`;
                 name: "single_select",
                 buttonParamsJson: JSON.stringify({
                   title: "📂 Categories",
-                  sections: [{ title: "Categories", rows: c.slice(0, 40).map(([o, i], d) => ({ title: S(o).slice(0, 24), description: `${i.length} commands`, id: `cmd:menu ${d + 1}` })) }],
+                  sections: [{ title: "Controls", rows: [{ title: "⚙️ Settings", description: "Turn bot features on or off", id: "cmd:menu toggles" }] }, { title: "Categories", rows: c.slice(0, 40).map(([o, i], d) => ({ title: S(o).slice(0, 24), description: `${i.length} commands`, id: `cmd:menu ${d + 1}` })) }],
                 }),
               },
             ],
@@ -769,6 +770,7 @@ Send *${e.var("PREFIX")}help <command>* for details.`,
             { label: "📋 Menu", cmd: "menu" },
             { label: "🟢 Alive", cmd: "alive" },
             { label: "🏓 Ping", cmd: "ping" },
+            { label: "⚙️ Settings", cmd: "menu toggles" },
           ],
         });
       const n = t.get(a);
@@ -810,6 +812,7 @@ Tap a button or send *${e.var("PREFIX")}menu*.`,
           { label: "📋 Menu", cmd: "menu" },
           { label: "🏓 Ping", cmd: "ping" },
           { label: "❓ Help", cmd: "help" },
+          { label: "⚙️ Settings", cmd: "menu toggles" },
         ],
       });
     }),

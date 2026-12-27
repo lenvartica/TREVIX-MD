@@ -63,9 +63,41 @@ const { sendButtons } = require("./interactive"),
     }
   }, "isOn"),
   findToggle = a((e) => TOGGLES.find((t) => t.name === String(e || "").toLowerCase()), "findToggle");
+// Every switch in one tappable list, with its current state.
+async function sendPanel(e, list) {
+  const rows = (scope) =>
+    list
+      .filter((o) => o.scope === scope)
+      .map((o) => {
+        const on = isOn(e, o);
+        return { title: `${on ? "✅" : "❌"} ${o.label}`.slice(0, 24), description: `Tap to turn ${on ? "off" : "on"}`, id: `cmd:toggle ${o.name}` };
+      });
+  const section = (title, scope) => ({ title, rows: rows(scope) });
+  const lines = list.map((o) => `${isOn(e, o) ? "✅" : "❌"} ${o.label}`).join("\n");
+  const body = `${lines}\n\n👆 Open the list to switch one. Bot switches are for the owner; group switches are for group admins.`;
+  await e.sendInteractive({
+    body: e.frame ? e.frame(body, "⚙️ Settings") : body,
+    buttons: [
+      {
+        name: "single_select",
+        buttonParamsJson: JSON.stringify({
+          title: "⚙️ Change settings",
+          sections: [section("Bot (owner)", "owner"), section("This group", "group")].filter((s) => s.rows.length),
+        }),
+      },
+    ],
+  });
+}
 async function sendToggles(e, t = 1) {
-  const l = visibleToggles(e),
-    n = Math.max(1, Math.ceil(l.length / PER_PAGE));
+  const l = visibleToggles(e);
+  if (String(e.var?.("BUTTON_MENUS") ?? "on").toLowerCase() !== "off" && typeof e.sendInteractive == "function") {
+    try {
+      return await sendPanel(e, l);
+    } catch (error) {
+      e.logger?.warn?.({ command: "settings", error: error?.message }, "Settings list failed; sending text.");
+    }
+  }
+  const n = Math.max(1, Math.ceil(l.length / PER_PAGE));
   t = Math.min(Math.max(1, Math.floor(t) || 1), n);
   const s = l.slice((t - 1) * PER_PAGE, t * PER_PAGE),
     i = s.map((o) => `${isOn(e, o) ? "✅ ON " : "❌ OFF"} — ${o.label}${o.scope === "group" ? " _(this group)_" : ""}`);

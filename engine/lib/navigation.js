@@ -3,14 +3,13 @@
 // Navigation buttons. Ids are "cmd:<command>", so a tap runs through the normal
 // pipeline and permissions, cooldowns and session routing are checked again.
 const NAVIGATION = {
-  ping: ["menu", "refresh"],
-  alive: ["menu", "refresh"],
-  repo: ["menu", "refresh"],
-  info: ["menu", "refresh"],
-  uptime: ["menu", "refresh"],
-  system: ["menu", "refresh"],
+  ping: ["menu", "refresh", "settings"],
+  alive: ["menu", "refresh", "settings"],
+  repo: ["menu", "refresh", "settings"],
+  info: ["menu", "refresh", "settings"],
+  uptime: ["menu", "refresh", "settings"],
+  system: ["menu", "refresh", "settings"],
   owner: ["menu"],
-  about: ["menu"],
   help: ["menu"],
 };
 
@@ -23,13 +22,19 @@ const enabled = (t) =>
   String(t.var?.("BUTTON_MENUS") ?? "on").toLowerCase() !== "off" && typeof t.sendInteractive == "function";
 
 const toButtons = (name, actions) =>
-  actions.map((a) => (a === "refresh" ? button("🔄 Refresh", name) : button("🏠 Main Menu", "menu")));
+  actions.map((a) =>
+    a === "refresh"
+      ? button("🔄 Refresh", name)
+      : a === "settings"
+        ? button("⚙️ Settings", "menu toggles")
+        : button("🏠 Main Menu", "menu"),
+  );
 
 // A separate button message, only for replies that cannot carry buttons (e.g. a contact card).
 async function sendNavigation(t, name, actions = NAVIGATION[name]) {
   if (!actions || !enabled(t)) return;
   try {
-    await t.sendInteractive({ body: `🏠 Send *${t.prefix || "."}menu* for the main menu`, buttons: toButtons(name, actions) });
+    await t.sendInteractive({ body: `🏠 Send *${t.prefix || "."}menu* for the main menu`, buttons: toButtons(name, actions), image: false });
   } catch (error) {
     t.logger?.warn?.({ command: name, error: error?.message }, "Navigation buttons failed");
   }

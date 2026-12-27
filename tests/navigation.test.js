@@ -11,7 +11,7 @@ test('buttons use command ids the message pipeline already runs', async () => {
     const context = { var: () => undefined, prefix: '.', sendInteractive: async (c) => sent.push(c) };
     await sendNavigation(context, 'ping');
     const ids = sent[0].buttons.map((b) => JSON.parse(b.buttonParamsJson).id);
-    assert.deepEqual(ids, ['cmd:menu', 'cmd:ping']);
+    assert.deepEqual(ids, ['cmd:menu', 'cmd:ping', 'cmd:menu toggles']);
     for (const name of ['ping', 'alive', 'repo', 'owner']) assert.ok(commands.registry.get(name).navigation, name);
 });
 
@@ -35,7 +35,7 @@ test('buttons travel on the reply itself, as one message', async () => {
     assert.deepEqual(texts, []);
     assert.equal(cards.length, 1);
     assert.equal(cards[0].body, '[Pong]');
-    assert.equal(cards[0].buttons.length, 2);
+    assert.equal(cards[0].buttons.length, 3);
 
     cards.length = 0;
     await runWithButtons(context, 'alive', (e) => e.sendInteractive({ body: 'own', buttons: [] }), []);

@@ -134,6 +134,14 @@ const SKIP = new Set(["messageContextInfo", "senderKeyDistributionMessage"]),
   ctype = s((n) => (n ? Object.keys(n).find((t) => !SKIP.has(t)) : void 0), "ctype");
 let replyArt;
 // Every text reply carries the same small card: thumbnail, styled name and version.
+let cardArt = null;
+// The picture on top of a button message. Pass image:false for none; REPLY_IMAGE off removes it too.
+function buttonImage(api, image) {
+  if (image === false) return null;
+  if (image) return image;
+  if (String(api.var("REPLY_IMAGE") ?? "on").toLowerCase() === "off") return null;
+  return (cardArt ||= require("fs").readFileSync(require("path").join(__dirname, "..", "assets", "card.jpg")));
+}
 function withArt(api, content) {
   if (content?.noArt) {
     const { noArt, ...plain } = content;
@@ -411,6 +419,8 @@ ${o}
 };
 function frame(n, t, o) {
   t && typeof t == "object" && (t = t.title);
+  // Text that is already framed is left alone, so no header or footer is ever printed twice.
+  if (FRAMED_RE.test(String(n ?? "").trim())) return n;
   const k = FRAME_STYLES[o] || FRAME_STYLES.decan,
     $ = k.wrap(bold(BOT_NAME.toUpperCase()), t, n);
   return k.own
@@ -768,8 +778,13 @@ function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
         );
       }, "send"),
       sendInteractive: s(
-        ({ body: p, title: u, footer: h, buttons: N, image }) =>
-          x(e, m, { body: styled(i, p), title: u, footer: h || FOOTER, buttons: N, image }, T),
+        ({ body: p, title: u, footer: h, buttons: N, image, to }) =>
+          x(
+            e,
+            to || m,
+            { body: styled(i, p), title: u, footer: h || FOOTER, buttons: N, image: buttonImage(i, image) },
+            !to || to === m ? T : void 0,
+          ),
         "sendInteractive",
       ),
       reply: s(
