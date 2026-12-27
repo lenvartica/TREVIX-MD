@@ -383,6 +383,9 @@ export class SessionManager {
         const { connection, lastDisconnect } = update ?? {};
 
         if (connection === 'open') {
+            const downFor = session.downSince ? Date.now() - session.downSince : 0;
+            session.downSince = null;
+            if (downFor > 2 * 60_000) this._notifyBack(session, downFor);
             session.status = 'connected';
             session.reconnect.reset();
             session.reconnectAttempts = 0;
@@ -413,8 +416,10 @@ export class SessionManager {
         );
         const errorMessage = lastDisconnect?.error?.message ?? 'Connection closed';
         session.lastError = errorMessage;
+        session.downSince ??= Date.now();
 
         if (statusCode === DisconnectReason.loggedOut) {
+            this._alert(session, 'was logged out');
             session.status = 'logged_out';
             session.reconnect.cancel();
             await this.repository.setSessionStatus(session.id, 'logged_out', { lastError: errorMessage });
@@ -425,6 +430,7 @@ export class SessionManager {
         }
 
         if (statusCode === DisconnectReason.connectionReplaced) {
+            this._alert(session, 'was replaced by another login');
             session.status = 'disconnected';
             session.reconnect.cancel();
             await this.repository.setSessionStatus(session.id, 'disconnected', { lastError: errorMessage });
@@ -449,6 +455,7 @@ export class SessionManager {
         });
 
         if (delay === null) {
+            this._alert(session, 'stopped reconnecting');
             await this.repository
                 .setSessionStatus(session.id, 'error', { lastError: 'Reconnect attempts exhausted' })
                 .catch(() => {});
@@ -461,6 +468,29 @@ export class SessionManager {
             { sessionId: session.id, attempt: session.reconnectAttempts, delayMs: delay, statusCode },
             'Scheduling reconnect'
         );
+    }
+
+    /** Posts to ALERT_WEBHOOK_URL (Discord or Slack style). Never blocks or breaks reconnecting. */
+    _alert(session, what) {
+        const url = process.env.ALERT_WEBHOOK_URL;
+        if (!url) return;
+        const text = `⚠️ Bot ${session.id} ${what}.`;
+        fetch(url, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ text, content: text }),
+            signal: AbortSignal.timeout(5000)
+        }).catch((error) => this.logger.warn({ sessionId: session.id, error: error.message }, 'Alert webhook failed'));
+    }
+
+    /** Tells the linked number, in its own chat, that it was offline. */
+    _notifyBack(session, downFor) {
+        const own = session.socket?.user?.id;
+        if (!own) return;
+        const to = `${own.split('@')[0].split(':')[0]}@s.whatsapp.net`;
+        Promise.resolve(
+            session.socket.sendMessage(to, { text: `⚠️ Your bot was offline for ${Math.round(downFor / 60_000)} min and is back now.` })
+        ).catch(() => {});
     }
 
     async _reconnect(session) {

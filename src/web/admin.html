@@ -127,6 +127,7 @@ function drawBots() {
     add(card, 'span', s.status, 'pill ' + s.status);
     add(card, 'div', `Added ${when(s.created)}`);
     add(card, 'div', `Last seen ${when(s.lastSeen)}`);
+    add(card, 'div', s.lastMessage ? `Last message ${when(s.lastMessage)}` : 'No messages since the server started');
     add(card, 'small', `${s.id}${s.lastError ? ' · ' + s.lastError : ''}`);
     const row = add(card, 'div', '', 'row');
     button(row, 'Restart', async () => { await call('action', { action: 'restart', id: s.id }); toast('Restarted.'); await load(); });

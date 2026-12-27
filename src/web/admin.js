@@ -43,7 +43,7 @@ export function createAdmin({ password = () => process.env.ADMIN_PASSWORD || pro
                 memoryMb: Math.round(process.memoryUsage().rss / 1024 / 1024),
                 limit: app.maxSessions,
                 connected: rows.filter((row) => row.status === 'connected').length,
-                sessions: rows.map((row) => ({ id: row.id, phone: row.phone, status: row.status, lastError: row.last_error ?? '', created: row.created_at, lastSeen: row.last_seen_at }))
+                sessions: rows.map((row) => ({ id: row.id, phone: row.phone, status: row.status, lastError: row.last_error ?? '', created: row.created_at, lastSeen: row.last_seen_at, lastMessage: app.sessionManager?.engine?.entries?.get(row.id)?.rt.lastMessageAt ?? null }))
             };
         },
 

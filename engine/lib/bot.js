@@ -161,6 +161,8 @@ let headerArt;
 // Picture shown above button replies. THUMBNAIL off removes it.
 function thumbnail(api) {
   if (String(api.var("THUMBNAIL") ?? "on").toLowerCase() === "off") return null;
+  const custom = api.get?.("thumb");
+  if (custom) return Buffer.from(custom, "base64");
   headerArt ||= require("fs").readFileSync(require("path").join(__dirname, "..", "assets", "card.jpg"));
   return headerArt;
 }
@@ -1126,7 +1128,7 @@ Updates and releases:`,
           "Hook failed",
         );
       }
-    if (d.fresh && !d.fromMe && r !== "status@broadcast") activity.message();
+    if (d.fresh && !d.fromMe && r !== "status@broadcast") activity.message(), (i.lastMessageAt = Date.now());
     if (!d.fresh || r === "status@broadcast" || !g) return;
     let y = g;
     if (m?.interactiveResponseMessage || m?.buttonsResponseMessage || m?.listResponseMessage || m?.templateButtonReplyMessage) {

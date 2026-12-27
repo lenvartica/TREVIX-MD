@@ -17,6 +17,8 @@ function harness() {
     const data = new Map();
     const store = {
         get: (s, k, d) => (data.has(k) ? data.get(k) : d),
+        ref: (s, k, d) => (data.has(k) ? data.get(k) : (data.set(k, d), d)),
+        touch() {},
         set: (s, k, v) => (data.set(k, v), v),
         del: (s, k) => data.delete(k),
         keys: () => [...data.keys()],
@@ -52,11 +54,11 @@ function harness() {
     const bot = createBot({ baileys, store, logger: log });
     const entry = { sessionId: 's1', phone: ME, socket, rt: bot.newRuntime() };
     bot.attach(entry);
-    const emit = async (message) => {
+    const emit = async (message, from_ = {}) => {
         const from = sent.length;
         await listeners['messages.upsert'][0]({
             type: 'notify',
-            messages: [{ key: { remoteJid: GROUP, id: `in${(n += 1)}`, fromMe: true }, message, messageTimestamp: Math.floor(Date.now() / 1000) }]
+            messages: [{ key: { remoteJid: GROUP, id: `in${(n += 1)}`, fromMe: true, ...from_ }, message, messageTimestamp: Math.floor(Date.now() / 1000) }]
         });
         return sent.slice(from).map((s) => s.content);
     };
@@ -134,4 +136,41 @@ test('vcf export, add from vcf, approve all, reject all, copy', async () => {
     await h.say('.rejectall');
     assert.equal(h.calls.pop()[0], 'reject');
     assert.match(json(await h.say('.copy <h1>Hi</h1>')), /cta_copy/);
+});
+
+test('slow mode, daily hours, activity tags, thumbnail and group panel', async () => {
+    const h = harness();
+    const [panel] = (await h.say('.gpanel')).filter((c) => c.interactive);
+    for (const id of ids([panel])) assert.ok(commands.registry.has(id.slice(4).split(' ')[0]), id);
+
+    await h.say('.slowmode 30');
+    const other = (text) => h.emit({ conversation: text }, { participant: '254711111111@s.whatsapp.net', fromMe: false });
+    await other('one');
+    const second = await other('two');
+    assert.ok(second.some((c) => c.delete), 'second message is deleted');
+
+    assert.match(json(await h.say('.tagactive')), /@111/);
+    assert.match(json(await h.say('.topmembers')), /Top chatters|254711111111|111/);
+
+    await h.say('.opentime 06:00');
+    await h.say('.closetime 22:00');
+    const done = [];
+    const api = {
+        tz: () => 'Africa/Nairobi',
+        get: (k, d) => h.store.get(null, k, d),
+        update: (k, d, fn) => h.store.update(null, k, d, fn),
+        sock: { groupSettingUpdate: async (chat, s) => done.push(s) },
+        sendTo: async () => {}
+    };
+    const { runGroupHours } = require('../engine/commands/zz-upgrade2.js');
+    for (const iso of ['2026-12-27T19:00:05Z', '2026-12-27T19:00:40Z', '2026-12-28T03:02:00Z', '2026-12-28T12:00:00Z']) await runGroupHours(api, new Date(iso));
+    assert.deepEqual(done, ['announcement', 'not_announcement']);
+
+    const sharp = require('sharp');
+    const picture = await sharp({ create: { width: 40, height: 40, channels: 3, background: '#f00' } }).png().toBuffer();
+    h.store.set(null, 'thumb', picture.toString('base64'));
+    const ping = (await h.say('.ping')).find((c) => c.interactive);
+    assert.equal(ping.interactive.header.image.length, picture.length);
+    await h.say('.setthumb reset');
+    assert.equal(h.store.get(null, 'thumb'), undefined);
 });
