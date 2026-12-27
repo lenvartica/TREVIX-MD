@@ -21,7 +21,7 @@ test('one frame, pictures, settings list, song buttons and the copy button', asy
     const socket = {
         user: { id: '254700000000:1@s.whatsapp.net' },
         ev: { on: (name, handler) => name === 'messages.upsert' && handlers.push(handler), off() {} },
-        sendMessage: async (jid, content) => { sent.push(content); return { key: { id: `S${sent.length}`, remoteJid: jid } }; }
+        sendMessage: async (jid, content, options) => { content.options = options; sent.push(content); return { key: { id: `S${sent.length}`, remoteJid: jid } }; }
     };
     const bot = createBot({ baileys, store: new Store(async () => [], silentLogger), logger: silentLogger, pairNumber: async () => ({ code: 'ABCD1234', done: Promise.resolve() }) });
     const entry = { sessionId: 's', phone: '254700000000', socket, rt: bot.newRuntime(), connected: true };
@@ -39,7 +39,18 @@ test('one frame, pictures, settings list, song buttons and the copy button', asy
 
     const [repo] = await say('.repo');
     assert.equal(repo.body.match(/┏❒/g).length, 1);
-    assert.ok(repo.header.image, 'picture is back');
+    assert.equal(repo.header?.image, undefined, 'no full-size picture');
+    assert.equal(sent.at(-1).options.quoted.message.locationMessage.name.length > 0, true, 'channel card on buttons');
+
+    // The card is on every kind of reply, comes from the bot's own number, and is never a link thumbnail.
+    for (const command of ['.ping', '.menu', '.owner', '.support', '.version']) {
+        await say(command);
+        for (const content of sent.filter((c) => !c.react)) {
+            assert.equal(content.options?.quoted?.key.participant, '254700000000@s.whatsapp.net', command);
+            assert.equal(content.contextInfo?.externalAdReply, undefined, command);
+        }
+        assert.ok(sent.filter((c) => c.react).every((c) => !c.options?.quoted), 'reactions are left alone');
+    }
 
     for (const command of ['.ping', '.alive', '.help']) {
         const cards = await say(command);

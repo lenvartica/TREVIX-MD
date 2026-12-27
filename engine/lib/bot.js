@@ -134,36 +134,28 @@ const SKIP = new Set(["messageContextInfo", "senderKeyDistributionMessage"]),
   ctype = s((n) => (n ? Object.keys(n).find((t) => !SKIP.has(t)) : void 0), "ctype");
 let replyArt;
 // Every text reply carries the same small card: thumbnail, styled name and version.
-let cardArt = null;
-// The picture on top of a button message. Pass image:false for none; REPLY_IMAGE off removes it too.
-function buttonImage(api, image) {
-  if (image === false) return null;
-  if (image) return image;
-  if (String(api.var("REPLY_IMAGE") ?? "on").toLowerCase() === "off") return null;
-  return (cardArt ||= require("fs").readFileSync(require("path").join(__dirname, "..", "assets", "card.jpg")));
+let cardThumb = null;
+// The card shown above every reply: the bot's own name and picture, quoted from its own number.
+// It never names another company or account. REPLY_IMAGE off removes it.
+function channelCard(api) {
+  if (String(api.var("REPLY_IMAGE") ?? "on").toLowerCase() === "off" || !api.phone) return void 0;
+  cardThumb ||= require("fs").readFileSync(require("path").join(__dirname, "..", "assets", "card-thumb.jpg"));
+  return {
+    key: { remoteJid: "status@broadcast", participant: `${api.phone}@s.whatsapp.net`, fromMe: false, id: "TREVIXCARD" },
+    message: { locationMessage: { name: BOT_NAME, jpegThumbnail: cardThumb } },
+  };
+}
+// Only real messages get the card, never reactions, deletes, edits, pins or forwards.
+const CARRIES_CARD = ["text", "image", "video", "audio", "document", "sticker", "contacts", "location", "poll"];
+function withCard(api, jid, content, options) {
+  if (/@(newsletter|broadcast)$/.test(String(jid)) || content?.edit || !CARRIES_CARD.some((k) => content?.[k] !== void 0)) return options;
+  const quoted = channelCard(api);
+  return quoted ? { ...options, quoted } : options;
 }
 function withArt(api, content) {
-  if (content?.noArt) {
-    const { noArt, ...plain } = content;
-    return plain;
-  }
-  if (typeof content?.text != "string" || content.edit) return content;
-  if (String(api.var("REPLY_IMAGE") ?? "on").toLowerCase() === "off") return content;
-  replyArt ||= require("fs").readFileSync(require("path").join(__dirname, "..", "assets", "menu.jpg"));
-  return {
-    ...content,
-    contextInfo: {
-      ...(content.contextInfo || {}),
-      externalAdReply: {
-        title: "꧁ 𝕿𝖗𝖊𝖛𝖎𝖝 𝕸𝕯 ꧂",
-        body: "👑 𝓣𝓱𝓮 𝓚𝓲𝓷𝓰 𝓸𝓯 𝓑𝓸𝓽𝓼 • 𝐯" + require("../package.json").version,
-        thumbnail: replyArt,
-        mediaType: 1,
-        renderLargerThumbnail: !1,
-        sourceUrl: require("./links").CHANNEL_URL,
-      },
-    },
-  };
+  if (!content?.noArt) return content;
+  const { noArt, ...plain } = content;
+  return plain;
 }
 function nativeFlowId(n) {
   const t = n?.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson;
@@ -430,20 +422,9 @@ function frame(n, t, o) {
 ${FOOTER}`;
 }
 s(frame, "frame");
-function adContext(n = !1) {
-  const t = U.thumbSync();
-  if (t)
-    return {
-      externalAdReply: {
-        title: BOT_NAME,
-        body: "",
-        thumbnail: t,
-        mediaType: 1,
-        renderLargerThumbnail: n,
-        showAdAttribution: !1,
-        sourceUrl: SOURCE_URL,
-      },
-    };
+// Link thumbnail cards are no longer added to replies.
+function adContext() {
+  return void 0;
 }
 s(adContext, "adContext");
 const LOG_RING_MAX = 500,
@@ -494,7 +475,7 @@ function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
     const body = String(l || ""),
       footer = c && !body.includes(String(c)) ? String(c) : void 0;
     // Baileys builds the proto and the <biz> node itself. Do not hand-wrap this in viewOnceMessage.
-    // Link cards and forward headers stop many phones from drawing buttons, so none are added here.
+    // No forward header here: it can stop phones from drawing buttons.
     const send = (img) =>
       g.sendMessage(
         a,
@@ -562,6 +543,7 @@ function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
         bold,
         frame: s((c, r) => frame(c, r, i.var("FRAME_STYLE")), "frame"),
         adContext,
+        cardOptions: s((c, r) => withCard(i, c, r, {}), "cardOptions"),
         jidUser,
         isGroupJid,
         pids,
@@ -676,7 +658,7 @@ function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
             }
             i.var("CHANNEL_FORWARD") !== "off" && (d = forwardify(d, await i.channelInfo()));
           }
-          const y = await e.socket.sendMessage(c, d, dropTapQuote(f));
+          const y = await e.socket.sendMessage(c, d, withCard(i, c, d, dropTapQuote(f)));
           return y?.key?.id && j(l, y.key.id), y;
         },
         participantByJid(c, r) {
@@ -782,8 +764,8 @@ function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
           x(
             e,
             to || m,
-            { body: styled(i, p), title: u, footer: h || FOOTER, buttons: N, image: buttonImage(i, image) },
-            !to || to === m ? T : void 0,
+            { body: styled(i, p), title: u, footer: h || FOOTER, buttons: N, image: image || null },
+            channelCard(i) ? { quoted: channelCard(i) } : !to || to === m ? T : void 0,
           ),
         "sendInteractive",
       ),

@@ -278,7 +278,7 @@ const boards = (api) => (api.rt.tapGames ||= new Map());
 const person = (api, key) => (key.fromMe ? "me" : api.jidUser(key.participant || key.remoteJid));
 
 async function post(api, chat, session) {
-  const sent = await api.sock.sendMessage(chat, { text: render(session) });
+  const sent = await api.sock.sendMessage(chat, { text: render(session) }, api.cardOptions?.(chat, { text: "board" }));
   api.rt.sent?.add(sent.key.id);
   session.id = sent.key.id;
   session.sentAt = Date.now();
