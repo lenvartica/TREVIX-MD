@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { PairingError } from './pairing-service.js';
 import { createAdmin } from './admin.js';
+import { loadRules } from './admin-control.js';
 import { PATHS, NAV_CSS, navHtml, footerHtml, renderPage } from './pages.js';
 import { uptimeStrip } from '../monitoring/history.js';
 
@@ -95,7 +96,7 @@ export async function startWebServer({ port, logger, host = '0.0.0.0' }) {
             if (req.method === 'GET') {
                 const sticker = /^\/api\/admin\/sticker\/(\d{1,15})$/.exec(path);
                 if (sticker) return send(res, 200, await admin.sticker(app, sticker[1]), 'image/webp');
-                const kind = /^\/api\/admin\/(logs|stickers|contacts)$/.exec(path);
+                const kind = /^\/api\/admin\/(logs|stickers|contacts|control)$/.exec(path);
                 if (kind) return send(res, 200, await admin.data(app, kind[1]));
             }
             if (req.method === 'POST' && path === '/api/admin/action') return send(res, 200, await admin.action(app, await readJson(req)));
@@ -137,6 +138,8 @@ export async function startWebServer({ port, logger, host = '0.0.0.0' }) {
     });
     server.attach = (dependencies) => {
         app = dependencies;
+        const db = app.repository?.db;
+        if (db) loadRules(db).catch((error) => logger.error({ err: error }, 'Command rules not loaded'));
     };
 
     await new Promise((resolve, reject) => {

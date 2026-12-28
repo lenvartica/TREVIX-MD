@@ -262,5 +262,42 @@ $('out').onclick = signOut;
 setInterval(() => { if (token && tab === 'graphs' && !document.hidden) drawGraphs().catch((error) => toast(error.message)); }, 60_000);
 setInterval(() => { $('clock').textContent = new Date().toLocaleString(); }, 1000);
 </script>
+<script>
+(() => {
+  const box = add($('panel'), 'section', '', 'glass');
+  const open = add(box, 'button', '🎛️ Control centre');
+  const body = add(box, 'div', '');
+  const act = async (payload) => { await call('action', payload); toast('Done.'); await draw(); };
+  const button = (parent, text, run) => { add(parent, 'button', text).onclick = () => run().catch((error) => toast(error.message)); };
+  async function draw() {
+    const d = await call('control');
+    body.replaceChildren();
+    add(body, 'h3', 'System');
+    add(body, 'p', Object.entries(d.health).map(([k, v]) => `${k}: ${v}`).join(' · '));
+    add(body, 'p', d.tables.map((t) => `${t.name}: ${t.rows}`).join(' · '));
+    add(body, 'h3', 'Sessions');
+    for (const s of sessions) {
+      const row = add(body, 'div', `${s.id} (${s.status}) `);
+      button(row, 'Start', () => act({ action: 'start', id: s.id }));
+      button(row, 'Stop', async () => { if (row.dataset.sure) await act({ action: 'stop', id: s.id }); else { row.dataset.sure = '1'; toast('Tap Stop again to confirm.'); } });
+    }
+    add(body, 'h3', 'Commands');
+    const find = add(body, 'input', ''); find.placeholder = 'Type a command name';
+    const results = add(body, 'div', '');
+    const list = () => {
+      results.replaceChildren();
+      for (const c of d.commands.filter((x) => (find.value ? x.name.includes(find.value.toLowerCase()) : x.off || x.cooldown)).slice(0, 15)) {
+        const row = add(results, 'div', `.${c.name} (${c.cat}) ${c.off ? 'OFF' : 'on'}${c.cooldown ? `, ${c.cooldown}s` : ''} `);
+        button(row, c.off ? 'Enable' : 'Disable', () => act({ action: 'rule', id: c.name, off: !c.off, cooldown: c.cooldown }));
+        button(row, c.cooldown ? 'No cooldown' : '30s cooldown', () => act({ action: 'rule', id: c.name, off: c.off, cooldown: c.cooldown ? 0 : 30 }));
+      }
+    };
+    find.oninput = list; list();
+    add(body, 'h3', 'Audit log');
+    for (const a of d.audit) add(body, 'div', `${when(a.at)} · ${a.action} · ${a.target}`);
+  }
+  open.onclick = () => draw().catch((error) => toast(error.message));
+})();
+</script>
 </body>
 </html>

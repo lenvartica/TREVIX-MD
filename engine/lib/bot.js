@@ -1011,6 +1011,8 @@ Updates and releases:`,
     if (a.group && !e.isGroup) return e.reply("👥 This command works in groups only.");
     if (f.needAdmin && !e.isOwner && !(await e.admin())) return e.reply("🛡️ Only group admins can use this command.");
     if (a.botAdmin && !(await e.botAdmin())) return e.reply("⚠️ Make me a group admin first, then try again.");
+    const blocked = require("./control").check(a.name, e.senderNum, e.isOwner);
+    if (blocked) return e.reply(blocked);
     activity.command();
     a.heavy && e.react("⏳");
     const m = Date.now();

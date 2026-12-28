@@ -6,6 +6,8 @@ import { bucketSamples } from '../monitoring/history.js';
 import { recentLogs } from '../logger.js';
 import { createLimiter, PairingError } from './pairing-service.js';
 
+import { audit, controlData, setRule } from './admin-control.js';
+
 const require = createRequire(import.meta.url);
 const VERSION = require('../../package.json').version;
 const TOKEN_MS = 60 * 60_000;
@@ -53,6 +55,7 @@ export function createAdmin({ password = () => process.env.ADMIN_PASSWORD || pro
         },
 
         async data(app, kind) {
+            if (kind === 'control') return controlData(app);
             if (kind === 'logs') return { logs: recentLogs().reverse() };
             if (kind === 'stickers') return { stickers: await app.repository.recentStickers() };
             if (kind === 'contacts') return { contacts: await app.repository.vcfMembers() };
@@ -65,7 +68,13 @@ export function createAdmin({ password = () => process.env.ADMIN_PASSWORD || pro
             return row.data;
         },
 
-        async action(app, { action, id }) {
+        async action(app, body) {
+            const { action, id } = body;
+            if (action === 'rule') {
+                await setRule(app, body);
+                await audit(app.repository.db, `rule off=${body.off === true} cooldown=${Number(body.cooldown || 0)}`, id);
+                return { ok: true };
+            }
             if (action === 'deleteSticker') {
                 if (!/^\d+$/.test(String(id))) throw new PairingError('No such sticker.', 404);
                 await app.repository.deleteSticker(id);
@@ -74,7 +83,10 @@ export function createAdmin({ password = () => process.env.ADMIN_PASSWORD || pro
             if (!(await app.repository.getSession(String(id)))) throw new PairingError('No such bot.', 404);
             if (action === 'restart') await app.sessionManager.restartSession(id, { reason: 'admin' });
             else if (action === 'remove') await app.sessionManager.removeSession(id, { reason: 'admin' });
+            else if (action === 'stop') await app.sessionManager.stopSession(id, { reason: 'admin' });
+            else if (action === 'start') await app.sessionManager.startSession(id);
             else throw new PairingError('Unknown action.');
+            await audit(app.repository.db, action, id);
             return { ok: true };
         }
     };
