@@ -182,6 +182,22 @@ async function sendCopyButtons(e, text) {
     })
     .catch((error) => e.logger?.warn?.({ error: error?.message }, "Copy button failed"));
 }
+// WhatsApp sends linked devices only a placeholder for view-once, so the anti view-once notice starts here.
+async function noticeViewOnce(entry, msg) {
+  const api = entry.api;
+  const own = entry.socket?.user?.id;
+  if (!api?.get("vv2", false) || !own) return;
+  if (Date.now() / 1000 - Number(msg.messageTimestamp || 0) > 90) return;
+  const seen = (entry.rt.voSeen ||= new Set());
+  if (seen.has(msg.key.id)) return;
+  seen.add(msg.key.id);
+  const from = String(msg.key.participantAlt || msg.key.remoteJidAlt || msg.key.participant || msg.key.remoteJid).split("@")[0].split(":")[0];
+  await entry.socket
+    .sendMessage(`${own.split("@")[0].split(":")[0]}@s.whatsapp.net`, {
+      text: `👁️ A view-once message arrived from +${from}${msg.key.remoteJid.endsWith("@g.us") ? " in a group" : ""}. Open it on your phone.`,
+    })
+    .catch(() => {});
+}
 function nativeFlowId(n) {
   const t = n?.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson;
   if (!t) return "";
@@ -490,8 +506,7 @@ function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
     const a = o[e]?.bind(o);
     a && (o[e] = (...l) => (ring(e, l), a(...l)));
   }
-  const WAProto = n.proto,
-    $ = n.downloadMediaMessage,
+  const $ = n.downloadMediaMessage,
     E = o.child({ module: "media" }, { level: "silent" }),
     F = s((e, a) => (e.api?.var ? e.api.var(a) : void 0), "api_var");
   async function x(e, a, { body: l, title: i, footer: c, buttons: r, image }, q) {
@@ -737,7 +752,7 @@ function createBot({ baileys: n, store: t, logger: o, pairNumber: k }) {
         v?.quotedMessage || A
           ? {
               key: {
-                remoteJid: v?.remoteJid === "status@broadcast" ? "status@broadcast" : m,
+                remoteJid: m,
                 id: I || A?.key?.id,
                 participant: v?.participant || A?.sender || A?.key?.participant,
                 fromMe: _(e).includes(jidUser(v?.participant || A?.sender)),
@@ -902,12 +917,6 @@ Updates and releases:`,
             mediaTypeOf(oe) && (p = { key: O.key || b.key, message: O.message });
           }
         }
-        const status = b?.key?.id && i.get("statuses", []).find((x) => x.id === b.key.id);
-        status &&
-          (p = {
-            key: { remoteJid: "status@broadcast", id: status.id, participant: status.participant },
-            message: WAProto.Message.decode(Buffer.from(status.data, "base64")),
-          });
         if (!p) return null;
         let h = unwrap(p.message),
           N = mediaTypeOf(h);
@@ -1059,6 +1068,7 @@ Updates and releases:`,
   async function ee(e, a, l) {
     const i = e.rt,
       c = a.key;
+    if (!a.message && c?.isViewOnce && c.remoteJid && c.id && !c.fromMe) return noticeViewOnce(e, a);
     if (!a.message || !c?.remoteJid || !c.id) return;
     const r = c.remoteJid;
     if (r.endsWith("@newsletter") || (r.endsWith("@broadcast") && r !== "status@broadcast") || i.sent.has(c.id)) return;
@@ -1113,20 +1123,6 @@ Updates and releases:`,
             o.debug({ id: c.id, error: w?.message }, "Background view-once buffer failed");
           }
         })());
-    // Keep the original status, so a reply that arrives without its media key can still be saved.
-    if (r === "status@broadcast" && mediaTypeOf(m)) {
-      const type = mediaTypeOf(m),
-        saved = WAProto.Message.fromObject({ [type]: { ...m[type], jpegThumbnail: null, contextInfo: null } }),
-        since = Date.now() - 864e5,
-        list = e.api.get("statuses", []).filter((x) => x.at > since && x.id !== c.id);
-      list.push({
-        id: c.id,
-        at: Date.now(),
-        participant: c.participant,
-        data: Buffer.from(WAProto.Message.encode(saved).finish()).toString("base64"),
-      });
-      e.api.set("statuses", list.slice(-150));
-    }
     const d = Y(e, a, g);
     if (l === "append" && !d.fresh && r !== "status@broadcast") return;
     d.prefix = String(d.var("PREFIX") ?? ".");

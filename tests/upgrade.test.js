@@ -47,6 +47,10 @@ function harness() {
                 { id: '222@lid' }
             ]
         }),
+        createCallLink: async () => 'tok',
+        rejectCall: async (id) => calls.push(['reject-call', id]),
+        profilePictureUrl: async () => null,
+        groupSettingUpdate: async () => {},
         groupParticipantsUpdate: async (jid, list, action) => (calls.push([action, list]), list.map((j) => ({ jid: j, status: '200' }))),
         groupRequestParticipantsList: async () => Array.from({ length: 60 }, (_, i) => ({ jid: `2547${i}@s.whatsapp.net` })),
         groupRequestParticipantsUpdate: async (jid, list, action) => calls.push([action, list])
@@ -64,7 +68,12 @@ function harness() {
     };
     const say = (text, quoted) => emit(quoted ? { extendedTextMessage: { text, contextInfo: { stanzaId: 'q', participant: `${ME}@s.whatsapp.net`, quotedMessage: quoted } } } : { conversation: text });
     const tap = (id) => emit({ interactiveResponseMessage: { nativeFlowResponseMessage: { name: 'quick_reply', paramsJson: JSON.stringify({ id }) } } });
-    return { say, tap, emit, calls, store };
+    const event = async (name, data) => {
+        const from = sent.length;
+        for (const fn of listeners[name] || []) await fn(data);
+        return sent.slice(from).map((s) => s.content);
+    };
+    return { say, tap, emit, event, calls, store };
 }
 
 const json = (out) => JSON.stringify(out, (k, v) => (v?.type === 'Buffer' ? '<bin>' : v));
@@ -199,12 +208,22 @@ test('vv opens a quoted view-once that has its media key, and explains a missing
     assert.equal(out.filter((c) => c.image).length, 2);
 });
 
-test('save and ss report a download failure instead of claiming success', async () => {
+test('listed features: call link, timer, welcome, goodbye, anticall, help, view-once notice', async () => {
     const h = harness();
-    const broken = { imageMessage: { caption: 'hello' } };
-    for (const command of ['.ss', '.save']) {
-        const out = await h.say(command, broken);
-        assert.match(json(out), /couldn't download/);
-        assert.ok(!out.some((c) => c.react?.text === '💾'));
-    }
+    assert.match(json(await h.say('.gccall')), /call\.whatsapp\.com\/voice\/tok/);
+    await h.say('.grouptimer 6:00 22:00');
+    assert.equal(h.store.get(null, 'groupHours')[GROUP].open, '06:00');
+    await h.say('.welcome on');
+    await h.say('.goodbye on');
+    assert.match(json(await h.say('.welcometest')), /Friends|@254700000000/);
+    const joined = { id: GROUP, action: 'add', participants: [{ id: '333@lid' }] };
+    assert.match(json(await h.event('group-participants.update', joined)), /@333/);
+    assert.match(json(await h.event('group-participants.update', { ...joined, action: 'remove' })), /@333/);
+    await h.say('.call on');
+    await h.event('call', [{ status: 'offer', id: 'c1', from: '999@lid' }]);
+    assert.deepEqual(h.calls.pop(), ['reject-call', 'c1']);
+    for (const topic of ['.help autobio', '.menu', '.help antigcstatus']) assert.doesNotMatch(json(await h.say(topic)), /failed|went wrong|unknown/i, topic);
+    await h.say('.antiviewonce on');
+    const notice = await h.event('messages.upsert', { type: 'notify', messages: [{ key: { remoteJid: GROUP, id: 'vo1', isViewOnce: true, participant: '254711111111@s.whatsapp.net' }, messageTimestamp: Math.floor(Date.now() / 1000) }] });
+    assert.match(json(notice), /view-once message arrived/);
 });

@@ -491,12 +491,7 @@ Use *${e.var("PREFIX")}fancy <number> <text>* to get just one.`,
                   : { audio: n.buffer, mimetype: n.mime || "audio/ogg; codecs=opus", ptt: n.ptt };
           await e.sendTo(t, l);
         } else {
-          const q = e.quoted.message;
-          if (q?.imageMessage || q?.videoMessage || q?.audioMessage)
-            throw new UserError(
-              "I couldn't download that. It may have expired, or WhatsApp didn't send it to this linked device (normal for view-once).",
-            );
-          const s = e.textOf?.(q);
+          const s = e.textOf?.(e.quoted?.message);
           try {
             await e.sock.sendMessage(t, { forward: { key: e.quoted.key, message: e.quoted.message } });
           } catch {

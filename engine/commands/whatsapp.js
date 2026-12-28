@@ -16,9 +16,6 @@ const U = require("../lib/util"),
     } catch (error) {
       s.logger?.warn?.({ error: error?.message, quotedId: id }, "View-once download failed");
     }
-    const q = s.quoted?.message,
-      node = q?.imageMessage || q?.videoMessage || q?.audioMessage;
-    s.logger?.warn?.({ quotedId: id, hasMedia: !!node, hasMediaKey: !!node?.mediaKey?.length }, "View-once unavailable");
     const told = (s.rt.voTold ||= new Map());
     if (Date.now() - (told.get(s.chat) || 0) < REPEAT_MS) return await s.react("❌"), null;
     told.set(s.chat, Date.now());
@@ -241,12 +238,7 @@ ${o.caption}`
           await e.sendTo(a, r, a === e.chat ? { quoted: e.msg } : void 0), t && e.chat !== a && (await e.react("📥"));
           return;
         }
-        const q = e.quoted.message;
-        if (q?.imageMessage || q?.videoMessage || q?.audioMessage)
-          throw new UserError(
-            "I couldn't download that status. It may have been deleted, be older than 24 hours, or the bot was offline when it was posted.",
-          );
-        const n = e.textOf(q);
+        const n = e.textOf(e.quoted?.message);
         if (!n) throw new UserError("That reply has no photo, video or text I can save.");
         await e.sendTo(
           a,
