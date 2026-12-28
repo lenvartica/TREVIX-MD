@@ -43,3 +43,33 @@ export async function setRule(app, { id, off, cooldown }) {
     control.set(command.name, off === true, seconds);
     await app.repository.db.query('INSERT INTO admin_rules (id, rules) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET rules = EXCLUDED.rules', [JSON.stringify(control.rules())]);
 }
+
+/** Users and groups the bots have seen, from the message counters each session keeps. */
+export async function people(app) {
+    const { rows } = await app.repository.db.query("SELECT session_id, key, value FROM engine_data WHERE key LIKE 'msgcount:%'");
+    const users = new Map();
+    const groups = [];
+    for (const row of rows) {
+        const chat = row.key.slice('msgcount:'.length);
+        let messages = 0, members = 0, last = 0;
+        for (const [id, seen] of Object.entries(row.value ?? {})) {
+            if (id.startsWith('_') || !seen) continue;
+            const count = Number(seen.count ?? seen.n ?? 0);
+            messages += count;
+            members += 1;
+            last = Math.max(last, seen.last ?? 0);
+            const user = users.get(id) ?? { id, name: '', messages: 0, groups: 0, last: 0 };
+            user.name = seen.name || user.name;
+            user.messages += count;
+            user.groups += chat.endsWith('@g.us') ? 1 : 0;
+            user.last = Math.max(user.last, seen.last ?? 0);
+            users.set(id, user);
+        }
+        if (chat.endsWith('@g.us')) {
+            const meta = app.sessionManager?.engine?.entries?.get(row.session_id)?.rt.groupCache?.get(chat);
+            groups.push({ name: meta?.subject ?? meta?.meta?.subject ?? chat.split('@')[0], bot: row.session_id, members, messages, last });
+        }
+    }
+    const byActivity = (a, b) => b.messages - a.messages;
+    return { users: [...users.values()].sort(byActivity).slice(0, 500), groups: groups.sort(byActivity).slice(0, 500) };
+}

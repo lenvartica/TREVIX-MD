@@ -39,6 +39,8 @@ header{display:flex;justify-content:space-between;align-items:center;gap:12px;ma
 #logs{padding:10px;max-height:68vh;overflow:auto;font:12px/1.6 ui-monospace,monospace}.line{padding:4px 8px;overflow-wrap:anywhere}.warn{color:#fcd34d}.error{color:#fca5a5}
 #msg{position:fixed;bottom:18px;right:18px;padding:10px 18px;z-index:5}#msg:empty{display:none}
 @media(max-width:760px){#panel{display:block}nav{position:static;height:auto;flex-direction:row;overflow-x:auto;padding:10px;border-bottom:1px solid var(--line)}nav small,.brand{display:none}nav button{white-space:nowrap}#out{margin:0}main{padding:16px}.item{grid-template-columns:1fr auto auto}.item span{grid-column:1/-1}}
+.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}th,td{padding:10px 14px;border-bottom:1px solid var(--line)}th{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.08em;cursor:pointer}tbody tr:hover{background:#2f7bff14}td .row{margin:0;flex-wrap:nowrap}td button{padding:4px 10px}
+.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:14px}.panels h3{padding:12px 14px;font-size:14px}.tools{display:flex;gap:8px;padding:10px 14px}
 </style>
 </head>
 <body>
@@ -53,7 +55,11 @@ header{display:flex;justify-content:space-between;align-items:center;gap:12px;ma
 <nav>
 <div class="brand"><img class="logo" src="/logo.jpg" alt="">𝕿𝖗𝖊𝖛𝖎𝖝 𝖃𝕯</div>
 <small>Overview</small>
-<button type="button" data-tab="bots" class="on">📱 Sessions</button>
+<button type="button" data-tab="dash" class="on">📊 Dashboard</button>
+<small>Manage</small>
+<button type="button" data-tab="bots">📱 Sessions</button>
+<button type="button" data-tab="users">👤 Users</button>
+<button type="button" data-tab="groups">👥 Groups</button>
 <button type="button" data-tab="graphs">📈 Graphs</button>
 <small>Control</small>
 <button type="button" data-tab="commands">⌨️ Commands</button>
@@ -71,14 +77,14 @@ header{display:flex;justify-content:space-between;align-items:center;gap:12px;ma
 <div class="stats" id="stats"></div>
 <small id="capacity"></small><div class="bar"><i id="fill"></i></div>
 <input id="filter" placeholder="Search this page" aria-label="Search this page">
-<div id="bots" class="grid"></div><div id="graphs" hidden></div><div id="stickers" class="grid" hidden></div><div id="contacts" class="grid" hidden></div><div id="logs" class="glass" hidden></div><div id="commands" class="glass list" hidden></div><div id="system" hidden></div><div id="audit" class="glass list" hidden></div>
+<div id="dash" hidden></div><div id="bots" class="glass wrap"></div><div id="users" class="glass wrap" hidden></div><div id="groups" class="glass wrap" hidden></div><div id="graphs" hidden></div><div id="stickers" class="grid" hidden></div><div id="contacts" class="grid" hidden></div><div id="logs" class="glass" hidden></div><div id="commands" class="glass list" hidden></div><div id="system" hidden></div><div id="audit" class="glass list" hidden></div>
 </main>
 </div>
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
-const tabs = { bots: 'Sessions', graphs: 'Graphs', stickers: 'Stickers', contacts: 'Contacts', logs: 'Logs', commands: 'Commands', system: 'System', audit: 'Audit log' };
-let range = '24h', token = '', tab = 'bots', sessions = [], toastTimer;
+const tabs = { bots: 'Sessions', graphs: 'Graphs', stickers: 'Stickers', contacts: 'Contacts', logs: 'Logs', dash: 'Dashboard', users: 'Users', groups: 'Groups', commands: 'Commands', system: 'System', audit: 'Audit log' };
+let range = '24h', token = '', tab = 'dash', sessions = [], toastTimer;
 function toast(text) { $('msg').textContent = text; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('msg').textContent = ''; }, 4000); }
 async function call(path, body) {
   const res = await fetch('/api/admin/' + path, {
@@ -94,35 +100,75 @@ function add(parent, tag, text, cls) { const el = document.createElement(tag); e
 const when = (t) => (t ? new Date(t).toLocaleString() : 'never');
 function filter() {
   const q = $('filter').value.toLowerCase();
-  for (const el of $(tab).children) el.hidden = !el.textContent.toLowerCase().includes(q);
+  for (const el of ($(tab).querySelector('tbody') || $(tab)).children) el.hidden = !el.textContent.toLowerCase().includes(q);
 }
 function button(parent, label, onclick, cls) {
   const b = add(parent, 'button', label, cls); b.type = 'button';
   b.onclick = async () => { b.disabled = true; try { await onclick(); } catch (error) { toast(error.message); } b.disabled = false; };
 }
+function table(parent, heads, rows) {
+  const t = add(parent, 'table', ''), head = add(add(t, 'thead', ''), 'tr', ''), body = add(t, 'tbody', '');
+  heads.forEach((h, i) => {
+    const th = add(head, 'th', h);
+    th.onclick = () => {
+      const dir = (th.dataset.dir = th.dataset.dir === '1' ? '-1' : '1');
+      [...body.rows].sort((x, y) => dir * x.cells[i].textContent.localeCompare(y.cells[i].textContent, undefined, { numeric: true })).forEach((r) => body.append(r));
+    };
+  });
+  for (const cells of rows) {
+    const tr = add(body, 'tr', '');
+    for (const cell of cells) { const td = add(tr, 'td', ''); if (typeof cell === 'function') cell(td); else td.textContent = cell; }
+  }
+  if (!rows.length) add(add(body, 'tr', ''), 'td', 'No records yet.').colSpan = heads.length;
+  return t;
+}
+const status = (s) => (td) => add(td, 'span', s.status, 'pill ' + s.status);
+const sessionAction = (action, s, ask) => async () => {
+  if (ask && !confirm(ask)) return;
+  await call('action', { action, id: s.id }); toast('Done.'); await load();
+};
 function drawBots() {
   const box = $('bots'); box.replaceChildren();
-  if (!sessions.length) return void add(box, 'div', 'No numbers linked yet. Link one on the home page.', 'card glass');
-  for (const s of sessions) {
-    const card = add(box, 'div', '', 'card glass lift');
-    add(card, 'h3', s.phone ? '+' + s.phone : 'Linking…');
-    add(card, 'span', s.status, 'pill ' + s.status);
-    add(card, 'div', `Added ${when(s.created)}`);
-    add(card, 'div', `Last seen ${when(s.lastSeen)}`);
-    add(card, 'div', s.lastMessage ? `Last message ${when(s.lastMessage)}` : 'No messages since the server started');
-    add(card, 'small', `${s.id}${s.lastError ? ' · ' + s.lastError : ''}`);
-    const row = add(card, 'div', '', 'row');
-    button(row, 'Start', async () => { await call('action', { action: 'start', id: s.id }); toast('Started.'); await load(); });
-    button(row, 'Stop', async () => {
-      if (!confirm('Stop this bot?')) return;
-      await call('action', { action: 'stop', id: s.id }); toast('Stopped.'); await load();
-    });
-    button(row, 'Restart', async () => { await call('action', { action: 'restart', id: s.id }); toast('Restarted.'); await load(); });
-    button(row, 'Remove', async () => {
-      if (!confirm('Remove this bot and its data?')) return;
-      await call('action', { action: 'remove', id: s.id }); toast('Removed.'); await load();
-    }, 'danger');
-  }
+  table(box, ['Number', 'Status', 'Last seen', 'Last message', 'Actions'], sessions.map((s) => [
+    (td) => { td.textContent = s.phone ? '+' + s.phone : 'Linking…'; td.title = s.id + (s.lastError ? ' · ' + s.lastError : ''); }, status(s), when(s.lastSeen), when(s.lastMessage),
+    (td) => {
+      const row = add(td, 'div', '', 'row');
+      button(row, 'Start', sessionAction('start', s));
+      button(row, 'Stop', sessionAction('stop', s, 'Stop this bot?'));
+      button(row, 'Restart', sessionAction('restart', s));
+      button(row, 'Remove', sessionAction('remove', s, 'Remove this bot and its data?'), 'danger');
+    }
+  ]));
+}
+function download(name, heads, rows) {
+  const quote = (v) => '"' + String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([[heads, ...rows].map((r) => r.map(quote).join(',')).join('\n')], { type: 'text/csv' }));
+  a.download = name + '.csv'; a.click(); URL.revokeObjectURL(a.href);
+}
+async function drawPeople(name) {
+  const d = await call('people'), box = $(name);
+  if (tab !== name) return;
+  box.replaceChildren();
+  const users = name === 'users';
+  const heads = users ? ['Name', 'ID', 'Messages', 'Groups', 'Last active'] : ['Group', 'Bot session', 'Active members', 'Messages', 'Last active'];
+  const rows = users
+    ? d.users.map((u) => [u.name || '—', u.id, u.messages, u.groups, when(u.last)])
+    : d.groups.map((g) => [g.name, g.bot, g.members, g.messages, when(g.last)]);
+  button(add(box, 'div', '', 'tools'), '⬇️ Export CSV', async () => download(name, heads, rows));
+  table(box, heads, rows);
+  filter();
+}
+async function drawDash() {
+  const [d, c] = await Promise.all([call('people'), call('control')]), box = $('dash');
+  if (tab !== 'dash') return;
+  box.replaceChildren();
+  const grid = add(box, 'div', '', 'panels');
+  const panel = (title, heads, rows) => { const p = add(grid, 'div', '', 'glass wrap'); add(p, 'h3', title); table(p, heads, rows); };
+  panel('Sessions', ['Number', 'Status'], sessions.slice(0, 8).map((s) => [s.phone ? '+' + s.phone : 'Linking…', status(s)]));
+  panel(`Top users (${d.users.length})`, ['Name', 'Messages'], d.users.slice(0, 8).map((u) => [u.name || u.id, u.messages]));
+  panel(`Top groups (${d.groups.length})`, ['Group', 'Messages'], d.groups.slice(0, 8).map((g) => [g.name, g.messages]));
+  panel('Recent admin activity', ['Action', 'Target'], c.audit.slice(0, 8).map((a) => [a.action, a.target]));
 }
 const SVG = 'http://www.w3.org/2000/svg';
 function svg(parent, tag, attrs) {
@@ -183,9 +229,11 @@ async function show() {
   for (const name in tabs) $(name).hidden = name !== tab;
   for (const b of document.querySelectorAll('[data-tab]')) b.classList.toggle('on', b.dataset.tab === tab);
   $('title').textContent = tabs[tab];
-  $('filter').hidden = tab === 'graphs' || tab === 'system';
-  for (const id of ['stats', 'capacity']) $(id).hidden = tab !== 'bots';
-  $('fill').parentElement.hidden = tab !== 'bots';
+  $('filter').hidden = ['graphs', 'system', 'dash'].includes(tab);
+  for (const id of ['stats', 'capacity']) $(id).hidden = tab !== 'dash';
+  $('fill').parentElement.hidden = tab !== 'dash';
+  if (tab === 'dash') return drawDash();
+  if (tab === 'users' || tab === 'groups') return drawPeople(tab);
   if (['commands', 'system', 'audit'].includes(tab)) return drawControl(tab);
   if (tab === 'bots') { drawBots(); return filter(); }
   if (tab === 'graphs') return drawGraphs();

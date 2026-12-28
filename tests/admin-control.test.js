@@ -27,3 +27,12 @@ test('command switches persist, apply and are audited', async () => {
     await assert.rejects(setRule(app, { id: 'nope' }), /No such command/);
     await db.end();
 });
+
+test('users and groups are totalled from message counters', async () => {
+    const { people } = await import('../src/web/admin-control.js');
+    const value = { _since: 1, '2547111': { n: 4, name: 'Amina', last: 9 } };
+    const app = { repository: { db: { query: async () => ({ rows: [{ session_id: 's1', key: 'msgcount:1@g.us', value }] }) } } };
+    const data = await people(app);
+    assert.equal(data.users[0].messages, 4);
+    assert.equal(data.groups[0].members, 1);
+});

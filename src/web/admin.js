@@ -6,7 +6,7 @@ import { bucketSamples } from '../monitoring/history.js';
 import { recentLogs } from '../logger.js';
 import { createLimiter, PairingError } from './pairing-service.js';
 
-import { audit, controlData, setRule } from './admin-control.js';
+import { audit, controlData, people, setRule } from './admin-control.js';
 
 const require = createRequire(import.meta.url);
 const VERSION = require('../../package.json').version;
@@ -55,6 +55,7 @@ export function createAdmin({ password = () => process.env.ADMIN_PASSWORD || pro
         },
 
         async data(app, kind) {
+            if (kind === 'people') return people(app);
             if (kind === 'control') return controlData(app);
             if (kind === 'logs') return { logs: recentLogs().reverse() };
             if (kind === 'stickers') return { stickers: await app.repository.recentStickers() };

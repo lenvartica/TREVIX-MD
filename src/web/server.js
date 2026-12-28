@@ -96,7 +96,7 @@ export async function startWebServer({ port, logger, host = '0.0.0.0' }) {
             if (req.method === 'GET') {
                 const sticker = /^\/api\/admin\/sticker\/(\d{1,15})$/.exec(path);
                 if (sticker) return send(res, 200, await admin.sticker(app, sticker[1]), 'image/webp');
-                const kind = /^\/api\/admin\/(logs|stickers|contacts|control)$/.exec(path);
+                const kind = /^\/api\/admin\/(logs|stickers|contacts|control|people)$/.exec(path);
                 if (kind) return send(res, 200, await admin.data(app, kind[1]));
             }
             if (req.method === 'POST' && path === '/api/admin/action') return send(res, 200, await admin.action(app, await readJson(req)));
