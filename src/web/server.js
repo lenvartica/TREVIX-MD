@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { PairingError } from './pairing-service.js';
 import { createAdmin } from './admin.js';
+import { PATHS, NAV_CSS, navHtml, footerHtml, renderPage } from './pages.js';
 import { uptimeStrip } from '../monitoring/history.js';
 
 const require = createRequire(import.meta.url);
@@ -17,7 +18,10 @@ const PAGE = read('./page.html')
     .replaceAll('{{VERSION}}', RELEASE.version)
     .replaceAll('{{CHANGES}}', RELEASE.changes.map((c) => `<li>${c.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</li>`).join(''))
     .replaceAll('{{CHANNEL_URL}}', CHANNEL_URL)
-    .replaceAll('{{GROUP_URL}}', GROUP_URL);
+    .replaceAll('{{GROUP_URL}}', GROUP_URL)
+    .replace('</style>', () => `${NAV_CSS}\n</style>`)
+    .replace('<main>', () => `${navHtml()}\n<main>`)
+    .replace('</main>', () => `${footerHtml()}\n</main>`);
 const asset = (name) => readFileSync(new URL(`../../engine/assets/${name}`, import.meta.url));
 const IMAGES = {
     '/logo.jpg': [asset('logo.jpg'), 'image/jpeg'],
@@ -70,6 +74,13 @@ export async function startWebServer({ port, logger, host = '0.0.0.0' }) {
         const path = (req.url ?? '/').split('?')[0];
         if (path === '/healthz') return send(res, 200, 'ok\n', 'text/plain');
         if (path === '/') return send(res, 200, PAGE.replaceAll('{{ORIGIN}}', originOf(req)), 'text/html');
+        if (path === '/robots.txt') return send(res, 200, `User-agent: *\nDisallow: /trevixmd\nSitemap: ${originOf(req)}/sitemap.xml\n`, 'text/plain');
+        if (path === '/sitemap.xml') {
+            const urls = ['', ...PATHS].map((p) => `<url><loc>${originOf(req)}/${p}</loc></url>`).join('');
+            return send(res, 200, `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`, 'application/xml');
+        }
+        const page = req.method === 'GET' && renderPage(path.slice(1), originOf(req));
+        if (page) return send(res, 200, page, 'text/html');
         if (path === '/trevixmd' || path === '/trevixmd/') return send(res, 200, ADMIN, 'text/html');
         if (path.startsWith('/api/admin/')) {
             if (!app) throw new PairingError('Bot is still starting. Try again shortly.', 503);
