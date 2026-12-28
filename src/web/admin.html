@@ -2,67 +2,43 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Trevix Admin</title>
 <link rel="icon" type="image/png" href="/icon.png">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-*{box-sizing:border-box;margin:0}
-body{min-height:100vh;color:#f1f5ff;font:15px/1.5 "Segoe UI",system-ui,sans-serif;background:#0f172a}
-body::before,body::after{content:"";position:fixed;z-index:-1;width:60vmax;height:60vmax;border-radius:50%;filter:blur(90px);opacity:.45;animation:drift 18s ease-in-out infinite alternate}
-body::before{background:#2563eb;top:-20vmax;left:-10vmax}
-body::after{background:#7c3aed;bottom:-25vmax;right:-10vmax;animation-delay:-9s}
-@keyframes drift{to{transform:translate(12vw,9vh) scale(1.15)}}
-.glass{background:linear-gradient(135deg,#ffffff1c,#ffffff08);border:1px solid #ffffff26;border-radius:18px;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 12px 36px #0005}
-.lift{transition:transform .2s,box-shadow .2s,border-color .2s}
-.lift:hover{transform:translateY(-4px);border-color:#93c5fd;box-shadow:0 18px 44px #2563eb55}
-button,input{font:inherit;color:#fff;border-radius:11px;border:1px solid #ffffff2a;background:#ffffff12;padding:10px 14px}
-button{cursor:pointer;transition:background .2s,transform .15s}
-button:hover{background:#3b82f6}
-button:active{transform:scale(.95)}
-button:focus-visible,input:focus-visible{outline:2px solid #93c5fd;outline-offset:2px}
-.danger:hover{background:#dc2626}
-[hidden]{display:none!important}
-.logo{width:84px;height:84px;border-radius:50%;object-fit:cover;box-shadow:0 0 28px #3b82f6}
-#login{width:min(360px,92%);margin:14vh auto;padding:30px;display:grid;gap:14px;text-align:center;justify-items:center}
-#login input,#login button{width:100%}
-#panel{display:grid;grid-template-columns:230px 1fr;gap:18px;padding:18px;max-width:1200px;margin:auto}
-nav{padding:18px;display:flex;flex-direction:column;gap:8px;align-self:start;position:sticky;top:18px;text-align:center;align-items:stretch}
-nav .logo{align-self:center}
-nav button{text-align:left;border-color:transparent;background:none}
-nav button:hover{background:#ffffff1f}
-nav button.on{background:linear-gradient(90deg,#2563eb,#7c3aed)}
-main{min-width:0}
-header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:18px}
-.stat{padding:16px;border-top:3px solid var(--c)}
-.stat b{display:block;font-size:1.9rem;color:var(--c)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
-#stickers.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
-.card{padding:16px;overflow-wrap:anywhere}
-.card img{width:100%;aspect-ratio:1;object-fit:contain;transition:transform .25s}
-.card:hover img{transform:scale(1.1) rotate(-3deg)}
-.pill{display:inline-block;padding:2px 10px;border-radius:99px;background:#f59e0b33;color:#fcd34d;font-size:.8rem}
-.pill.connected{background:#22c55e33;color:#86efac}
-.row{display:flex;gap:8px;margin-top:12px}
-.bar{height:8px;border-radius:9px;background:#ffffff1a;overflow:hidden;margin-bottom:18px}
-.bar i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#38bdf8);transition:width .8s}
-#graphs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px}
-#graphs .range{grid-column:1/-1;display:flex;gap:8px}
-.range button.on{background:linear-gradient(90deg,#2563eb,#7c3aed)}
-.chart{padding:16px}
-.chart b{font-size:1.5rem;display:block}
-.chart svg{width:100%;height:130px;display:block;margin-top:8px;touch-action:pan-y}
-.chart .ends{display:flex;justify-content:space-between;font-size:.75rem;opacity:.7}
-#logs{padding:12px;max-height:65vh;overflow:auto;font:12px/1.6 ui-monospace,monospace}
-.line{padding:4px 8px;border-radius:6px;overflow-wrap:anywhere}
-.line:hover{background:#ffffff14}
-.warn{color:#fcd34d}.error{color:#fca5a5}
-#filter{width:100%;margin-bottom:12px}
-#msg{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);padding:10px 18px;z-index:5}
-#msg:empty{display:none}
-@media(max-width:760px){#panel{grid-template-columns:1fr;padding:10px}nav{position:static;flex-direction:row;flex-wrap:wrap;justify-content:center}nav .logo{display:none}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+:root{--bg:#060b18;--panel:#0d1528;--line:#1d2a47;--text:#e8eeff;--dim:#8493b5;--blue:#2f7bff;--cyan:#38d5f5}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+body{min-height:100vh;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,sans-serif}
+button,input{font:inherit;color:inherit;background:#111c35;border:1px solid var(--line);border-radius:8px;padding:8px 14px}
+button{cursor:pointer}button:hover{border-color:var(--blue)}:focus-visible{outline:2px solid var(--cyan)}
+.danger:hover{border-color:#ef4444;color:#fca5a5}
+.glass{background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.logo{width:40px;height:40px;border-radius:50%}
+#login{width:min(360px,92%);margin:16vh auto;padding:32px;display:grid;gap:14px;justify-items:center}#login input,#login button{width:100%}#login .logo{width:72px;height:72px}
+#panel{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+nav{background:#0a1122;border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:2px;position:sticky;top:0;height:100vh;overflow:auto}
+.brand{display:flex;gap:10px;align-items:center;padding:0 6px 10px;font-weight:700}
+nav small{color:var(--dim);text-transform:uppercase;letter-spacing:.1em;font-size:11px;padding:14px 10px 4px}
+nav button{text-align:left;background:none;border-color:transparent}
+nav button.on{background:#2f7bff26;border-color:#2f7bff55;color:#fff;box-shadow:inset 3px 0 var(--cyan)}
+#out{margin-top:auto}
+main{min-width:0;padding:24px 28px;max-width:1240px;width:100%}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:20px}h1{font-size:22px}header small{color:var(--dim)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:12px}
+.stat{padding:14px 16px;display:flex;flex-direction:column-reverse}.stat b{font-size:24px;color:var(--c,var(--cyan))}.stat span{color:var(--dim);font-size:12px}
+#capacity{color:var(--dim)}.bar{height:6px;background:var(--line);border-radius:9px;overflow:hidden;margin:6px 0 20px}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--blue),var(--cyan))}
+#filter{width:100%;max-width:380px;margin-bottom:16px;display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}#stickers.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.card{padding:16px;overflow-wrap:anywhere}.card img{width:100%;aspect-ratio:1;object-fit:contain}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;background:#f59e0b26;color:#fcd34d;font-size:12px}.pill.connected{background:#22c55e26;color:#86efac}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.list{overflow:hidden}.item{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:10px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}.item:last-child{border:0}.item span{color:var(--dim)}
+#graphs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px}#graphs .range{grid-column:1/-1;display:flex;gap:8px}.range button.on{background:var(--blue)}
+.chart{padding:16px}.chart b{font-size:22px;display:block}.chart svg{width:100%;height:130px;display:block;margin-top:8px}.chart .ends{display:flex;justify-content:space-between;font-size:11px;color:var(--dim)}
+#logs{padding:10px;max-height:68vh;overflow:auto;font:12px/1.6 ui-monospace,monospace}.line{padding:4px 8px;overflow-wrap:anywhere}.warn{color:#fcd34d}.error{color:#fca5a5}
+#msg{position:fixed;bottom:18px;right:18px;padding:10px 18px;z-index:5}#msg:empty{display:none}
+@media(max-width:760px){#panel{display:block}nav{position:static;height:auto;flex-direction:row;overflow-x:auto;padding:10px;border-bottom:1px solid var(--line)}nav small,.brand{display:none}nav button{white-space:nowrap}#out{margin:0}main{padding:16px}.item{grid-template-columns:1fr auto auto}.item span{grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -74,14 +50,20 @@ header{display:flex;justify-content:space-between;align-items:center;gap:10px;ma
 </form>
 <div id="msg" class="glass" role="status"></div>
 <div id="panel" hidden>
-<nav class="glass">
-<img class="logo" src="/logo.jpg" alt="">
-<h3>𝕿𝖗𝖊𝖛𝖎𝖝 𝖃𝕯</h3>
+<nav>
+<div class="brand"><img class="logo" src="/logo.jpg" alt="">𝕿𝖗𝖊𝖛𝖎𝖝 𝖃𝕯</div>
+<small>Overview</small>
 <button type="button" data-tab="bots" class="on">📱 Sessions</button>
 <button type="button" data-tab="graphs">📈 Graphs</button>
+<small>Control</small>
+<button type="button" data-tab="commands">⌨️ Commands</button>
+<button type="button" data-tab="system">🖥️ System</button>
+<small>Data</small>
 <button type="button" data-tab="stickers">🎴 Stickers</button>
 <button type="button" data-tab="contacts">📇 Contacts</button>
+<small>Records</small>
 <button type="button" data-tab="logs">🧾 Logs</button>
+<button type="button" data-tab="audit">🛡️ Audit log</button>
 <button type="button" id="out" class="danger">🚪 Sign out</button>
 </nav>
 <main>
@@ -89,13 +71,13 @@ header{display:flex;justify-content:space-between;align-items:center;gap:10px;ma
 <div class="stats" id="stats"></div>
 <small id="capacity"></small><div class="bar"><i id="fill"></i></div>
 <input id="filter" placeholder="Search this page" aria-label="Search this page">
-<div id="bots" class="grid"></div><div id="graphs" hidden></div><div id="stickers" class="grid" hidden></div><div id="contacts" class="grid" hidden></div><div id="logs" class="glass" hidden></div>
+<div id="bots" class="grid"></div><div id="graphs" hidden></div><div id="stickers" class="grid" hidden></div><div id="contacts" class="grid" hidden></div><div id="logs" class="glass" hidden></div><div id="commands" class="glass list" hidden></div><div id="system" hidden></div><div id="audit" class="glass list" hidden></div>
 </main>
 </div>
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
-const tabs = { bots: 'Sessions', graphs: 'Graphs', stickers: 'Stickers', contacts: 'Contacts', logs: 'Logs' };
+const tabs = { bots: 'Sessions', graphs: 'Graphs', stickers: 'Stickers', contacts: 'Contacts', logs: 'Logs', commands: 'Commands', system: 'System', audit: 'Audit log' };
 let range = '24h', token = '', tab = 'bots', sessions = [], toastTimer;
 function toast(text) { $('msg').textContent = text; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('msg').textContent = ''; }, 4000); }
 async function call(path, body) {
@@ -130,6 +112,11 @@ function drawBots() {
     add(card, 'div', s.lastMessage ? `Last message ${when(s.lastMessage)}` : 'No messages since the server started');
     add(card, 'small', `${s.id}${s.lastError ? ' · ' + s.lastError : ''}`);
     const row = add(card, 'div', '', 'row');
+    button(row, 'Start', async () => { await call('action', { action: 'start', id: s.id }); toast('Started.'); await load(); });
+    button(row, 'Stop', async () => {
+      if (!confirm('Stop this bot?')) return;
+      await call('action', { action: 'stop', id: s.id }); toast('Stopped.'); await load();
+    });
     button(row, 'Restart', async () => { await call('action', { action: 'restart', id: s.id }); toast('Restarted.'); await load(); });
     button(row, 'Remove', async () => {
       if (!confirm('Remove this bot and its data?')) return;
@@ -196,7 +183,10 @@ async function show() {
   for (const name in tabs) $(name).hidden = name !== tab;
   for (const b of document.querySelectorAll('[data-tab]')) b.classList.toggle('on', b.dataset.tab === tab);
   $('title').textContent = tabs[tab];
-  $('filter').hidden = tab === 'graphs';
+  $('filter').hidden = tab === 'graphs' || tab === 'system';
+  for (const id of ['stats', 'capacity']) $(id).hidden = tab !== 'bots';
+  $('fill').parentElement.hidden = tab !== 'bots';
+  if (['commands', 'system', 'audit'].includes(tab)) return drawControl(tab);
   if (tab === 'bots') { drawBots(); return filter(); }
   if (tab === 'graphs') return drawGraphs();
   const name = tab, d = await call(name), box = $(name);
@@ -263,41 +253,30 @@ setInterval(() => { if (token && tab === 'graphs' && !document.hidden) drawGraph
 setInterval(() => { $('clock').textContent = new Date().toLocaleString(); }, 1000);
 </script>
 <script>
-(() => {
-  const box = add($('panel'), 'section', '', 'glass');
-  const open = add(box, 'button', '🎛️ Control centre');
-  const body = add(box, 'div', '');
-  const act = async (payload) => { await call('action', payload); toast('Done.'); await draw(); };
+async function drawControl(name) {
+  const d = await call('control'), box = $(name);
+  if (tab !== name) return;
+  box.replaceChildren();
+  const act = async (payload) => { await call('action', payload); toast('Done.'); await drawControl(name); };
   const button = (parent, text, run) => { add(parent, 'button', text).onclick = () => run().catch((error) => toast(error.message)); };
-  async function draw() {
-    const d = await call('control');
-    body.replaceChildren();
-    add(body, 'h3', 'System');
-    add(body, 'p', Object.entries(d.health).map(([k, v]) => `${k}: ${v}`).join(' · '));
-    add(body, 'p', d.tables.map((t) => `${t.name}: ${t.rows}`).join(' · '));
-    add(body, 'h3', 'Sessions');
-    for (const s of sessions) {
-      const row = add(body, 'div', `${s.id} (${s.status}) `);
-      button(row, 'Start', () => act({ action: 'start', id: s.id }));
-      button(row, 'Stop', async () => { if (row.dataset.sure) await act({ action: 'stop', id: s.id }); else { row.dataset.sure = '1'; toast('Tap Stop again to confirm.'); } });
+  if (name === 'commands') {
+    for (const c of d.commands) {
+      const row = add(box, 'div', '', 'item');
+      add(row, 'b', `.${c.name}`); add(row, 'span', `${c.cat} · ${c.off ? 'OFF' : 'on'}${c.cooldown ? ` · ${c.cooldown}s` : ''}`);
+      button(row, c.off ? 'Enable' : 'Disable', () => act({ action: 'rule', id: c.name, off: !c.off, cooldown: c.cooldown }));
+      button(row, c.cooldown ? 'No cooldown' : '30s cooldown', () => act({ action: 'rule', id: c.name, off: c.off, cooldown: c.cooldown ? 0 : 30 }));
     }
-    add(body, 'h3', 'Commands');
-    const find = add(body, 'input', ''); find.placeholder = 'Type a command name';
-    const results = add(body, 'div', '');
-    const list = () => {
-      results.replaceChildren();
-      for (const c of d.commands.filter((x) => (find.value ? x.name.includes(find.value.toLowerCase()) : x.off || x.cooldown)).slice(0, 15)) {
-        const row = add(results, 'div', `.${c.name} (${c.cat}) ${c.off ? 'OFF' : 'on'}${c.cooldown ? `, ${c.cooldown}s` : ''} `);
-        button(row, c.off ? 'Enable' : 'Disable', () => act({ action: 'rule', id: c.name, off: !c.off, cooldown: c.cooldown }));
-        button(row, c.cooldown ? 'No cooldown' : '30s cooldown', () => act({ action: 'rule', id: c.name, off: c.off, cooldown: c.cooldown ? 0 : 30 }));
-      }
-    };
-    find.oninput = list; list();
-    add(body, 'h3', 'Audit log');
-    for (const a of d.audit) add(body, 'div', `${when(a.at)} · ${a.action} · ${a.target}`);
+  } else if (name === 'system') {
+    const health = add(box, 'div', '', 'stats');
+    for (const [k, v] of Object.entries(d.health)) { const card = add(health, 'div', '', 'stat glass'); add(card, 'b', v); add(card, 'span', k); }
+    const list = add(box, 'div', '', 'glass list');
+    for (const t of d.tables) { const row = add(list, 'div', '', 'item'); add(row, 'b', t.name); add(row, 'span', `${t.rows} rows`); }
+  } else {
+    if (!d.audit.length) add(box, 'div', 'No admin changes yet.', 'item');
+    for (const a of d.audit) { const row = add(box, 'div', '', 'item'); add(row, 'b', a.action); add(row, 'span', `${a.target} · ${when(a.at)}`); }
   }
-  open.onclick = () => draw().catch((error) => toast(error.message));
-})();
+  filter();
+}
 </script>
 </body>
 </html>
